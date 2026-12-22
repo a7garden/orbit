@@ -1,41 +1,55 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #191a1c;
-  --surface: #202124;
-  --rail: #121315;
-  --hover: #242528;
-  --on: #2e3034;
-  --ink: #eeefef;
-  --muted: #a6a8ae;
-  --line: #303235;
-  --edge: #45474b;
-  --primary: #f5f5f3;
-  --inverse: #1c1d20;
-  --ok: #46c27e;
-  --warn: #ecb665;
-  --warn-bg: rgba(236, 182, 101, 0.14);
-  --red: #f9998e;
-  --focus: #99b8ff;
+  --bg: #111317;
+  --surface: #171a20;
+  --rail: #0c0e11;
+  --hover: #1e222a;
+  --on: #252a34;
+  --ink: #f1f3f6;
+  --muted: #8b93a1;
+  --line: rgba(255, 255, 255, 0.075);
+  --edge: rgba(255, 255, 255, 0.13);
+  --primary: #f3f5f8;
+  --inverse: #0e1014;
+  --ok: #34d399;
+  --ok-bg: rgba(52, 211, 153, 0.12);
+  --warn: #f5b851;
+  --warn-bg: rgba(245, 184, 81, 0.13);
+  --red: #f87171;
+  --red-bg: rgba(248, 113, 113, 0.13);
+  --focus: #7dd3fc;
+  --focus-bg: rgba(125, 211, 252, 0.12);
+  --glass: rgba(23, 26, 32, 0.82);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.38);
+  --shadow-lg: 0 22px 64px rgba(0, 0, 0, 0.56);
 }
 :root {
   color-scheme: light;
-  --bg: #fff;
-  --surface: #fafaf9;
-  --rail: #f7f7f6;
-  --hover: #efefed;
-  --on: #e9e9e7;
-  --ink: #191a1c;
-  --muted: #686a70;
-  --line: #e7e7e5;
-  --edge: #d9d9d6;
-  --primary: #1c1d20;
-  --inverse: #fff;
-  --ok: #1b8a53;
-  --warn: #986008;
-  --warn-bg: rgba(152, 96, 8, 0.1);
-  --red: #ad352d;
-  --focus: #3464ba;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', sans-serif;
+  --bg: #ffffff;
+  --surface: #f7f8fa;
+  --rail: #f3f4f7;
+  --hover: #eceef2;
+  --on: #e3e6ed;
+  --ink: #111318;
+  --muted: #616977;
+  --line: rgba(17, 19, 24, 0.08);
+  --edge: rgba(17, 19, 24, 0.14);
+  --primary: #111318;
+  --inverse: #ffffff;
+  --ok: #0f8a57;
+  --ok-bg: rgba(15, 138, 87, 0.1);
+  --warn: #a66208;
+  --warn-bg: rgba(166, 98, 8, 0.1);
+  --red: #c4362d;
+  --red-bg: rgba(196, 54, 45, 0.1);
+  --focus: #0284c7;
+  --focus-bg: rgba(2, 132, 199, 0.1);
+  --glass: rgba(255, 255, 255, 0.86);
+  --shadow-sm: 0 1px 2px rgba(17, 19, 24, 0.05);
+  --shadow-md: 0 6px 22px rgba(17, 19, 24, 0.08);
+  --shadow-lg: 0 20px 56px rgba(17, 19, 24, 0.14);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'Apple SD Gothic Neo', sans-serif;
   font-size: 14px;
   letter-spacing: -0.012em;
   line-height: 1.55;
@@ -161,29 +175,30 @@ strong {
   overflow-wrap: anywhere;
 }
 h1 {
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 700;
-  letter-spacing: -0.042em;
+  letter-spacing: -0.04em;
   min-width: 0;
 }
 h2 {
-  font-size: 17px;
-  letter-spacing: -0.026em;
+  font-size: 16px;
+  font-weight: 630;
+  letter-spacing: -0.024em;
 }
 h3 {
-  font-size: 14px;
+  font-size: 13.5px;
 }
 small,
 .hint,
 time {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 1.55;
 }
 time {
   white-space: nowrap;
-  font-size: 12px;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
 .copy {
@@ -359,13 +374,14 @@ nav {
   background: var(--warn);
 }
 .category {
-  margin: 20px 0 3px;
-  padding: 0 5px 0 11px;
+  margin: 18px 0 4px;
+  padding: 0 4px 0 11px;
   color: var(--muted);
   gap: 0;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: 11px;
+  font-weight: 620;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
 }
 .category > span {
   margin-right: auto;
@@ -520,12 +536,16 @@ main {
   color: var(--warn);
 }
 .request {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--warn);
-  border-radius: 12px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--warn) 4.5%, var(--surface)), var(--surface));
+  border: 1px solid color-mix(in srgb, var(--warn) 32%, var(--line));
+  border-radius: 14px;
   padding: 18px 20px;
   margin-bottom: 14px;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.request:hover {
+  border-color: color-mix(in srgb, var(--warn) 46%, var(--edge));
 }
 .request-head {
   display: flex;
@@ -537,18 +557,19 @@ main {
   font-size: 13px;
 }
 .request h2 {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 660;
-  margin: 12px 0 10px;
+  margin: 11px 0 10px;
+  letter-spacing: -0.025em;
 }
 .request-prompt {
   font-size: 15px;
-  line-height: 1.7;
+  line-height: 1.68;
   color: var(--ink);
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 9px;
-  padding: 12px 14px;
+  border-radius: 10px;
+  padding: 13px 15px;
   max-width: none;
 }
 .review-box {
@@ -755,14 +776,14 @@ main {
   border-radius: 50%;
   background: var(--focus);
   box-shadow: 0 0 0 0 color-mix(in srgb, var(--focus) 55%, transparent);
-  animation: orbit-pulse 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+  animation: orbit-pulse 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 @keyframes orbit-pulse {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--focus) 55%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--focus) 50%, transparent);
   }
   70% {
-    box-shadow: 0 0 0 6px color-mix(in srgb, var(--focus) 0%, transparent);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--focus) 0%, transparent);
   }
   100% {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--focus) 0%, transparent);
@@ -1116,25 +1137,24 @@ main {
   padding: 34px 0 16px;
 }
 .turn {
-  margin-bottom: 28px;
-  animation: msg-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+  margin-bottom: 26px;
+  animation: msg-in 0.14s ease-out;
 }
 @keyframes msg-in {
   from {
     opacity: 0;
-    transform: translateY(5px);
   }
   to {
     opacity: 1;
-    transform: none;
   }
 }
 .turn .bubble {
   width: fit-content;
   max-width: 82%;
-  background: var(--hover);
+  background: var(--surface);
+  border: 1px solid var(--line);
   padding: 10px 15px;
-  border-radius: 18px 18px 5px 18px;
+  border-radius: 16px 16px 4px 16px;
   margin-left: auto;
 }
 .inline-event {
@@ -1186,19 +1206,23 @@ main {
   font-size: 12.5px;
 }
 .editor {
-  padding: 12px;
-  background: var(--bg);
+  padding: 12px 13px 10px;
+  background: var(--surface);
   border: 1px solid var(--edge);
-  border-radius: 17px;
-  box-shadow: 0 3px 12px #12121208;
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
   transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    background 0.16s ease;
 }
 .editor:focus-within {
-  border-color: var(--muted);
-  box-shadow: 0 4px 18px #12121210;
+  background: var(--bg);
+  border-color: color-mix(in srgb, var(--focus) 55%, var(--edge));
+  box-shadow:
+    0 0 0 3px var(--focus-bg),
+    var(--shadow-md);
 }
 .native-prompt {
   padding-bottom: 10px;
@@ -1264,20 +1288,18 @@ main {
 }
 dialog {
   color: var(--ink);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   padding: 0;
   background: var(--bg);
-  width: min(470px, calc(100vw - 34px));
+  width: min(480px, calc(100vw - 34px));
   max-width: none;
   max-height: min(88dvh, 850px);
   border-radius: 16px;
-  box-shadow:
-    0 16px 70px #1112,
-    0 3px 9px #1111;
+  box-shadow: var(--shadow-lg);
   overscroll-behavior: contain;
 }
 dialog[open] {
-  animation: dialog-in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: dialog-in 0.16s cubic-bezier(0.16, 1, 0.3, 1);
 }
 dialog[open]::backdrop {
   animation: fade-in 0.14s ease-out;
@@ -1285,7 +1307,7 @@ dialog[open]::backdrop {
 @keyframes dialog-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.985);
+    transform: translateY(6px) scale(0.985);
   }
   to {
     opacity: 1;
@@ -1302,8 +1324,8 @@ dialog[open]::backdrop {
 }
 dialog::backdrop,
 .veil {
-  background: rgba(12, 14, 18, 0.34);
-  backdrop-filter: blur(2px);
+  background: rgba(7, 9, 13, 0.48);
+  backdrop-filter: blur(4px);
 }
 dialog header {
   display: flex;

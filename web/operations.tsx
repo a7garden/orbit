@@ -14,10 +14,11 @@ import {
   ShieldCheck,
   Square,
   TriangleAlert,
+  Zap,
 } from 'lucide-react'
 import { active, pending, phaseLabels, formatKST, repeatLabel, type Run } from '../shared/model.ts'
-import { ProjectMark } from './marks.tsx'
 import { Reply } from './reply.tsx'
+import { OfferCard } from './threads.tsx'
 import { Avatar, Dialog, Empty, Icon, Review, Time, useOrbit } from './ui.tsx'
 
 export function Phase({ run: r }: { run: Run }) {
@@ -142,8 +143,21 @@ export function Operations({ history = false }: { history?: boolean }) {
     }
   }, [history, current])
   const runs = state.runs.toReversed()
+  const activeRuns = runs.filter((row) => active(row.phase))
   const awaiting = runs.filter((row) => row.phase === 'approval')
+  const pendingOffers = runs.flatMap((row) => (row.offers ?? []).filter((o) => o.status === 'pending'))
   const results = runs.filter((row) => row.phase !== 'approval' && !!row.unread)
+  const needsCount = awaiting.length + pendingOffers.length + results.length
+  const viewSwitch = (
+    <div className="segment inbox-switch" role="group" aria-label="보기 전환">
+      <button type="button" aria-pressed={!history} onClick={() => go('inbox')}>
+        확인 필요{needsCount > 0 ? ' ' + needsCount : ''}
+      </button>
+      <button type="button" aria-pressed={history} onClick={() => go('history')}>
+        전체 기록
+      </button>
+    </div>
+  )
   if (history) {
     const counts: Record<HistoryFilter, number> = {
       all: runs.length,
@@ -173,7 +187,8 @@ export function Operations({ history = false }: { history?: boolean }) {
     return (
       <article className="page">
         <header className="heading">
-          <h1>작업 기록</h1>
+          <h1>받은함</h1>
+          {viewSwitch}
         </header>
         <div className="filter-bar">
           <div className="filter-pills" role="group" aria-label="기록 필터">
@@ -214,7 +229,7 @@ export function Operations({ history = false }: { history?: boolean }) {
       </article>
     )
   }
-  if (!staff.length && !results.length && !awaiting.length && !state.projects.length) {
+  if (!staff.length && !results.length && !awaiting.length && !pendingOffers.length && !state.projects.length) {
     return (
       <Empty icon={<img src="/axis.svg" alt="" />} title="첫 봇을 추가하세요">
         <p>봇마다 하나의 대화에서 요청과 보고를 이어갑니다.</p>
@@ -232,7 +247,7 @@ export function Operations({ history = false }: { history?: boolean }) {
   const recent = [...new Set([...runs.map((r) => r.thread), ...threads.map((t) => t.id)])]
     .map((id) => threads.find((t) => t.id === id))
     .filter((t) => !!t)
-    .slice(0, 5)
+    .slice(0, 4)
   async function markAllRead() {
     if (markingAll || busy || !results.length) return
     setMarkingAll(true)
@@ -249,13 +264,43 @@ export function Operations({ history = false }: { history?: boolean }) {
     <article className="page">
       <header className="heading">
         <h1>받은함</h1>
-        {results.length > 0 && (
-          <button className="plain" disabled={busy || markingAll} onClick={() => void markAllRead()}>
-            <CheckCheck />
-            모두 읽음
-          </button>
-        )}
+        <div className="actions">
+          {results.length > 0 && (
+            <button className="plain" disabled={busy || markingAll} onClick={() => void markAllRead()}>
+              <CheckCheck />
+              모두 읽음
+            </button>
+          )}
+          {viewSwitch}
+        </div>
       </header>
+      {activeRuns.length > 0 && (
+        <section className="live-strip" aria-label="진행 중인 작업">
+          <h3 className="section-title live">
+            진행 중 <span>{activeRuns.length}</span>
+          </h3>
+          {activeRuns.map((r) => {
+            const t = state.threads.find((row) => row.id === r.thread)!
+            return (
+              <div className="live-row" key={r.id}>
+                <button className="plain live-main" onClick={() => go('thread', t.id)}>
+                  <span className="pulse" aria-hidden />
+                  <Avatar thread={t} />
+                  <b className="truncate">{t.name}</b>
+                  <span className="truncate live-prompt">{r.title || r.prompt}</span>
+                </button>
+                <Icon
+                  label="실행 중단"
+                  disabled={busy}
+                  onClick={() => void execute({ type: 'run.cancel', id: r.id })}
+                >
+                  <Square />
+                </Icon>
+              </div>
+            )
+          })}
+        </section>
+      )}
       {awaiting.length > 0 && (
         <section>
           <h3 className="section-title urgent">
@@ -284,6 +329,18 @@ export function Operations({ history = false }: { history?: boolean }) {
           })}
         </section>
       )}
+      {pendingOffers.length > 0 && (
+        <section>
+          <h3 className="section-title">
+            봇 제안 <span>{pendingOffers.length}</span>
+          </h3>
+          <div className="inbox-offers">
+            {pendingOffers.map((o) => (
+              <OfferCard key={o.id} offer={o} />
+            ))}
+          </div>
+        </section>
+      )}
       {!!results.length && (
         <section>
           <div className="subhead">
@@ -296,7 +353,7 @@ export function Operations({ history = false }: { history?: boolean }) {
           ))}
         </section>
       )}
-      {!awaiting.length && !results.length && (
+      {!awaiting.length && !pendingOffers.length && !results.length && !activeRuns.length && (
         <div className="caught-up">
           <CircleCheck />
           <div>
@@ -308,43 +365,39 @@ export function Operations({ history = false }: { history?: boolean }) {
       {recent.length > 0 && (
         <section className="continue">
           <div className="subhead">
-            <h2>대화 이어가기</h2>
-            <button className="plain" onClick={() => edit({ kind: 'staff' })}>
-              <Plus />봇 추가
-            </button>
-          </div>
-          {recent.map((t) => {
-            const latest = runs.find((r) => r.thread === t.id)
-            return (
-              <button key={t.id} className="link-row" onClick={() => go('thread', t.id)}>
-                <Avatar thread={t} />
-                <span className="row-text">
-                  <b>{t.name}</b>
-                  <small>{latest?.title || latest?.prompt || t.role || t.project}</small>
-                </span>
-                {latest && <Time at={latest.created} />}
-                <ArrowRight />
+            <h2>빠른 이어가기</h2>
+            <div className="actions">
+              <button className="plain" onClick={() => edit({ kind: 'session' })}>
+                <Plus />새 세션
               </button>
-            )
-          })}
-        </section>
-      )}
-      {!awaiting.length && !results.length && state.projects.length > 0 && (
-        <section className="continue">
-          <div className="subhead">
-            <h2>프로젝트</h2>
-            <button className="plain" onClick={() => edit({ kind: 'project' })}>
-              <Plus />
-              폴더 연결
-            </button>
+              <button className="plain" onClick={() => edit({ kind: 'staff' })}>
+                <Plus />봇 추가
+              </button>
+            </div>
           </div>
-          {state.projects.slice(0, 4).map((p) => (
-            <button key={p.id} className="link-row" onClick={() => go('project', p.id)}>
-              <ProjectMark project={p} />
-              <span className="truncate">{p.id}</span>
-              <ArrowRight />
-            </button>
-          ))}
+          <div className="continue-grid">
+            {recent.map((t) => {
+              const latest = runs.find((r) => r.thread === t.id)
+              const isRunning = activeRuns.some((r) => r.thread === t.id)
+              const isWaiting = awaiting.some((r) => r.thread === t.id)
+              return (
+                <button key={t.id} className="resume-card" onClick={() => go('thread', t.id)}>
+                  <div className="resume-top">
+                    <Avatar thread={t} />
+                    <b className="truncate">{t.name}</b>
+                    {isRunning ? (
+                      <span className="pulse" aria-label="실행 중" />
+                    ) : isWaiting ? (
+                      <span className="dot-approval" aria-label="승인 대기" />
+                    ) : latest ? (
+                      <Time at={latest.created} />
+                    ) : null}
+                  </div>
+                  <small className="truncate">{latest?.title || latest?.prompt || t.role || t.project}</small>
+                </button>
+              )
+            })}
+          </div>
         </section>
       )}
     </article>
@@ -355,10 +408,14 @@ export function Automations() {
   const { state, busy, execute, go, edit } = useOrbit()
   const [last, setLast] = useState('')
   const automations = state.automations.filter((a) => !state.threads.find((t) => t.id === a.thread)?.archived)
+  const activeCount = automations.filter((a) => !a.paused).length
   return (
     <article className="page">
       <header className="heading">
-        <h1>자동화</h1>
+        <div className="line">
+          <h1>자동화</h1>
+          {automations.length > 0 && <span className="count-pill">{activeCount} 활성</span>}
+        </div>
         <div className="actions">
           {automations.length > 0 && (
             <button className="plain" onClick={() => go('history', 'automation')}>
@@ -404,13 +461,20 @@ export function Automations() {
             return (
               <div key={a.id} className="schedule">
                 <button
-                  className="plain row-text"
+                  className="plain schedule-owner"
                   onClick={() => edit({ kind: 'automation', automation: a })}
                 >
-                  <b>{a.name}</b>
-                  <small>
-                    {t.name} · {a.approval ? '승인 후 실행' : '바로 실행'}
-                  </small>
+                  <Avatar thread={t} />
+                  <span className="row-text">
+                    <b>{a.name}</b>
+                    <small className="schedule-meta">
+                      <span>{t.name}</span>
+                      <span className={'auto-badge ' + (a.approval ? 'gated' : 'direct')}>
+                        {a.approval ? <ShieldCheck /> : <Zap />}
+                        {a.approval ? '승인 필요' : '바로 실행'}
+                      </span>
+                    </small>
+                  </span>
                 </button>
                 <div className="row-text">
                   <span>{repeatLabel(a.schedule)}</span>

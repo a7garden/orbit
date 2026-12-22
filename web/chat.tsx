@@ -1,9 +1,21 @@
 import { useComposer } from './pi-controls.tsx'
 import { OfferCard } from './threads.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUp, CalendarClock, Clock3, Folder, Monitor, Pause, Play, Square } from 'lucide-react'
+import {
+  ArrowUp,
+  ArrowUpRight,
+  CalendarClock,
+  Clock3,
+  Folder,
+  Monitor,
+  Pause,
+  Play,
+  ShieldCheck,
+  Sparkles,
+  Square,
+} from 'lucide-react'
 import { active, type Thread } from '../shared/model.ts'
-import { Avatar, Empty, Icon, Time, useOrbit } from './ui.tsx'
+import { Avatar, Empty, Icon, Review, Time, useOrbit } from './ui.tsx'
 import { Reply, Working } from './reply.tsx'
 import { Phase } from './operations.tsx'
 
@@ -14,6 +26,7 @@ const drafts = new Map<string, Draft>()
 export function Chat({ thread: t }: { thread: Thread }) {
   const { state, execute, edit, busy, go, earlier } = useOrbit()
   const rows = state.runs.filter((r) => r.thread === t.id && r.phase !== 'approval' && r.phase !== 'rejected')
+  const awaiting = state.runs.filter((r) => r.thread === t.id && r.phase === 'approval')
   const [draft, set] = useState(() => drafts.get(t.id)?.text || '')
   const [nativeApp, setNative] = useState<string | null>(() => drafts.get(t.id)?.nativeApp ?? null)
   const request = useRef(drafts.get(t.id)?.request ?? crypto.randomUUID())
@@ -110,7 +123,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
             이전 대화 더 보기
           </button>
         )}
-        {rows.length ? (
+        {rows.length || awaiting.length ? (
           <div className="messages">
             {rows.map((r) => (
               <div className="turn" key={r.id}>
@@ -172,49 +185,123 @@ export function Chat({ thread: t }: { thread: Thread }) {
                   )}
               </div>
             ))}
+            {awaiting.map((r) => (
+              <div className="request chat-approval" key={r.id}>
+                <div className="request-head">
+                  <div className="line">
+                    <span className="phase approval">
+                      <ShieldCheck />
+                      승인 대기
+                    </span>
+                    <b>{r.title || '실행 승인 요청'}</b>
+                  </div>
+                  <Time at={r.created} />
+                </div>
+                <p className="request-prompt copy">{r.prompt}</p>
+                <Review run={r} />
+              </div>
+            ))}
           </div>
         ) : (
           <Empty icon={<Avatar thread={t} />} title={t.name}>
+            <span className="mission-scope">
+              {t.main
+                ? '메인 봇 · 전용 폴더'
+                : t.project
+                  ? t.project + (t.kind === 'staff' ? ' · 봇' : ' · 프로젝트 대화')
+                  : t.kind === 'staff'
+                    ? '전담 봇 · 전용 폴더'
+                    : '개인 세션 · 전용 폴더'}
+            </span>
             <p className="copy">
               {t.main
-                ? '필요한 일을 말씀해 주세요. 함께 일할 봇도 대화로 만들 수 있습니다.'
+                ? '목표를 바로 지시하거나 전담 봇 구성을 요청하세요.'
                 : t.role ||
-                  (t.project ? '이 폴더에서 첫 작업을 시작하세요.' : '새 세션에서 대화를 시작하세요.')}
+                  (t.project ? '이 폴더의 파일과 지침을 바탕으로 작업을 시작합니다.' : '독립된 세션에서 새 작업을 시작합니다.')}
             </p>
             {!disabled && !draft && (
-              <div className="suggest">
+              <div className="starter-grid">
                 {!!t.main ? (
-                  <button onClick={() => suggest('시장 동향을 조사하고 출처를 정리할 봇을 만들어 줘.')}>
-                    봇 만들기
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="starter-card"
+                      onClick={() => suggest('시장 동향을 조사하고 출처를 정리할 봇을 만들어 줘.')}
+                    >
+                      <span className="starter-top">
+                        <Sparkles />
+                        <b>전담 봇 제안받기</b>
+                        <ArrowUpRight />
+                      </span>
+                      <small>역할에 맞는 봇 구성안을 받아 검토 후 생성</small>
+                    </button>
+                    <button
+                      type="button"
+                      className="starter-card"
+                      onClick={() => edit({ kind: 'automation', thread: t.id })}
+                    >
+                      <span className="starter-top">
+                        <CalendarClock />
+                        <b>정기 자동화 만들기</b>
+                        <ArrowUpRight />
+                      </span>
+                      <small>매일 또는 매주 정해진 시각에 브리핑 예약</small>
+                    </button>
+                  </>
                 ) : (
-                  <button
-                    onClick={() =>
-                      suggest(
-                        t.project
-                          ? '이 폴더의 구조와 주요 파일을 읽고 작업 전에 알아야 할 내용을 정리해 줘. 파일은 수정하지 마.'
-                          : '네 역할에 맞게 어떤 업무를 맡길 수 있는지 예시 세 가지와 함께 알려줘.',
-                      )
-                    }
-                  >
-                    {t.project ? '폴더 구조 파악' : '맡길 수 있는 일'}
-                  </button>
-                )}
-                {t.kind === 'staff' && !t.archived ? (
-                  <button onClick={() => edit({ kind: 'automation', thread: t.id })}>
-                    <CalendarClock />
-                    자동화 만들기
-                  </button>
-                ) : (
-                  <button
-                    onClick={() =>
-                      suggest(
-                        '프로젝트의 기존 문서를 참고해 실행 방법과 검증 순서를 알려줘. 명령은 실행하지 마.',
-                      )
-                    }
-                  >
-                    실행 방법 확인
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="starter-card"
+                      onClick={() =>
+                        suggest(
+                          t.project
+                            ? '이 폴더의 구조와 주요 파일을 읽고 작업 전에 알아야 할 내용을 정리해 줘. 파일은 수정하지 마.'
+                            : '네 역할에 맞게 어떤 업무를 맡길 수 있는지 예시 세 가지와 함께 알려줘.',
+                        )
+                      }
+                    >
+                      <span className="starter-top">
+                        <Sparkles />
+                        <b>{t.project ? '폴더 구조 파악' : '맡길 수 있는 일'}</b>
+                        <ArrowUpRight />
+                      </span>
+                      <small>
+                        {t.project ? '파일 수정 없이 프로젝트 맥락을 먼저 정리' : '이 봇에게 적합한 대표 업무 확인'}
+                      </small>
+                    </button>
+                    {t.kind === 'staff' && !t.archived ? (
+                      <button
+                        type="button"
+                        className="starter-card"
+                        onClick={() => edit({ kind: 'automation', thread: t.id })}
+                      >
+                        <span className="starter-top">
+                          <CalendarClock />
+                          <b>정기 자동화 만들기</b>
+                          <ArrowUpRight />
+                        </span>
+                        <small>반복 점검이나 보고를 일정에 맞춰 실행</small>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="starter-card"
+                        onClick={() =>
+                          suggest(
+                            '프로젝트의 기존 문서를 참고해 실행 방법과 검증 순서를 알려줘. 명령은 실행하지 마.',
+                          )
+                        }
+                      >
+                        <span className="starter-top">
+                          <Sparkles />
+                          <b>실행 방법 확인</b>
+                          <ArrowUpRight />
+                        </span>
+                        <small>명령 실행 전 빌드·검증 절차를 먼저 점검</small>
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -332,10 +419,10 @@ export function Chat({ thread: t }: { thread: Thread }) {
                 <Monitor />
               </Icon>
             )}
-            {t.kind === 'staff' && !t.archived && (
-              <Icon label="자동화 만들기" onClick={() => edit({ kind: 'automation', thread: t.id })}>
-                <CalendarClock />
-              </Icon>
+            {!disabled && draft.trim() && (
+              <span className="composer-hint" aria-hidden="true">
+                {activeRun ? '대기열 추가 · ⏎' : '⏎ 전송'}
+              </span>
             )}
             {activeRun?.phase === 'running' && !draft ? (
               <Icon
@@ -357,13 +444,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
             )}
           </div>
         </div>
-        {(state.mode === 'preview' || activeRun) && (
-          <small>
-            {state.mode === 'preview'
-              ? '미리보기 · 로컬 테스트 모델만 응답합니다.'
-              : '실행 중 보낸 메시지는 순서대로 처리됩니다.'}
-          </small>
-        )}
+        {state.mode === 'preview' && <small>미리보기 · 로컬 테스트 모델</small>}
       </div>
     </section>
   )

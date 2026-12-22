@@ -13,7 +13,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  background: #131416;
+  background: radial-gradient(circle at 50% 48%, #161b26 0%, #0b0d11 72%);
   overflow: hidden;
   color: #f7f7f3;
 }
@@ -22,14 +22,14 @@
   width: min(116%, 98vh);
   max-width: none;
   pointer-events: none;
-  animation: orbit-float 14s ease-in-out infinite alternate;
+  animation: orbit-float 18s ease-in-out infinite alternate;
 }
 @keyframes orbit-float {
   from {
-    transform: translateY(0) scale(1);
+    transform: translateY(0) rotate(-0.6deg) scale(1);
   }
   to {
-    transform: translateY(-10px) scale(1.018);
+    transform: translateY(-9px) rotate(0.8deg) scale(1.016);
   }
 }
 .step-stage {
@@ -350,7 +350,7 @@
   color: var(--ink);
 }
 .preferences .appearance b {
-  font-size: 17px;
+  font-size: 16px;
 }
 .preferences .hint {
   line-height: 1.7;

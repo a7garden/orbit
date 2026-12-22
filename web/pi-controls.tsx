@@ -255,6 +255,7 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
     add('usage', '토큰 사용량과 계정 한도', usage)
   }
   add('threads', '스레드 보기', () => go('threads'))
+  add('history', '전체 작업 기록', () => go('history'))
   add('bot', '봇 만들기', () =>
     thread.main
       ? replace('다음 일을 맡을 봇을 제안해 줘: ')
@@ -357,9 +358,15 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
     controls: (
       <>
         {!draft && (
-          <Icon label="슬래시 명령어" onClick={() => replace('/')}>
+          <button
+            type="button"
+            className="plain slash-pill"
+            aria-label="슬래시 명령어"
+            onClick={() => replace('/')}
+          >
             <Slash />
-          </Icon>
+            <span>명령</span>
+          </button>
         )}
         {pi && (
           <>

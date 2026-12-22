@@ -18,6 +18,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Search,
   Settings2,
   SquareTerminal,
   X,
@@ -140,7 +141,7 @@ export function WindowTabs({
 }
 
 type Target = { thread?: Thread; project?: Project }
-function Details({ thread, project }: Target) {
+function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () => void }) {
   const { state, edit, go } = useOrbit()
   const jobs = state.automations.filter((a) => a.thread === thread?.id)
   const rules = layers(state, project)
@@ -148,10 +149,11 @@ function Details({ thread, project }: Target) {
     ? state.threads.filter((t) => t.project === project.id && !t.archived && t.id !== thread?.id)
     : []
   const isRunning = thread ? state.runs.some((r) => r.thread === thread.id && active(r.phase)) : false
+  const isWaiting = thread ? state.runs.some((r) => r.thread === thread.id && r.phase === 'approval') : false
   return (
     <div className="detail-pane">
       {thread && (
-        <section>
+        <section className="detail-hero">
           <div className="detail-title">
             <Avatar thread={thread} />
             <div>
@@ -160,7 +162,15 @@ function Details({ thread, project }: Target) {
                 <span
                   className={
                     'status-dot ' +
-                    (thread.archived ? 'offline' : thread.paused ? 'preview' : isRunning ? 'running' : 'live')
+                    (thread.archived
+                      ? 'offline'
+                      : thread.paused
+                        ? 'preview'
+                        : isRunning
+                          ? 'running'
+                          : isWaiting
+                            ? 'preview'
+                            : 'live')
                   }
                   aria-hidden
                 />
@@ -172,7 +182,15 @@ function Details({ thread, project }: Target) {
                       ? '프로젝트 대화'
                       : '개인 세션'}{' '}
                 ·{' '}
-                {thread.archived ? '보관됨' : thread.paused ? '일시 정지' : isRunning ? '작업 중' : '대기 중'}
+                {thread.archived
+                  ? '보관됨'
+                  : thread.paused
+                    ? '일시 정지'
+                    : isRunning
+                      ? '작업 중'
+                      : isWaiting
+                        ? '승인 대기'
+                        : '대기 중'}
               </small>
             </div>
             {thread.kind === 'project' ? (
@@ -188,12 +206,29 @@ function Details({ thread, project }: Target) {
           {thread.role && <p className="copy">{thread.role}</p>}
           <div className="detail-tools">
             <ThreadTools thread={thread} />
+            {thread.kind === 'staff' && !thread.archived && (
+              <button
+                className="plain"
+                onClick={() => edit({ kind: 'automation', thread: thread.id })}
+              >
+                <Clock3 />
+                자동화
+              </button>
+            )}
           </div>
         </section>
       )}
       {thread?.main === 1 && <Team />}
       <section>
-        <h3>작업 위치</h3>
+        <h3>
+          작업 범위
+          {project && onOpenFiles && (
+            <button className="plain inline-link" onClick={onOpenFiles}>
+              파일 보기
+              <ChevronRight />
+            </button>
+          )}
+        </h3>
         {project ? (
           <>
             <button className="detail-row plain" onClick={() => go('project', project.id)}>
@@ -207,16 +242,16 @@ function Details({ thread, project }: Target) {
             </div>
           </>
         ) : (
-          <p>
+          <p className="scope-note">
             <Folder />
             {thread?.kind === 'project' ? '세션 전용 폴더' : '봇 전용 폴더'}
           </p>
         )}
       </section>
-      {thread?.kind === 'staff' && !thread.archived && (
+      {thread?.kind === 'staff' && !thread.archived && jobs.length > 0 && (
         <section>
           <h3>
-            자동화{' '}
+            자동화 <span className="count-pill">{jobs.length}</span>
             <Icon label="자동화 추가" onClick={() => edit({ kind: 'automation', thread: thread.id })}>
               <Plus />
             </Icon>
@@ -232,21 +267,12 @@ function Details({ thread, project }: Target) {
               <small>{a.paused ? '정지' : repeatLabel(a.schedule)}</small>
             </button>
           ))}
-          {!jobs.length && (
-            <button
-              className="plain detail-row subtle-cta"
-              onClick={() => edit({ kind: 'automation', thread: thread.id })}
-            >
-              <Plus />
-              정기 업무 만들기
-            </button>
-          )}
         </section>
       )}
       {project && (
         <section>
           <h3>
-            같은 프로젝트의 대화{' '}
+            같은 프로젝트 대화 {peers.length > 0 && <span className="count-pill">{peers.length}</span>}
             <Icon label="새 프로젝트 대화" onClick={() => edit({ kind: 'session', project: project.id })}>
               <Plus />
             </Icon>
@@ -269,7 +295,7 @@ function Details({ thread, project }: Target) {
       )}
       <section>
         <h3>
-          적용 지침{' '}
+          적용 지침 {rules.length > 0 && <span className="count-pill">{rules.length}</span>}
           <Icon
             label="지침 설정"
             onClick={() => (project ? edit({ kind: 'project', project }) : go('settings', 'rules'))}
@@ -293,7 +319,7 @@ function Details({ thread, project }: Target) {
             onClick={() => (project ? edit({ kind: 'project', project }) : go('settings', 'rules'))}
           >
             <Plus />
-            지침 추가하기
+            지침 추가
           </button>
         )}
       </section>
@@ -332,10 +358,12 @@ function Files({ project }: { project: Project }) {
   const [list, load] = useState<FileListView>()
   const [rev, reload] = useState(0)
   const [error, fail] = useState(false)
+  const [filter, setFilter] = useState('')
   useEffect(() => {
     const abort = new AbortController()
     load(undefined)
     fail(false)
+    setFilter('')
     const query = new URLSearchParams({ id: project.id, path: path.join('/') })
     void fetch('/api/folder?' + query, { headers: { 'X-Orbit-Client': '1' }, signal: abort.signal })
       .then(async (r) => {
@@ -348,6 +376,8 @@ function Files({ project }: { project: Project }) {
       })
     return () => abort.abort()
   }, [project.id, path, rev])
+  const q = filter.trim().toLowerCase()
+  const entries = q ? list?.entries.filter((e) => e.name.toLowerCase().includes(q)) : list?.entries
   return (
     <div className="folder-panel">
       <header>
@@ -381,8 +411,20 @@ function Files({ project }: { project: Project }) {
           <RefreshCw />
         </Icon>
       </header>
+      {list && list.entries.length > 8 && (
+        <div className="folder-search">
+          <Search aria-hidden />
+          <input
+            type="search"
+            aria-label="파일 이름 필터"
+            placeholder="파일 필터…"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        </div>
+      )}
       <div>
-        {list?.entries.map((item) =>
+        {entries?.map((item) =>
           item.folder ? (
             <button className="plain file-entry" key={item.name} onClick={() => set([...path, item.name])}>
               <Folder />
@@ -408,16 +450,16 @@ function Files({ project }: { project: Project }) {
           <div className="panel-empty">
             <p>불러오는 중…</p>
           </div>
-        ) : !list.entries.length ? (
+        ) : !entries?.length ? (
           <div className="panel-empty">
             <FolderOpen />
-            <p>표시할 파일이 없습니다.</p>
+            <p>{q ? '일치하는 파일이 없습니다.' : '표시할 파일이 없습니다.'}</p>
           </div>
         ) : (
           list.truncated && <p className="folder-note">처음 500개만 표시합니다.</p>
         )}
       </div>
-      <small>숨김·링크 제외 · 상대 경로 복사 가능</small>
+      <small>숨김·링크 제외 · 상대 경로 복사</small>
     </div>
   )
 }
@@ -501,16 +543,21 @@ export function Workbench({
         enabled &&
         createPortal(
           <>
-            {!panel && thread && !thread.archived && (
+            {thread && !thread.archived && (
               <>
                 <Icon
-                  label={browser ? '브라우저 열기 (세션 유지 중)' : '브라우저'}
-                  className={'icon' + (browser ? ' retained' : '')}
-                  onClick={() => select('browser')}
+                  label={browser ? '브라우저 (세션 유지 중)' : '브라우저'}
+                  aria-pressed={panel === 'browser'}
+                  className={'icon' + (browser && panel !== 'browser' ? ' retained' : '')}
+                  onClick={() => select(panel === 'browser' ? null : 'browser')}
                 >
                   <Globe />
                 </Icon>
-                <Icon label="터미널" onClick={() => select('terminal')}>
+                <Icon
+                  label="터미널"
+                  aria-pressed={panel === 'terminal'}
+                  onClick={() => select(panel === 'terminal' ? null : 'terminal')}
+                >
                   <SquareTerminal />
                 </Icon>
               </>
@@ -584,12 +631,18 @@ export function Workbench({
             >
               {wide ? <Minimize2 /> : <Maximize2 />}
             </Icon>
-            <Icon label="패널 접기 (⌘J)" onClick={() => select(null)}>
+            <Icon className="icon dock-close-mobile" label="패널 접기 (⌘J)" onClick={() => select(null)}>
               <X />
             </Icon>
           </header>
           <div className="dock-body" key={panel ?? 'none'} hidden={panel === 'browser'}>
-            {panel === 'info' && <Details thread={thread} project={project} />}
+            {panel === 'info' && (
+              <Details
+                thread={thread}
+                project={project}
+                onOpenFiles={project ? () => select('files') : undefined}
+              />
+            )}
             {panel === 'history' && <Activity thread={thread} project={project} />}
             {panel === 'files' && project && <Files project={project} />}
             {panel === 'terminal' && thread && (

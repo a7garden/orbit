@@ -15,14 +15,16 @@ import {
   Inbox,
   Layers3,
   LoaderCircle,
+  MessagesSquare,
   Monitor,
   Plus,
   Search,
   Settings,
+  ShieldCheck,
   X,
 } from 'lucide-react'
 import { Mark, ProjectMark } from './marks.tsx'
-import type { Command, Group, Project, Thread, Automation, Run, View } from '../shared/model.ts'
+import { active, type Command, type Group, type Project, type Thread, type Automation, type Run, type View } from '../shared/model.ts'
 
 export type Page =
   'threads' | 'setup' | 'inbox' | 'history' | 'automation' | 'thread' | 'project' | 'settings' | 'group'
@@ -171,6 +173,7 @@ type SwitchItem = {
   label: string
   meta?: string
   shortcut?: string
+  status?: 'running' | 'approval'
   icon: ReactNode
   click: () => void
 }
@@ -179,10 +182,24 @@ export function Switcher() {
   const [query, set] = useState('')
   const [index, select] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
+  const awaiting = state.runs.filter((r) => r.phase === 'approval').toReversed()
   const all: SwitchItem[] = [
+    ...awaiting.map((r) => {
+      const owner = state.threads.find((t) => t.id === r.thread)
+      return {
+        id: 'approval-' + r.id,
+        group: '승인 대기',
+        label: r.title || r.prompt.slice(0, 40),
+        meta: owner?.name,
+        status: 'approval' as const,
+        icon: <ShieldCheck />,
+        click: () => edit({ kind: 'run', id: r.id }),
+      }
+    }),
     { id: 'nav-inbox', group: '바로가기', label: '받은함', icon: <Inbox />, click: () => go('inbox') },
+    { id: 'nav-threads', group: '바로가기', label: '스레드', icon: <MessagesSquare />, click: () => go('threads') },
     { id: 'nav-auto', group: '바로가기', label: '자동화', icon: <Clock3 />, click: () => go('automation') },
-    { id: 'nav-hist', group: '바로가기', label: '작업 기록', icon: <History />, click: () => go('history') },
+    { id: 'nav-hist', group: '바로가기', label: '전체 작업 기록', icon: <History />, click: () => go('history') },
     {
       id: 'nav-set',
       group: '바로가기',
@@ -193,14 +210,19 @@ export function Switcher() {
     },
     ...state.threads
       .filter((t) => !t.archived)
-      .map((t) => ({
-        id: 'thread-' + t.id,
-        group: t.kind === 'staff' ? '봇' : '프로젝트 대화',
-        label: t.name,
-        meta: t.project ?? (t.kind === 'staff' ? '전용 폴더' : undefined),
-        icon: <Avatar thread={t} />,
-        click: () => go('thread', t.id),
-      })),
+      .map((t) => {
+        const isRunning = state.runs.some((r) => r.thread === t.id && active(r.phase))
+        const isWaiting = state.runs.some((r) => r.thread === t.id && r.phase === 'approval')
+        return {
+          id: 'thread-' + t.id,
+          group: t.kind === 'staff' ? '봇' : '세션',
+          label: t.name,
+          meta: t.project ?? (t.main ? '메인 봇' : t.kind === 'staff' ? '전용 폴더' : '개인 세션'),
+          status: isRunning ? ('running' as const) : isWaiting ? ('approval' as const) : undefined,
+          icon: <Avatar thread={t} />,
+          click: () => go('thread', t.id),
+        }
+      }),
     ...state.projects.map((p) => ({
       id: 'proj-' + p.id,
       group: '프로젝트',
@@ -217,6 +239,13 @@ export function Switcher() {
       icon: <Layers3 />,
       click: () => go('group', g.id),
     })),
+    {
+      id: 'act-session',
+      group: '만들기',
+      label: '새 세션 시작',
+      icon: <Plus />,
+      click: () => edit({ kind: 'session' }),
+    },
     {
       id: 'act-bot',
       group: '만들기',
@@ -309,6 +338,8 @@ export function Switcher() {
               >
                 {item.icon}
                 <span className="switch-label truncate">{item.label}</span>
+                {item.status === 'running' && <span className="pulse" aria-label="실행 중" />}
+                {item.status === 'approval' && <span className="dot-approval" aria-label="승인 대기" />}
                 {item.meta && <small className="switch-meta truncate">{item.meta}</small>}
                 {item.shortcut ? <kbd>{item.shortcut}</kbd> : <ChevronRight />}
               </button>

@@ -137,16 +137,16 @@ export function Setup({ connected }: { connected: boolean }) {
             {step + 1} / 3　{steps[step]}
           </small>
           <h1 ref={title} tabIndex={-1}>
-            {['orbit에 오신 것을 환영합니다', 'Mac 앱 제어 권한', '메인 봇이 준비됐습니다'][step]}
+            {['orbit 시작하기', 'Mac 앱 제어 권한', '메인 봇이 준비됐습니다'][step]}
           </h1>
           <div className="step-stage" key={step}>
             {step === 0 ? (
               <>
                 <p>
-                  봇과 나눈 대화와 작업 기록은 이 Mac에 저장됩니다.{' '}
+                  모든 대화와 작업 기록은 이 Mac에 저장됩니다.{' '}
                   {state.serveUrl
-                    ? '다른 기기에서도 같은 대화를 이어갈 수 있습니다.'
-                    : '봇과 프로젝트별로 대화를 이어갈 수 있습니다.'}
+                    ? '다른 기기에서도 같은 워크스페이스를 이어갈 수 있습니다.'
+                    : '봇과 프로젝트별로 독립된 대화를 이어갈 수 있습니다.'}
                 </p>
                 <Environment />
                 <Appearance />

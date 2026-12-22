@@ -4,7 +4,7 @@ import { ProjectMark } from './marks.tsx'
 import { Access, Appearance, Environment, Remote } from './device.tsx'
 import { useState } from 'react'
 import { ChevronRight, Folder, Layers3, MessagesSquare, Pencil, Plus, SlidersHorizontal } from 'lucide-react'
-import { layers, type Group, type Layer, type Project } from '../shared/model.ts'
+import { active, layers, type Group, type Layer, type Project } from '../shared/model.ts'
 import { CopyText } from './reply.tsx'
 import { Avatar, Icon, Time, useOrbit } from './ui.tsx'
 
@@ -13,7 +13,10 @@ function Layers({ items }: { items: Layer[] }) {
     <div className="layers">
       {items.map((layer, i) => (
         <section key={i}>
-          <h3>{layer.label}</h3>
+          <h3>
+            <span className="layer-step">{String(i + 1).padStart(2, '0')}</span>
+            {layer.label}
+          </h3>
           <p className="copy">{layer.instructions || '작성된 지침 없음'}</p>
         </section>
       ))}
@@ -49,15 +52,17 @@ export function ProjectPage({ project: p }: { project: Project }) {
             </button>
           )}
           <h1>{p.id}</h1>
+          <div className="project-path-chip">
+            <span className="truncate" title={p.folder}>
+              {p.folder}
+            </span>
+            <CopyText label="프로젝트 경로 복사" text={p.folder} />
+          </div>
         </div>
         <Icon label="프로젝트 설정" onClick={() => edit({ kind: 'project', project: p })}>
           <SlidersHorizontal />
         </Icon>
       </header>
-      <div className="location project-loc">
-        <span>{p.folder}</span>
-        <CopyText label="프로젝트 경로 복사" text={p.folder} />
-      </div>
       <section>
         <div className="subhead">
           <h2>
@@ -82,6 +87,8 @@ export function ProjectPage({ project: p }: { project: Project }) {
         {shown.length ? (
           shown.map((t) => {
             const run = latest.get(t.id)
+            const isRunning = state.runs.some((r) => r.thread === t.id && active(r.phase))
+            const isWaiting = state.runs.some((r) => r.thread === t.id && r.phase === 'approval')
             return (
               <div className="project-chat" key={t.id}>
                 <button className="link-row" onClick={() => go('thread', t.id)}>
@@ -89,7 +96,9 @@ export function ProjectPage({ project: p }: { project: Project }) {
                   <span className="row-text">
                     <span className="row-title">
                       <b className="truncate">{t.name}</b>
-                      <span className="kind-tag">{t.kind === 'staff' ? '봇' : '대화'}</span>
+                      <span className="kind-tag">{t.kind === 'staff' ? '봇' : '세션'}</span>
+                      {isRunning && <span className="pulse" aria-label="실행 중" />}
+                      {!isRunning && isWaiting && <span className="dot-approval" aria-label="승인 대기" />}
                     </span>
                     <small>
                       {t.paused ? '일시 정지 · ' : ''}
@@ -119,7 +128,7 @@ export function ProjectPage({ project: p }: { project: Project }) {
         <div className="subhead">
           <div>
             <h2>적용 지침</h2>
-            <small>요청 시 위 순서대로 적용 · AGENTS.md 별도</small>
+            <small>적용 순서 · AGENTS.md 별도</small>
           </div>
           <button className="plain" onClick={() => edit({ kind: 'project', project: p })}>
             <SlidersHorizontal />
@@ -239,6 +248,24 @@ export function Settings() {
             <Environment />
           </section>
           <Remote />
+          <section>
+            <h2>키보드 단축키</h2>
+            <div className="shortcuts-grid">
+              {(
+                [
+                  ['빠른 이동', '⌘K'],
+                  ['우측 패널 전환', '⌘J'],
+                  ['설정 열기', '⌘,'],
+                  ['대화 명령어', '/'],
+                ] as const
+              ).map(([label, key]) => (
+                <div className="shortcut-item" key={key}>
+                  <span>{label}</span>
+                  <kbd>{key}</kbd>
+                </div>
+              ))}
+            </div>
+          </section>
         </>
       )}
       {tab === 'Pi와 대화' && <AgentPreferences />}
