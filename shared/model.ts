@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { modelKey, type AccountUsage, type SessionUsage } from './pi.ts'
 
 const name = z
   .string()
@@ -37,7 +38,23 @@ const icon = z
   .optional()
 const botIcon = z.union([icon, z.string().regex(/^crew:[0-8]$/)])
 const membership = { group: nullableName, packs: z.array(name).max(12).default([]), icon }
+const profile = { name, role: prompt, project: nullableName }
+export const proposalBatch = z
+  .array(z.strictObject({ ...profile, role: prompt.max(3000), project: nullableName.default(null) }))
+  .min(1)
+  .max(6)
+export type BotOffer = z.infer<typeof proposalBatch>[number] & {
+  id: string
+  run: string
+  icon: string
+  status: 'pending' | 'created' | 'dismissed'
+  bot: string | null
+}
 export const command = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('session.add'), name, project: nullableName }),
+  z.strictObject({ type: z.literal('model.pick'), id, model: modelKey.nullable() }),
+  z.strictObject({ type: z.literal('settings.continue'), enabled: z.boolean() }),
+  z.strictObject({ type: z.literal('settings.intelligence'), enabled: z.boolean() }),
   z.strictObject({ type: z.literal('global.save'), instructions: text }),
   z.strictObject({ type: z.literal('group.add'), id: name, parent: nullableName, instructions: text }),
   z.strictObject({ type: z.literal('group.edit'), id: name, instructions: text, parent: nullableName }),
@@ -49,7 +66,13 @@ export const command = z.discriminatedUnion('type', [
     ...membership,
   }),
   z.strictObject({ type: z.literal('project.edit'), id: name, ...membership }),
-  z.strictObject({ type: z.literal('staff.add'), name, role: prompt, project: nullableName, icon: botIcon }),
+  z.strictObject({ type: z.literal('staff.add'), ...profile, icon: botIcon }),
+  z.strictObject({
+    type: z.literal('offer.accept'),
+    id,
+    edit: z.strictObject({ ...profile, icon: botIcon }).optional(),
+  }),
+  z.strictObject({ type: z.literal('offer.dismiss'), id }),
   z.strictObject({ type: z.literal('staff.edit'), id, name, role: prompt, icon: botIcon }),
   z.strictObject({ type: z.literal('staff.archive'), id, archived: z.boolean() }),
   z.strictObject({ type: z.literal('thread.pause'), id, paused: z.boolean() }),
@@ -86,6 +109,8 @@ export type Project = {
   packs: string[]
 }
 export type Thread = {
+  main?: number
+  model?: string | null
   id: string
   icon?: string | null
   kind: 'staff' | 'project'
@@ -108,6 +133,10 @@ export type Automation = {
 export type Phase =
   'approval' | 'queued' | 'starting' | 'running' | 'done' | 'failed' | 'cancelled' | 'rejected' | 'uncertain'
 export type Run = {
+  offers?: BotOffer[]
+  model?: string | null
+  resume_at?: number | null
+  attempts?: number
   id: string
   thread: string
   automation: string | null
@@ -133,6 +162,10 @@ export type HostTools = {
 export type Progress = { text: string; tool: string | null; actions: number }
 export type FileListView = { entries: { name: string; folder: boolean }[]; truncated: boolean }
 export type View = {
+  autoContinue?: boolean
+  intelligence?: boolean
+  usage?: Record<string, SessionUsage>
+  quota?: AccountUsage
   mode: 'offline' | 'roam' | 'preview' | 'pi'
   tools?: HostTools
   serveUrl?: string

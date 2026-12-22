@@ -1,6 +1,7 @@
 import { tools } from './tools.ts'
 import { allowOrigin, type Tailnet } from './access.ts'
 import { Hono } from 'hono'
+import { importedStyles } from './terminal-style.ts'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { bodyLimit } from 'hono/body-limit'
 import { streamSSE } from 'hono/streaming'
@@ -49,6 +50,8 @@ export function createAPI(
       return c.json({ error: '로컬 클라이언트만 접속할 수 있습니다.' }, 403)
     await next()
   })
+  app.get('/api/terminal/styles', async (c) => c.json(await importedStyles()))
+  app.get('/api/pi', async (c) => c.json(await engine.catalog(c.req.query('refresh') === '1')))
   app.get('/api/progress/:id', (c) => {
     const stream = engine.progress(c.req.param('id'))
     return stream ? c.body(stream, 200, { 'Content-Type': 'application/x-ndjson' }) : c.body(null, 204)

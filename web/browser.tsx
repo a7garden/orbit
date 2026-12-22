@@ -4,16 +4,16 @@ import {
   ArrowRight,
   Globe,
   LoaderCircle,
-  MessageSquare,
   MousePointer2,
   Plus,
+  Power,
   RotateCw,
   X,
 } from 'lucide-react'
 import type { BrowserInput, BrowserState } from '../shared/browser.ts'
 import { Icon } from './ui.tsx'
 
-export function Browser({ thread, close, hide }: { thread: string; close: () => void; hide: () => void }) {
+export function Browser({ thread, close }: { thread: string; close: () => void }) {
   const [state, update] = useState<BrowserState>()
   const [url, edit] = useState('')
   const [error, warn] = useState('')
@@ -114,12 +114,10 @@ export function Browser({ thread, close, hide }: { thread: string; close: () => 
         <Icon label="새 탭" disabled={!state || agent} onClick={() => send({ action: 'new' })}>
           <Plus />
         </Icon>
-        <Icon label="브라우저를 유지하고 채팅 보기" onClick={hide}>
-          <MessageSquare />
-        </Icon>
-        <Icon label="브라우저 닫기" onClick={close}>
-          <X />
-        </Icon>
+        <button type="button" className="plain browser-end" title="브라우저 세션 종료" onClick={close}>
+          <Power />
+          <span>세션 종료</span>
+        </button>
       </div>
       <form
         className="address"

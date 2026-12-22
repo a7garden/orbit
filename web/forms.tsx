@@ -1,4 +1,6 @@
+import { ModelDialog, Usage } from './pi-controls.tsx'
 import { useState, type FormEvent } from 'react'
+import { autoIcon } from '../shared/identity.ts'
 import { Folder, Plus } from 'lucide-react'
 import { dayNames, type Schedule, type Command } from '../shared/model.ts'
 import { Dialog, Save, type Sheet, useOrbit, Switcher } from './ui.tsx'
@@ -56,6 +58,14 @@ function Instructions({
 export function Forms({ sheet: s }: { sheet: Sheet }) {
   const { state, edit, go, execute } = useOrbit()
   const [confirmArchive, confirm] = useState(false)
+  const [botName, setBotName] = useState('')
+  if (s.kind === 'model') return <ModelDialog thread={s.thread} />
+  if (s.kind === 'usage')
+    return (
+      <Dialog title="사용량과 한도">
+        <Usage thread={s.thread} />
+      </Dialog>
+    )
   if (s.kind === 'permissions')
     return (
       <Dialog title="Mac 앱 제어">
@@ -100,12 +110,26 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
   let save = '저장'
   switch (s.kind) {
     case 'staff':
-      title = s.staff ? '봇 설정' : '봇 추가'
-      if (!s.staff) save = '봇 추가'
+      title = s.staff ? '봇 설정' : s.offer ? '봇 제안 수정' : '봇 추가'
+      if (!s.staff) save = s.offer ? '봇 만들기' : '봇 추가'
       fields = (
         <>
-          <MarkPicker original={s.staff?.icon} seed={s.staff?.name} preset={s.staff ? undefined : 'crew:0'} />
-          <Name value={s.staff?.name} label="봇 이름" placeholder="예: 운영실장" />
+          <MarkPicker
+            original={s.staff?.icon}
+            seed={s.staff?.name}
+            preset={
+              s.staff
+                ? undefined
+                : (s.offer?.icon ??
+                  autoIcon(
+                    botName,
+                    false,
+                    state.threads.map((t) => t.icon),
+                  ))
+            }
+          />
+          {s.staff?.main === 1 && <small>메인 봇은 항상 봇 목록 맨 위에 표시됩니다.</small>}
+          <Name value={s.staff?.name ?? s.offer?.name} label="봇 이름" placeholder="예: 운영실장" />
           <label>
             어떤 일을 맡길까요?
             <textarea
@@ -113,11 +137,11 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
               rows={5}
               name="role"
               maxLength={12000}
-              defaultValue={s.staff?.role}
+              defaultValue={s.staff?.role ?? s.offer?.role}
               placeholder="맡길 일과 보고 방식, 지켜야 할 기준을 적어 주세요."
             />
           </label>
-          {s.staff && !s.staff.archived ? (
+          {s.staff && !s.staff.main && !s.staff.archived ? (
             <div className="archive-action">
               {confirmArchive ? (
                 <>
@@ -150,7 +174,7 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
           ) : (
             <label>
               작업 위치
-              <select name="project" defaultValue={s.project ?? ''}>
+              <select name="project" defaultValue={s.offer?.project ?? s.project ?? ''}>
                 <option value="">봇 전용 폴더</option>
                 {state.projects.map((p) => (
                   <option key={p.id}>{p.id}</option>
@@ -169,12 +193,7 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
       if (!s.project) save = '폴더 추가'
       fields = (
         <>
-          <MarkPicker
-            project
-            original={s.project?.icon}
-            seed={s.project?.id}
-            preset={s.project ? undefined : '0:7'}
-          />
+          {s.project && <MarkPicker project original={s.project.icon} seed={s.project.id} />}
           {s.project ? (
             <>
               <Name value={s.project.id} locked label="프로젝트 이름" />
@@ -231,14 +250,27 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
       fields = <Name label="대화 이름" value={s.thread.name} />
       break
     case 'session':
-      title = '프로젝트 대화 시작'
+      title = s.project ? '프로젝트 대화 시작' : '새 세션'
       save = '대화 시작'
       fields = (
         <>
-          <span className="line">
-            <ProjectMark project={state.projects.find((p) => p.id === s.project) ?? { id: s.project }} />
-            {s.project}
-          </span>
+          {s.project ? (
+            <span className="line">
+              <ProjectMark project={state.projects.find((p) => p.id === s.project) ?? { id: s.project }} />
+              {s.project}
+            </span>
+          ) : (
+            <label>
+              작업 위치
+              <select name="project">
+                <option value="">개인 세션 · 전용 폴더</option>
+                {state.projects.map((p) => (
+                  <option key={p.id}>{p.id}</option>
+                ))}
+              </select>
+              <small>기존 봇 대화와 분리된 새 Pi 세션을 사용합니다.</small>
+            </label>
+          )}
           <Name label="대화 이름" placeholder="예: 입력 처리 개선" />
         </>
       )
@@ -260,7 +292,13 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
         const role = field(data, 'role')
         command = s.staff
           ? { type: 'staff.edit', id: s.staff.id, name, role, icon }
-          : { type: 'staff.add', name, role, icon, project: field(data, 'project') || null }
+          : s.offer
+            ? {
+                type: 'offer.accept',
+                id: s.offer.id,
+                edit: { name, role, icon, project: field(data, 'project') || null },
+              }
+            : { type: 'staff.add', name, role, icon, project: field(data, 'project') || null }
         break
       }
       case 'project':
@@ -275,7 +313,9 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
         command = { type: 'pack.save', id: name, instructions }
         break
       case 'session':
-        command = { type: 'project.session', name, project: s.project }
+        command = s.project
+          ? { type: 'project.session', name, project: s.project }
+          : { type: 'session.add', name, project: field(data, 'project') || null }
         break
       default:
         return
@@ -289,7 +329,18 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
   }
   return (
     <Dialog title={title}>
-      <form onSubmit={submit}>
+      <form
+        onSubmit={submit}
+        onInput={(e) => {
+          if (
+            s.kind === 'staff' &&
+            !s.staff &&
+            e.target instanceof HTMLInputElement &&
+            e.target.name === 'name'
+          )
+            setBotName(e.target.value)
+        }}
+      >
         {fields}
         <Save label={save} />
       </form>

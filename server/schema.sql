@@ -53,6 +53,9 @@ CREATE TABLE IF NOT EXISTS runs (
   automation TEXT REFERENCES automations(id),
   title TEXT,
   native_app TEXT,
+  model TEXT,
+  resume_at INTEGER,
+  attempts INTEGER NOT NULL DEFAULT 0,
   prompt TEXT NOT NULL,
   context TEXT NOT NULL,
   created INTEGER NOT NULL,
@@ -62,6 +65,18 @@ CREATE TABLE IF NOT EXISTS runs (
   unread INTEGER NOT NULL DEFAULT 0,
   finished INTEGER
 ) STRICT;
+CREATE TABLE IF NOT EXISTS bot_offers (
+  id TEXT PRIMARY KEY,
+  run TEXT NOT NULL REFERENCES runs(id),
+  name TEXT NOT NULL,
+  role TEXT NOT NULL,
+  project TEXT REFERENCES projects(id),
+  icon TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','created','dismissed')),
+  bot TEXT UNIQUE REFERENCES threads(id),
+  CHECK((status='created') = (bot IS NOT NULL))
+) STRICT;
+CREATE INDEX IF NOT EXISTS offers_by_run ON bot_offers(run);
 CREATE UNIQUE INDEX IF NOT EXISTS single_writer ON runs(thread) WHERE phase IN ('starting','running');
 CREATE INDEX IF NOT EXISTS queue ON runs(phase,thread);
 CREATE INDEX IF NOT EXISTS latest_automation ON runs(automation) WHERE automation IS NOT NULL;

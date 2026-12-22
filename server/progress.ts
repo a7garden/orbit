@@ -17,7 +17,7 @@ export class LiveTurn {
     this.requestId = requestId
   }
   current() {
-    return { ...this.#snapshot }
+    return { ...this.#snapshot, text: this.#snapshot.text.split(/```orbit-(?:bots|ui)/, 1)[0] }
   }
   accept(event: Event) {
     if (this.#closed) return
@@ -44,7 +44,7 @@ export class LiveTurn {
       }, 120)
   }
   #line() {
-    return new TextEncoder().encode(JSON.stringify(this.#snapshot) + '\n')
+    return new TextEncoder().encode(JSON.stringify(this.current()) + '\n')
   }
   stream() {
     let handle: ReadableStreamDefaultController<Uint8Array>

@@ -1,3 +1,5 @@
+import { Interactive } from './intelligence.tsx'
+import { parseWidget } from '../shared/intelligence.ts'
 import { Fragment, memo, useEffect, useState, type ReactNode } from 'react'
 import { marked, type Token, type Tokens } from 'marked'
 import { Check, Copy, LoaderCircle } from 'lucide-react'
@@ -29,7 +31,7 @@ export function CopyText({ text, label = '복사' }: { text: string; label?: str
   )
 }
 // Markdown is tokenized, never injected. No remote images, raw HTML or executable URLs.
-function blocks(tokens: Token[], depth = 0): ReactNode {
+function blocks(tokens: Token[], depth = 0, interactive = false): ReactNode {
   if (depth > 16) return tokens.map((t) => t.raw).join('')
   function render(t: Token): ReactNode {
     const inner = () =>
@@ -57,6 +59,10 @@ function blocks(tokens: Token[], depth = 0): ReactNode {
       case 'codespan':
         return <code>{t.text}</code>
       case 'code':
+        if (interactive && t.lang === 'orbit-ui') {
+          const spec = parseWidget(t.text)
+          if (spec) return <Interactive spec={spec} key={t.text} />
+        }
         return (
           <div className="codeblock">
             <div>
@@ -117,10 +123,11 @@ function blocks(tokens: Token[], depth = 0): ReactNode {
   }
   return tokens.map((t, i) => <Fragment key={i}>{render(t)}</Fragment>)
 }
-export const Reply = memo(function Reply({ text }: { text: string }) {
+export const Reply = memo(function Reply({ text, interactive }: { text: string; interactive?: boolean }) {
   let result: ReactNode
   try {
-    result = text.length > 150000 ? text : blocks(marked.lexer(text, { gfm: true, breaks: true }))
+    result =
+      text.length > 150000 ? text : blocks(marked.lexer(text, { gfm: true, breaks: true }), 0, interactive)
   } catch {
     result = text
   }
@@ -173,10 +180,13 @@ export function Working({ run, follow }: { run: Run; follow: () => void }) {
   return (
     <div className="answer streaming">
       {live?.text && <p className="copy">{live.text}</p>}
-      <div className="working">
-        <LoaderCircle className="spin" />
-        {live?.tool ? live.tool + ' 실행 중' : live?.text ? '답변 작성 중' : '작업 중'}
-        {live?.actions ? ' · 도구 ' + live.actions + '회' : ''}
+      <div className="working" role="status" aria-live="polite">
+        <span className="pulse" />
+        <span className="working-label">
+          {live?.tool ? '도구 실행 중' : live?.text ? '답변 작성 중' : '생각하는 중'}
+        </span>
+        {live?.tool && <code className="tool-chip">{live.tool}</code>}
+        {live?.actions ? <span className="working-meta">도구 {live.actions}회</span> : null}
         <time>
           {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
         </time>

@@ -10,10 +10,17 @@ const snapshot = z.object({
 
 export interface AgentRuntime {
   readonly mode?: 'pi' | 'roam'
+  catalog?(refresh?: boolean): Promise<import('../shared/pi.ts').PiCatalog>
   progress?(id: string): ReadableStream<Uint8Array> | undefined
   open(name: string, folder: string): Promise<string>
-  send(session: string, requestId: string, text: string, folder: string): Promise<void>
-  read(session: string): Promise<z.infer<typeof snapshot>>
+  send(session: string, requestId: string, text: string, folder: string, model?: string | null): Promise<void>
+  read(session: string): Promise<
+    z.infer<typeof snapshot> & {
+      stats?: import('../shared/pi.ts').SessionUsage
+      quota?: import('../shared/pi.ts').AccountUsage
+      reset?: number
+    }
+  >
   stop(session: string): Promise<boolean>
 }
 

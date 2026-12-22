@@ -37,8 +37,24 @@ export async function chatConsole(
     for (const row of changed) {
       if (!seen.has(row.id)) out((row.title ?? '나') + ' › ' + row.prompt)
       seen.set(row.id, row.phase)
-      if (row.result) out(target!.name + ' › ' + row.result)
-      else out('  · ' + phaseLabels[row.phase])
+      if (row.result) {
+        out(target!.name + ' › ' + row.result)
+        for (const proposal of row.offers ?? [])
+          out(
+            '  · ' +
+              proposal.name +
+              ' (' +
+              (proposal.project ?? '봇 전용 폴더') +
+              ') · ' +
+              proposal.role +
+              ' · ' +
+              (proposal.status === 'pending'
+                ? 'orbit offers로 확인'
+                : proposal.status === 'created'
+                  ? '생성됨'
+                  : '거절됨'),
+          )
+      } else out('  · ' + phaseLabels[row.phase])
     }
     rl.prompt(true)
   }

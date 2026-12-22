@@ -8,8 +8,6 @@ import {
   History,
   Inbox,
   Layers3,
-  Monitor,
-  PanelLeft,
   Pause,
   Plus,
   Search,
@@ -29,8 +27,12 @@ import { preference } from './device.tsx'
 import './style.css'
 import './setup.css'
 import './bench.css'
+import './orbit.css'
+import { Threads } from './threads.tsx'
+import { MessagesSquare } from 'lucide-react'
 
 const labels: Record<Page, string> = {
+  threads: '스레드',
   inbox: '받은함',
   setup: '시작 안내',
   automation: '자동화',
@@ -66,10 +68,11 @@ function NavItem({
   children?: ReactNode
 }) {
   const { page, current, go } = useOrbit()
+  const activePage = target === page && (target === 'settings' || target === 'history' || id === current)
   return (
     <button
       className="nav"
-      aria-current={target === page && (target === 'settings' || id === current) ? 'page' : undefined}
+      aria-current={activePage ? 'page' : undefined}
       onClick={() => go(target, id)}
       title={label}
     >
@@ -90,32 +93,44 @@ function ProjectBranch({ project: p }: { project: Project }) {
   return (
     <div className="proj-tree">
       <div className="tree-head">
-        <Icon
-          label={p.id + (expanded ? ' 접기' : ' 펼치기')}
-          aria-expanded={expanded}
-          onClick={() => {
-            preference('project:' + p.id, expanded ? 'closed' : 'open')
-            set(!expanded)
-          }}
-        >
-          <ChevronRight />
-        </Icon>
-        <NavItem page="project" id={p.id} label={p.id} icon={<ProjectMark project={p} />} />
+        {sessions.length > 0 ? (
+          <Icon
+            label={p.id + (expanded ? ' 접기' : ' 펼치기')}
+            aria-expanded={expanded}
+            onClick={() => {
+              preference('project:' + p.id, expanded ? 'closed' : 'open')
+              set(!expanded)
+            }}
+          >
+            <ChevronRight />
+          </Icon>
+        ) : (
+          <span className="tree-spacer" aria-hidden />
+        )}
+        <NavItem page="project" id={p.id} label={p.id} icon={<ProjectMark project={p} />}>
+          {!expanded && sessions.length > 0 && <span className="tree-count">{sessions.length}</span>}
+        </NavItem>
         <Icon label={p.id + ' 새 대화'} onClick={() => edit({ kind: 'session', project: p.id })}>
           <Plus />
         </Icon>
       </div>
       {expanded && sessions.length > 0 && (
         <div className="branch-chats">
-          {sessions.map((t) => (
-            <NavItem key={t.id} page="thread" id={t.id} label={t.name} icon={<MessageSquare />}>
-              {t.paused ? (
-                <Pause />
-              ) : state.runs.some((r) => r.thread === t.id && active(r.phase)) ? (
-                <span className="pulse" />
-              ) : null}
-            </NavItem>
-          ))}
+          {sessions.map((t) => {
+            const isRunning = state.runs.some((r) => r.thread === t.id && active(r.phase))
+            const isWaiting = state.runs.some((r) => r.thread === t.id && r.phase === 'approval')
+            return (
+              <NavItem key={t.id} page="thread" id={t.id} label={t.name} icon={<MessageSquare />}>
+                {t.paused ? (
+                  <Pause aria-label="일시 정지" />
+                ) : isRunning ? (
+                  <span aria-label="실행 중" className="pulse" />
+                ) : isWaiting ? (
+                  <span aria-label="승인 대기" className="dot-approval" />
+                ) : null}
+              </NavItem>
+            )
+          })}
         </div>
       )}
     </div>
@@ -144,25 +159,57 @@ function Folders({ parent = null }: { parent?: string | null }) {
   )
 }
 
-function Sidebar({ close }: { close: () => void }) {
+function Sidebar({ close, connected }: { close: () => void; connected: boolean }) {
   const { state, edit, go } = useOrbit()
+  const awaiting = state.runs.filter((r) => r.phase === 'approval').length
   const unread = state.runs.filter((r) => r.unread).length
+  const windows =
+    state.mode === 'pi'
+      ? state.quota?.windows.filter((w) => w.resetAt > Date.now()).sort((a, b) => a.minutes - b.minutes)
+      : undefined
   const people = state.threads.filter((t) => t.kind === 'staff' && !t.archived)
+  const modeDot = !connected
+    ? 'offline'
+    : state.mode === 'offline'
+      ? 'offline'
+      : state.mode === 'preview'
+        ? 'preview'
+        : 'live'
   return (
     <aside>
       <div className="brand">
         <img src="/axis.svg" alt="" />
         orbit
-        <Icon label="빠른 이동" onClick={() => edit({ kind: 'switch' })}>
+        <button
+          type="button"
+          className="plain search-trigger"
+          aria-label="빠른 이동 (⌘K)"
+          title="빠른 이동 (⌘K)"
+          onClick={() => edit({ kind: 'switch' })}
+        >
           <Search />
-        </Icon>
+          <kbd>⌘K</kbd>
+        </button>
         <button className="icon mobile-only" aria-label="메뉴 닫기" onClick={close}>
           <X />
         </button>
       </div>
       <nav aria-label="작업 공간">
         <NavItem label="받은함" icon={<Inbox />} page="inbox">
-          {unread > 0 && <span className="badge">{unread}</span>}
+          {awaiting > 0 ? (
+            <span className="badge urgent" aria-label={'승인 요청 ' + awaiting + '건'}>
+              {awaiting}
+            </span>
+          ) : unread > 0 ? (
+            <span className="badge" aria-label={'읽지 않은 보고 ' + unread + '건'}>
+              {unread}
+            </span>
+          ) : null}
+        </NavItem>
+        <NavItem label="스레드" icon={<MessagesSquare />} page="threads">
+          {state.runs.some((r) => active(r.phase)) && (
+            <span className="badge">{state.runs.filter((r) => active(r.phase)).length}</span>
+          )}
         </NavItem>
         <NavItem label="자동화" icon={<Clock3 />} page="automation" />
         <NavItem label="작업 기록" icon={<History />} page="history" />
@@ -172,15 +219,22 @@ function Sidebar({ close }: { close: () => void }) {
             <Plus />
           </Icon>
         </div>
-        {people.map((t) => (
-          <NavItem key={t.id} page="thread" id={t.id} label={t.name} icon={<Avatar thread={t} />}>
-            {t.paused ? (
-              <Pause aria-label="일시 정지" />
-            ) : state.runs.some((r) => r.thread === t.id && active(r.phase)) ? (
-              <span aria-label="실행 중" className="pulse" />
-            ) : null}
-          </NavItem>
-        ))}
+        {people.map((t) => {
+          const isRunning = state.runs.some((r) => r.thread === t.id && active(r.phase))
+          const isWaiting = state.runs.some((r) => r.thread === t.id && r.phase === 'approval')
+          return (
+            <NavItem key={t.id} page="thread" id={t.id} label={t.name} icon={<Avatar thread={t} />}>
+              {t.main === 1 && <small className="main-tag">메인</small>}
+              {t.paused ? (
+                <Pause aria-label="일시 정지" />
+              ) : isRunning ? (
+                <span aria-label="실행 중" className="pulse" />
+              ) : isWaiting ? (
+                <span aria-label="승인 대기" className="dot-approval" />
+              ) : null}
+            </NavItem>
+          )
+        })}
         {!people.length && (
           <button className="nav understated" onClick={() => edit({ kind: 'staff' })}>
             <Plus />첫 봇 추가
@@ -204,16 +258,39 @@ function Sidebar({ close }: { close: () => void }) {
         )}
       </nav>
       <div className="base">
+        {!!windows?.length && (
+          <button
+            className="quota-brief plain"
+            onClick={() => go('settings', 'agent')}
+            title="ChatGPT 계정 한도 · 남은 비율"
+          >
+            <span>남은 한도</span>
+            {windows.map((w, i) => (
+              <b key={i}>
+                {w.minutes % 1440 === 0
+                  ? w.minutes / 1440 + '일'
+                  : w.minutes % 60 === 0
+                    ? w.minutes / 60 + '시간'
+                    : w.minutes + '분'}{' '}
+                {Number((100 - w.used).toFixed(1))}%
+              </b>
+            ))}
+          </button>
+        )}
         <NavItem label="설정" icon={<Settings />} page="settings" />
         <button className="mode plain" onClick={() => go('settings', 'access')} title="Mac 연결과 권한">
-          <Monitor />
-          {state.mode === 'preview'
-            ? '미리보기 · 테스트 모델'
-            : state.mode === 'pi'
-              ? '로컬 Mac · Pi'
-              : state.mode === 'roam'
-                ? '로컬 Mac · Pi Roam'
-                : '로컬 Mac · 관리 전용'}
+          <span className={'status-dot ' + modeDot} aria-hidden />
+          <span className="truncate">
+            {!connected
+              ? '서버 재연결 중'
+              : state.mode === 'preview'
+                ? '미리보기 · 테스트 모델'
+                : state.mode === 'pi'
+                  ? '로컬 Mac · Pi'
+                  : state.mode === 'roam'
+                    ? '로컬 Mac · Pi Roam'
+                    : '로컬 Mac · 관리 전용'}
+          </span>
           <ChevronRight />
         </button>
       </div>
@@ -227,6 +304,8 @@ function Body() {
   const project = state.projects.find((p) => p.id === current)
   const group = state.groups.find((g) => g.id === current)
   switch (page) {
+    case 'threads':
+      return <Threads />
     case 'settings':
       return <Preferences />
     case 'automation':
@@ -273,19 +352,26 @@ function App() {
       if (page === 'thread' && current) query.set('thread', current)
       const response = await fetch('/api/state?' + query, { headers: { 'X-Orbit-Client': '1' } })
       if (!response.ok) throw Error()
-      const data = await response.json()
+      const data: View = await response.json()
+      const main = data.threads.find((t) => t.main)
       if (sequence.current === latest) {
         if (
           !location.hash &&
           !preference('welcome') &&
           data.mode !== 'preview' &&
-          !data.threads.length &&
+          !!main &&
+          data.threads.length === 1 &&
+          !data.runs.length &&
+          !data.automations.length &&
           !data.projects.length &&
           !data.groups.length &&
           !data.packs.length &&
           !data.global
         ) {
           history.replaceState(null, '', '#setup')
+          navigate(route())
+        } else if (!location.hash && main && data.mode !== 'preview') {
+          history.replaceState(null, '', '#thread/' + main.id)
           navigate(route())
         }
         setState(data)
@@ -407,14 +493,14 @@ function App() {
         <Setup connected={connected} />
       ) : (
         <div className={'app' + (open ? ' open' : '')}>
-          {open && <Sidebar close={() => toggle(false)} />}
+          {open && <Sidebar close={() => toggle(false)} connected={connected} />}
           {open && compact && (
             <button aria-label="사이드바 닫기" className="veil" onClick={() => toggle(false)} />
           )}
           <main inert={open && compact}>
             <WindowTabs
               controls={setControls}
-              label={page === 'settings' ? labels.settings : current || labels[page]}
+              label={page === 'settings' || page === 'history' ? labels[page] : current || labels[page]}
               toggle={() => toggle(!open)}
             />
             {!connected && (

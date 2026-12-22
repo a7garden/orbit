@@ -22,6 +22,28 @@
   width: min(116%, 98vh);
   max-width: none;
   pointer-events: none;
+  animation: orbit-float 14s ease-in-out infinite alternate;
+}
+@keyframes orbit-float {
+  from {
+    transform: translateY(0) scale(1);
+  }
+  to {
+    transform: translateY(-10px) scale(1.018);
+  }
+}
+.step-stage {
+  animation: step-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 .wordmark {
   display: inline-flex;
@@ -117,7 +139,7 @@
   font-weight: 690;
   outline: none;
 }
-.setup-body > p {
+.setup-body .step-stage > p {
   font-size: 15px;
   line-height: 1.7;
   color: var(--muted);
@@ -397,7 +419,7 @@
   .setup-body h1 {
     font-size: clamp(23px, 6.45vw, 30px);
   }
-  .setup-body > p {
+  .setup-body .step-stage > p {
     font-size: 14px;
     margin-bottom: 24px;
   }

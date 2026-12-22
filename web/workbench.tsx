@@ -1,3 +1,4 @@
+import { Team } from './threads.tsx'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -88,6 +89,7 @@ export function WindowTabs({
         <PanelLeft />
       </Icon>
       {!inTask && <b className="window-label truncate">{label}</b>}
+      {!inTask && tabs.length > 0 && <span className="topbar-sep" aria-hidden />}
       {(inTask || tabs.length > 0) && (
         <>
           <div className="work-tabs" ref={strip}>
@@ -96,6 +98,7 @@ export function WindowTabs({
               const project = tab.page === 'project' ? state.projects.find((p) => p.id === tab.id) : undefined
               if (!thread && !project) return null
               const name = thread?.name ?? tab.id
+              const running = thread && state.runs.some((r) => r.thread === thread.id && active(r.phase))
               return (
                 <div className={'work-tab' + (i === selected ? ' selected' : '')} key={tab.page + tab.id}>
                   <button
@@ -106,6 +109,7 @@ export function WindowTabs({
                   >
                     {thread ? <Avatar thread={thread} /> : project && <ProjectMark project={project} />}
                     <span className="truncate">{name}</span>
+                    {running && <span className="pulse" aria-label="실행 중" />}
                   </button>
                   <Icon label={name + ' 탭 닫기'} onClick={() => close(i)}>
                     <X />
@@ -121,8 +125,8 @@ export function WindowTabs({
           )}
           {inTask && (
             <Icon
-              label={project ? '프로젝트 대화 추가' : '봇 추가하기'}
-              onClick={() => edit(project ? { kind: 'session', project } : { kind: 'staff' })}
+              label={project ? '프로젝트 대화 추가' : '새 세션'}
+              onClick={() => edit({ kind: 'session', project: project ?? undefined })}
             >
               <Plus />
             </Icon>
@@ -143,6 +147,7 @@ function Details({ thread, project }: Target) {
   const peers = project
     ? state.threads.filter((t) => t.project === project.id && !t.archived && t.id !== thread?.id)
     : []
+  const isRunning = thread ? state.runs.some((r) => r.thread === thread.id && active(r.phase)) : false
   return (
     <div className="detail-pane">
       {thread && (
@@ -151,20 +156,32 @@ function Details({ thread, project }: Target) {
             <Avatar thread={thread} />
             <div>
               <b>{thread.name}</b>
-              <small>
-                {thread.kind === 'staff' ? '봇' : '프로젝트 대화'} ·{' '}
-                {thread.archived
-                  ? '보관됨'
-                  : thread.paused
-                    ? '일시 정지'
-                    : state.runs.some((r) => r.thread === thread.id && active(r.phase))
-                      ? '작업 중'
-                      : '대기 중'}
+              <small className="detail-status">
+                <span
+                  className={
+                    'status-dot ' +
+                    (thread.archived ? 'offline' : thread.paused ? 'preview' : isRunning ? 'running' : 'live')
+                  }
+                  aria-hidden
+                />
+                {thread.main
+                  ? '메인 봇'
+                  : thread.kind === 'staff'
+                    ? '봇'
+                    : thread.project
+                      ? '프로젝트 대화'
+                      : '개인 세션'}{' '}
+                ·{' '}
+                {thread.archived ? '보관됨' : thread.paused ? '일시 정지' : isRunning ? '작업 중' : '대기 중'}
               </small>
             </div>
-            {thread.kind === 'project' && (
+            {thread.kind === 'project' ? (
               <Icon label="대화 이름 변경" onClick={() => edit({ kind: 'rename', thread })}>
                 <Pencil />
+              </Icon>
+            ) : (
+              <Icon label="봇 설정" onClick={() => edit({ kind: 'staff', staff: thread })}>
+                <Settings2 />
               </Icon>
             )}
           </div>
@@ -174,6 +191,7 @@ function Details({ thread, project }: Target) {
           </div>
         </section>
       )}
+      {thread?.main === 1 && <Team />}
       <section>
         <h3>작업 위치</h3>
         {project ? (
@@ -190,7 +208,8 @@ function Details({ thread, project }: Target) {
           </>
         ) : (
           <p>
-            <Folder />봇 전용 폴더
+            <Folder />
+            {thread?.kind === 'project' ? '세션 전용 폴더' : '봇 전용 폴더'}
           </p>
         )}
       </section>
@@ -215,10 +234,10 @@ function Details({ thread, project }: Target) {
           ))}
           {!jobs.length && (
             <button
-              className="plain detail-row"
+              className="plain detail-row subtle-cta"
               onClick={() => edit({ kind: 'automation', thread: thread.id })}
             >
-              <Clock3 />
+              <Plus />
               정기 업무 만들기
             </button>
           )}
@@ -238,7 +257,14 @@ function Details({ thread, project }: Target) {
               <span className="truncate">{t.name}</span>
             </button>
           ))}
-          {!peers.length && <small>연결된 다른 대화가 없습니다.</small>}
+          {!peers.length && (
+            <button
+              className="plain detail-row subtle-cta"
+              onClick={() => edit({ kind: 'session', project: project.id })}
+            >
+              <Plus />새 대화 시작
+            </button>
+          )}
         </section>
       )}
       <section>
@@ -253,13 +279,22 @@ function Details({ thread, project }: Target) {
         </h3>
         {rules.length ? (
           rules.map((layer, i) => (
-            <details key={i}>
-              <summary>{layer.label}</summary>
+            <details className="rule-accordion" key={i}>
+              <summary>
+                <ChevronRight />
+                <span className="truncate">{layer.label}</span>
+              </summary>
               <p className="copy">{layer.instructions || '작성된 지침 없음'}</p>
             </details>
           ))
         ) : (
-          <small>추가 지침이 없습니다.</small>
+          <button
+            className="plain detail-row subtle-cta"
+            onClick={() => (project ? edit({ kind: 'project', project }) : go('settings', 'rules'))}
+          >
+            <Plus />
+            지침 추가하기
+          </button>
         )}
       </section>
     </div>
@@ -282,7 +317,12 @@ function Activity({ thread, project }: Target) {
           <b>{r.title || r.prompt}</b>
         </button>
       ))}
-      {!runs.length && <p>이곳에서 시작한 작업을 표시합니다.</p>}
+      {!runs.length && (
+        <div className="panel-empty">
+          <History />
+          <p>이곳에서 시작한 작업을 표시합니다.</p>
+        </div>
+      )}
       {state.earlier && <button onClick={earlier}>이전 기록 더 보기</button>}
     </div>
   )
@@ -314,9 +354,29 @@ function Files({ project }: { project: Project }) {
         <Icon label="상위 폴더" disabled={!path.length} onClick={() => set(path.slice(0, -1))}>
           <ChevronLeft />
         </Icon>
-        <b className="truncate" title={[project.id, ...path].join('/')}>
-          {path.at(-1) ?? project.id}
-        </b>
+        <nav className="breadcrumbs" aria-label="폴더 경로">
+          <button
+            type="button"
+            className="plain crumb"
+            aria-current={!path.length ? 'location' : undefined}
+            onClick={() => set([])}
+          >
+            {project.id}
+          </button>
+          {path.map((segment, i) => (
+            <span className="crumb-part" key={segment + i}>
+              <ChevronRight aria-hidden />
+              <button
+                type="button"
+                className="plain crumb"
+                aria-current={i === path.length - 1 ? 'location' : undefined}
+                onClick={() => set(path.slice(0, i + 1))}
+              >
+                {segment}
+              </button>
+            </span>
+          ))}
+        </nav>
         <Icon label="폴더 새로고침" onClick={() => reload((v) => v + 1)}>
           <RefreshCw />
         </Icon>
@@ -340,16 +400,24 @@ function Files({ project }: { project: Project }) {
           ),
         )}
         {error ? (
-          <p>폴더를 열 수 없습니다.</p>
+          <div className="panel-empty">
+            <FolderOpen />
+            <p>폴더를 열 수 없습니다.</p>
+          </div>
         ) : !list ? (
-          <p>불러오는 중…</p>
+          <div className="panel-empty">
+            <p>불러오는 중…</p>
+          </div>
         ) : !list.entries.length ? (
-          <p>표시할 파일이 없습니다.</p>
+          <div className="panel-empty">
+            <FolderOpen />
+            <p>표시할 파일이 없습니다.</p>
+          </div>
         ) : (
-          list.truncated && <p>처음 500개만 표시합니다.</p>
+          list.truncated && <p className="folder-note">처음 500개만 표시합니다.</p>
         )}
       </div>
-      <small>숨김 항목과 링크는 제외합니다. 파일 옆에서 상대 경로를 복사할 수 있습니다.</small>
+      <small>숨김·링크 제외 · 상대 경로 복사 가능</small>
     </div>
   )
 }
@@ -368,7 +436,7 @@ export function Workbench({
   controls,
   children,
 }: Target & { controls: HTMLDivElement | null; children: ReactNode }) {
-  const { sheet, edit } = useOrbit()
+  const { sheet } = useOrbit()
   const enabled = !!(thread || project)
   const home: Tool = thread ? 'info' : 'files'
   const [panel, setPanel] = useState<Tool | null>(() =>
@@ -409,9 +477,17 @@ export function Workbench({
       if (e.key === 'Escape' && panel && innerWidth <= 760 && !(e.target instanceof HTMLInputElement))
         select(null)
     }
+    function open(e: Event) {
+      const id = (e as CustomEvent).detail
+      if ((id === 'browser' || id === 'terminal') && thread && !thread.archived) select(id)
+    }
+    window.addEventListener('orbit-panel', open)
     window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  }, [enabled, sheet, panel, home])
+    return () => {
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('orbit-panel', open)
+    }
+  }, [enabled, sheet, panel, home, thread?.archived])
   function resize(next: number) {
     const px = Math.round(Math.max(285, Math.min(next, room - 365)))
     if (isTool) sizeTool(px)
@@ -425,32 +501,22 @@ export function Workbench({
         enabled &&
         createPortal(
           <>
-            {thread && !thread.archived && (
+            {!panel && thread && !thread.archived && (
               <>
                 <Icon
-                  label={browser && panel !== 'browser' ? '브라우저 열기' : '브라우저'}
+                  label={browser ? '브라우저 열기 (세션 유지 중)' : '브라우저'}
                   className={'icon' + (browser ? ' retained' : '')}
-                  aria-pressed={panel === 'browser'}
-                  onClick={() => select(panel === 'browser' ? null : 'browser')}
+                  onClick={() => select('browser')}
                 >
                   <Globe />
                 </Icon>
-                <Icon
-                  label="터미널"
-                  aria-pressed={panel === 'terminal'}
-                  onClick={() => select(panel === 'terminal' ? null : 'terminal')}
-                >
+                <Icon label="터미널" onClick={() => select('terminal')}>
                   <SquareTerminal />
                 </Icon>
               </>
             )}
-            {thread?.kind === 'staff' && (
-              <Icon label="봇 설정" onClick={() => edit({ kind: 'staff', staff: thread })}>
-                <Settings2 />
-              </Icon>
-            )}
             <Icon
-              label={panel ? '우측 패널 닫기' : '우측 패널 열기'}
+              label={panel ? '우측 패널 닫기 (⌘J)' : '우측 패널 열기 (⌘J)'}
               aria-pressed={!!panel}
               onClick={() => select(panel ? null : home)}
             >
@@ -487,12 +553,30 @@ export function Workbench({
             onDoubleClick={() => resize(isTool ? 500 : 314)}
           />
           <header className="dock-tools">
-            {available.map(([id, label, Symbol]) => (
-              <Icon key={id} label={label + ' 패널'} aria-pressed={panel === id} onClick={() => select(id)}>
-                <Symbol />
-              </Icon>
-            ))}
-            <i />
+            <div className="dock-tabs" role="tablist" aria-label="패널 보기">
+              {available.map(([id, label, Symbol]) => {
+                const activeTab = panel === id
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab}
+                    aria-label={label + ' 패널'}
+                    title={label}
+                    className={
+                      'plain dock-tab' +
+                      (activeTab ? ' active' : '') +
+                      (id === 'browser' && browser && !activeTab ? ' retained' : '')
+                    }
+                    onClick={() => select(id)}
+                  >
+                    <Symbol />
+                    {activeTab && <span>{label}</span>}
+                  </button>
+                )
+              })}
+            </div>
             <Icon
               className="icon enlarge"
               label={wide ? '분할 보기' : '패널 확대'}
@@ -500,23 +584,24 @@ export function Workbench({
             >
               {wide ? <Minimize2 /> : <Maximize2 />}
             </Icon>
-            <Icon label="패널 접기" onClick={() => select(null)}>
+            <Icon label="패널 접기 (⌘J)" onClick={() => select(null)}>
               <X />
             </Icon>
           </header>
-          {panel === 'info' && <Details thread={thread} project={project} />}
-          {panel === 'history' && <Activity thread={thread} project={project} />}
-          {panel === 'files' && project && <Files project={project} />}
-          {panel === 'terminal' && thread && (
-            <Suspense fallback={null}>
-              <Console id={thread.id} />
-            </Suspense>
-          )}
+          <div className="dock-body" key={panel ?? 'none'} hidden={panel === 'browser'}>
+            {panel === 'info' && <Details thread={thread} project={project} />}
+            {panel === 'history' && <Activity thread={thread} project={project} />}
+            {panel === 'files' && project && <Files project={project} />}
+            {panel === 'terminal' && thread && (
+              <Suspense fallback={null}>
+                <Console id={thread.id} />
+              </Suspense>
+            )}
+          </div>
           {browser && thread && (
             <div className="browser-holder" hidden={panel !== 'browser'}>
               <Browser
                 thread={thread.id}
-                hide={() => select(null)}
                 close={() => {
                   keep(false)
                   select(null)

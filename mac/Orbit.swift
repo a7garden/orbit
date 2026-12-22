@@ -31,6 +31,7 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
     private var notice: NSTextField!
     private var setupButton: NSButton!
     private var installer: Process?
+    private var permissionDrop: PermissionDrop?
 
     static func main() {
         let app = NSApplication.shared
@@ -154,12 +155,20 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
                 reply(result == .OK ? picker.url?.path : nil, nil)
             }
         case "accessibility", "screen":
-            let item = action == "screen" ? "ScreenCapture" : "Accessibility"
-            let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_" + item)!
-            reply(NSWorkspace.shared.open(url), nil)
+            permissionDrop?.dismiss()
+            guard let permission = DriverPermission(rawValue: action),
+                  NSWorkspace.shared.open(permission.settingsURL) else { reply(false, nil); return }
+            if DriverBundle.verified {
+                let helper = PermissionDrop(permission) { [weak self] in
+                    self?.webView.evaluateJavaScript("window.dispatchEvent(new Event('orbit-active'))")
+                }
+                permissionDrop = helper
+                helper.followSettings()
+            }
+            reply(true, nil)
         case "driver":
-            let url = URL(fileURLWithPath: "/Applications/CuaDriver.app")
-            guard FileManager.default.fileExists(atPath: url.path) else { reply(false, nil); return }
+            let url = DriverBundle.url
+            guard DriverBundle.verified else { reply(false, nil); return }
             NSWorkspace.shared.activateFileViewerSelecting([url])
             reply(true, nil)
         default: reply(nil, "Unknown action")
@@ -213,6 +222,7 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         }
     }
     @objc private func connect() {
+        permissionDrop?.dismiss()
         reconnect.isHidden = true
         webView.isHidden = false
         webView.load(URLRequest(url: address, cachePolicy: .reloadIgnoringLocalCacheData))

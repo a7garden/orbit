@@ -1,3 +1,5 @@
+import { AgentPreferences } from './pi-controls.tsx'
+import { TerminalPreferences } from './terminal-settings.tsx'
 import { ProjectMark } from './marks.tsx'
 import { Access, Appearance, Environment, Remote } from './device.tsx'
 import { useState } from 'react'
@@ -85,7 +87,10 @@ export function ProjectPage({ project: p }: { project: Project }) {
                 <button className="link-row" onClick={() => go('thread', t.id)}>
                   {t.kind === 'staff' ? <Avatar thread={t} /> : <MessagesSquare />}
                   <span className="row-text">
-                    <b>{t.name}</b>
+                    <span className="row-title">
+                      <b className="truncate">{t.name}</b>
+                      <span className="kind-tag">{t.kind === 'staff' ? '봇' : '대화'}</span>
+                    </span>
                     <small>
                       {t.paused ? '일시 정지 · ' : ''}
                       {run?.title || run?.prompt || t.role || '새 대화'}
@@ -111,9 +116,17 @@ export function ProjectPage({ project: p }: { project: Project }) {
         )}
       </section>
       <section>
-        <h2>적용 지침</h2>
+        <div className="subhead">
+          <div>
+            <h2>적용 지침</h2>
+            <small>요청 시 위 순서대로 적용 · AGENTS.md 별도</small>
+          </div>
+          <button className="plain" onClick={() => edit({ kind: 'project', project: p })}>
+            <SlidersHorizontal />
+            지침 설정
+          </button>
+        </div>
         <Layers items={layers(state, p)} />
-        <small>위 순서대로 요청에 포함됩니다. 프로젝트의 AGENTS.md는 Pi에서 별도로 처리합니다.</small>
       </section>
     </article>
   )
@@ -121,6 +134,8 @@ export function ProjectPage({ project: p }: { project: Project }) {
 
 export function GroupPage({ group: g }: { group: Group }) {
   const { state, edit, go } = useOrbit()
+  const subGroups = state.groups.filter((s) => s.parent === g.id)
+  const subProjects = state.projects.filter((p) => p.group_id === g.id)
   return (
     <article className="page">
       <header className="heading">
@@ -143,30 +158,40 @@ export function GroupPage({ group: g }: { group: Group }) {
               <Plus />
               하위 그룹
             </button>
-            <button onClick={() => edit({ kind: 'project', parent: g.id })}>
+            <button className="primary" onClick={() => edit({ kind: 'project', parent: g.id })}>
               <Plus />
-              폴더
+              폴더 연결
             </button>
           </div>
         </div>
-        {state.groups
-          .filter((s) => s.parent === g.id)
-          .map((s) => (
-            <button className="link-row" key={s.id} onClick={() => go('group', s.id)}>
-              <Layers3 />
-              <span>{s.id}</span>
-              <ChevronRight />
-            </button>
-          ))}
-        {state.projects
-          .filter((p) => p.group_id === g.id)
-          .map((p) => (
-            <button className="link-row" key={p.id} onClick={() => go('project', p.id)}>
-              <ProjectMark project={p} />
-              <span>{p.id}</span>
-              <ChevronRight />
-            </button>
-          ))}
+        {subGroups.map((s) => (
+          <button className="link-row" key={s.id} onClick={() => go('group', s.id)}>
+            <Layers3 />
+            <span>{s.id}</span>
+            <ChevronRight />
+          </button>
+        ))}
+        {subProjects.map((p) => (
+          <button className="link-row" key={p.id} onClick={() => go('project', p.id)}>
+            <ProjectMark project={p} />
+            <span>{p.id}</span>
+            <ChevronRight />
+          </button>
+        ))}
+        {!subGroups.length && !subProjects.length && (
+          <div className="inline-empty">
+            <p>이 그룹에 연결된 프로젝트나 하위 그룹이 없습니다.</p>
+            <div className="actions">
+              <button onClick={() => edit({ kind: 'group', parent: g.id })}>
+                <Plus />
+                하위 그룹 추가
+              </button>
+              <button className="primary" onClick={() => edit({ kind: 'project', parent: g.id })}>
+                <Folder />첫 폴더 연결
+              </button>
+            </div>
+          </div>
+        )}
       </section>
     </article>
   )
@@ -178,6 +203,8 @@ export function Settings() {
   const [saved, mark] = useState(false)
   const tabs = [
     ['', '일반'],
+    ['agent', 'Pi와 대화'],
+    ['terminal', '터미널'],
     ['access', 'Mac 권한'],
     ['rules', '지침과 규칙'],
     ['archived', '보관함'],
@@ -214,6 +241,8 @@ export function Settings() {
           <Remote />
         </>
       )}
+      {tab === 'Pi와 대화' && <AgentPreferences />}
+      {tab === '터미널' && <TerminalPreferences />}
       {tab === 'Mac 권한' && (
         <section>
           <h2>Mac 앱 제어</h2>
@@ -283,12 +312,21 @@ export function Settings() {
           </button>
         </div>
         <p className="hint">서로 다른 그룹에서도 프로젝트 설정에서 같은 규칙을 선택할 수 있습니다.</p>
-        {state.packs.map((pack) => (
-          <button className="link-row" key={pack.id} onClick={() => edit({ kind: 'pack', pack: pack.id })}>
-            <span>{pack.id}</span>
-            <Pencil />
-          </button>
-        ))}
+        {state.packs.length ? (
+          state.packs.map((pack) => (
+            <button className="link-row" key={pack.id} onClick={() => edit({ kind: 'pack', pack: pack.id })}>
+              <span>{pack.id}</span>
+              <Pencil />
+            </button>
+          ))
+        ) : (
+          <div className="inline-empty">
+            <p>등록된 공유 규칙이 없습니다.</p>
+            <button className="primary" onClick={() => edit({ kind: 'pack' })}>
+              <Plus />첫 공유 규칙 만들기
+            </button>
+          </div>
+        )}
       </section>
     </article>
   )

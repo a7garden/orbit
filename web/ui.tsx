@@ -7,19 +7,34 @@ import {
   type ButtonHTMLAttributes,
   type ReactNode,
 } from 'react'
-import { Check, ChevronRight, Folder, History, Inbox, LoaderCircle, Monitor, Plus, X } from 'lucide-react'
+import {
+  Check,
+  ChevronRight,
+  Clock3,
+  History,
+  Inbox,
+  Layers3,
+  LoaderCircle,
+  Monitor,
+  Plus,
+  Search,
+  Settings,
+  X,
+} from 'lucide-react'
 import { Mark, ProjectMark } from './marks.tsx'
 import type { Command, Group, Project, Thread, Automation, Run, View } from '../shared/model.ts'
 
-export type Page = 'setup' | 'inbox' | 'history' | 'automation' | 'thread' | 'project' | 'settings' | 'group'
+export type Page =
+  'threads' | 'setup' | 'inbox' | 'history' | 'automation' | 'thread' | 'project' | 'settings' | 'group'
 export type Sheet =
-  | { kind: 'staff'; staff?: Thread; project?: string }
+  | { kind: 'model' | 'usage'; thread: Thread }
+  | { kind: 'staff'; staff?: Thread; project?: string; offer?: import('../shared/model.ts').BotOffer }
   | { kind: 'rename'; thread: Thread }
   | { kind: 'automation'; automation?: Automation; thread?: string }
   | { kind: 'pack'; pack?: string }
   | { kind: 'group'; group?: Group; parent?: string }
   | { kind: 'project'; project?: Project; parent?: string }
-  | { kind: 'session'; project: string }
+  | { kind: 'session'; project?: string }
   | { kind: 'permissions'; enable: () => void }
   | { kind: 'switch' }
   | { kind: 'run'; id: string }
@@ -38,13 +53,16 @@ export const Context = createContext<{
   earlier: () => void
 } | null>(null)
 export const useOrbit = () => useContext(Context)!
-export const roleOf = (thread: Thread) => (thread.kind === 'staff' ? '봇' : '프로젝트 대화')
+export const roleOf = (thread: Thread) =>
+  thread.main ? '메인 봇' : thread.kind === 'staff' ? '봇' : thread.project ? '프로젝트 대화' : '개인 세션'
 
 export function Avatar({ thread }: { thread: Thread }) {
   const project = useOrbit().state.projects.find((p) => p.id === thread.project)
   return (
     <span aria-hidden className={'avatar' + (thread.paused ? ' paused' : '')}>
-      {thread.kind === 'project' && project ? (
+      {thread.kind === 'project' && !project ? (
+        <Mark project value="10:9" seed={thread.name} />
+      ) : thread.kind === 'project' && project ? (
         <ProjectMark project={project} />
       ) : (
         <Mark value={thread.icon} seed={thread.name} />
@@ -147,47 +165,169 @@ export function Save({ label = '저장', disabled = false }: { label?: string; d
   )
 }
 
+type SwitchItem = {
+  id: string
+  group: string
+  label: string
+  meta?: string
+  shortcut?: string
+  icon: ReactNode
+  click: () => void
+}
 export function Switcher() {
   const { state, go, edit } = useOrbit()
   const [query, set] = useState('')
-  const items = [
-    { label: '받은함', icon: <Inbox />, click: () => go('inbox') },
-    { label: '자동화', icon: <History />, click: () => go('automation') },
+  const [index, select] = useState(0)
+  const listRef = useRef<HTMLDivElement>(null)
+  const all: SwitchItem[] = [
+    { id: 'nav-inbox', group: '바로가기', label: '받은함', icon: <Inbox />, click: () => go('inbox') },
+    { id: 'nav-auto', group: '바로가기', label: '자동화', icon: <Clock3 />, click: () => go('automation') },
+    { id: 'nav-hist', group: '바로가기', label: '작업 기록', icon: <History />, click: () => go('history') },
+    {
+      id: 'nav-set',
+      group: '바로가기',
+      label: '설정',
+      shortcut: '⌘,',
+      icon: <Settings />,
+      click: () => go('settings'),
+    },
     ...state.threads
       .filter((t) => !t.archived)
-      .map((t) => ({ label: t.name, icon: <Avatar thread={t} />, click: () => go('thread', t.id) })),
+      .map((t) => ({
+        id: 'thread-' + t.id,
+        group: t.kind === 'staff' ? '봇' : '프로젝트 대화',
+        label: t.name,
+        meta: t.project ?? (t.kind === 'staff' ? '전용 폴더' : undefined),
+        icon: <Avatar thread={t} />,
+        click: () => go('thread', t.id),
+      })),
     ...state.projects.map((p) => ({
+      id: 'proj-' + p.id,
+      group: '프로젝트',
       label: p.id,
+      meta: p.group_id ?? undefined,
       icon: <ProjectMark project={p} />,
       click: () => go('project', p.id),
     })),
-    { label: '봇 추가', icon: <Plus />, click: () => edit({ kind: 'staff' }) },
-    { label: '프로젝트 추가', icon: <Plus />, click: () => edit({ kind: 'project' }) },
-    { label: '자동화 만들기', icon: <Plus />, click: () => edit({ kind: 'automation' }) },
-    { label: 'Mac 권한 설정', icon: <Monitor />, click: () => go('settings', 'access') },
-    { label: '시작 안내', icon: <ChevronRight />, click: () => go('setup') },
-  ].filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()))
+    ...state.groups.map((g) => ({
+      id: 'grp-' + g.id,
+      group: '그룹',
+      label: g.id,
+      meta: g.parent ?? undefined,
+      icon: <Layers3 />,
+      click: () => go('group', g.id),
+    })),
+    {
+      id: 'act-bot',
+      group: '만들기',
+      label: '봇 추가',
+      icon: <Plus />,
+      click: () => edit({ kind: 'staff' }),
+    },
+    {
+      id: 'act-proj',
+      group: '만들기',
+      label: '프로젝트 연결',
+      icon: <Plus />,
+      click: () => edit({ kind: 'project' }),
+    },
+    {
+      id: 'act-auto',
+      group: '만들기',
+      label: '자동화 만들기',
+      icon: <Plus />,
+      click: () => edit({ kind: 'automation' }),
+    },
+    {
+      id: 'act-access',
+      group: '도구',
+      label: 'Mac 권한 설정',
+      icon: <Monitor />,
+      click: () => go('settings', 'access'),
+    },
+    {
+      id: 'act-setup',
+      group: '도구',
+      label: '시작 안내',
+      icon: <ChevronRight />,
+      click: () => go('setup'),
+    },
+  ]
+  const q = query.trim().toLowerCase()
+  const items = q
+    ? all.filter((o) => o.label.toLowerCase().includes(q) || (o.meta && o.meta.toLowerCase().includes(q)))
+    : all
+  const activeIndex = items.length ? Math.min(index, items.length - 1) : 0
+  useEffect(() => {
+    select(0)
+  }, [q])
+  useEffect(() => {
+    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [activeIndex])
+  const groups: { name: string; rows: { item: SwitchItem; flat: number }[] }[] = []
+  items.forEach((item, flat) => {
+    const last = groups.at(-1)
+    if (last && last.name === item.group) last.rows.push({ item, flat })
+    else groups.push({ name: item.group, rows: [{ item, flat }] })
+  })
   return (
     <Dialog title="빠른 이동">
-      <input
-        data-first
-        aria-label="검색"
-        placeholder="봇, 프로젝트, 작업 검색"
-        value={query}
-        onChange={(e) => set(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) items[0]?.click()
-        }}
-      />
-      <div className="switch-list">
-        {items.map((item, i) => (
-          <button key={i} onClick={item.click}>
-            {item.icon}
-            <span>{item.label}</span>
-            <ChevronRight />
-          </button>
+      <div className="switch-input">
+        <Search aria-hidden />
+        <input
+          data-first
+          aria-label="빠른 이동 검색"
+          placeholder="봇, 프로젝트, 그룹, 작업 검색…"
+          value={query}
+          onChange={(e) => set(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
+            if (e.key === 'ArrowDown' && items.length) {
+              e.preventDefault()
+              select((i) => (i + 1) % items.length)
+            } else if (e.key === 'ArrowUp' && items.length) {
+              e.preventDefault()
+              select((i) => (i - 1 + items.length) % items.length)
+            } else if (e.key === 'Enter') {
+              e.preventDefault()
+              items[activeIndex]?.click()
+            }
+          }}
+        />
+      </div>
+      <div className="switch-list" ref={listRef} role="listbox" aria-label="이동 항목">
+        {groups.map((g) => (
+          <div className="switch-group" key={g.name}>
+            <div className="switch-heading">{g.name}</div>
+            {g.rows.map(({ item, flat }) => (
+              <button
+                key={item.id}
+                role="option"
+                aria-selected={flat === activeIndex}
+                onMouseEnter={() => select(flat)}
+                onClick={item.click}
+              >
+                {item.icon}
+                <span className="switch-label truncate">{item.label}</span>
+                {item.meta && <small className="switch-meta truncate">{item.meta}</small>}
+                {item.shortcut ? <kbd>{item.shortcut}</kbd> : <ChevronRight />}
+              </button>
+            ))}
+          </div>
         ))}
-        {!items.length && <p>검색 결과가 없습니다.</p>}
+        {!items.length && <p className="switch-empty">일치하는 항목이 없습니다.</p>}
+      </div>
+      <div className="switch-hints" aria-hidden="true">
+        <span>
+          <kbd>↑</kbd>
+          <kbd>↓</kbd> 이동
+        </span>
+        <span>
+          <kbd>Enter</kbd> 열기
+        </span>
+        <span>
+          <kbd>Esc</kbd> 닫기
+        </span>
       </div>
     </Dialog>
   )
@@ -200,30 +340,32 @@ export function Review({ run }: { run: Run }) {
   }
   const thread = state.threads.find((t) => t.id === run.thread)!
   return (
-    <>
+    <div className="review-box">
       {run.context && (
         <details className="context">
-          <summary>적용할 지침과 작업 위치</summary>
+          <summary>
+            <ChevronRight />
+            적용 지침과 작업 위치
+          </summary>
           <pre>{run.context}</pre>
         </details>
       )}
-      <p className="hint">
-        승인하면 {thread.name}의 기존 대화에서 실행합니다. 실행 전 승인만 적용되며, 도구 자체를 제한하지는
-        않습니다.
-      </p>
-      <div className="actions">
-        <button disabled={busy} onClick={() => void decide('reject')}>
-          반려
-        </button>
-        <button
-          className="primary"
-          disabled={busy || !!thread.paused || state.mode === 'offline'}
-          onClick={() => void decide('approve')}
-        >
-          <Check />
-          승인 후 실행
-        </button>
+      <div className="review-footer">
+        <p className="hint">승인 시 {thread.name} 기존 대화에서 실행 · 도구 제한 없음</p>
+        <div className="actions">
+          <button disabled={busy} onClick={() => void decide('reject')}>
+            반려
+          </button>
+          <button
+            className="primary"
+            disabled={busy || !!thread.paused || state.mode === 'offline'}
+            onClick={() => void decide('approve')}
+          >
+            <Check />
+            승인 후 실행
+          </button>
+        </div>
       </div>
-    </>
+    </div>
   )
 }

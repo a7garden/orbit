@@ -1,3 +1,7 @@
+import type { AccountUsage, SessionUsage } from './shared/pi.ts'
+import { autoIcon } from './shared/identity.ts'
+import { proposalGuide, parseOffers, mainRole, legacyRole } from './server/offers.ts'
+import type { BotOffer } from './shared/model.ts'
 import { nativeToolNote } from './server/tools.ts'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
@@ -38,19 +42,131 @@ type Target = Thread & { session: string | null }
 const asAutomation = (r: AutomationRow): Automation => ({ ...r, schedule: JSON.parse(r.schedule) })
 const threadMark = "(SELECT icon FROM marks WHERE owner='bot:' || threads.id) AS icon"
 const projectFields = "projects.*, (SELECT icon FROM marks WHERE owner='project:' || projects.id) AS icon"
-const threadFields = 'id,kind,name,role,project,paused,archived,' + threadMark
+const mainField = "COALESCE(threads.id=(SELECT value FROM settings WHERE id='mainBot'),0) AS main"
+const modelField = "(SELECT value FROM settings WHERE id='model:'||threads.id) AS model"
+const threadFields =
+  'id,kind,name,role,project,paused,archived,' + threadMark + ',' + mainField + ',' + modelField
 
 export class Workspace {
   #db: DatabaseSync
   constructor(path: string) {
     this.#db = new DatabaseSync(path)
     this.#db.exec(readFileSync(new URL('./server/schema.sql', import.meta.url), 'utf8'))
-    if (!this.#all<{ name: string }>('PRAGMA table_info(runs)').some((c) => c.name === 'native_app')) {
-      this.#db.exec('ALTER TABLE runs ADD COLUMN native_app TEXT')
+    const columns = new Set(this.#all<{ name: string }>('PRAGMA table_info(runs)').map((c) => c.name))
+    for (const field of [
+      'native_app TEXT',
+      'model TEXT',
+      'resume_at INTEGER',
+      'attempts INTEGER NOT NULL DEFAULT 0',
+    ]) {
+      if (!columns.has(field.split(' ')[0])) this.#db.exec('ALTER TABLE runs ADD COLUMN ' + field)
     }
     if (!this.#all<{ name: string }>('PRAGMA table_info(threads)').some((c) => c.name === 'archived')) {
       this.#db.exec('ALTER TABLE threads ADD COLUMN archived INTEGER NOT NULL DEFAULT 0')
     }
+  }
+  // Bootstrap once per database, not once per window. Only adopt the exact previous onboarding preset.
+  ensureMain() {
+    return this.#transaction(() => {
+      const existing = this.#all<{ value: string }>("SELECT value FROM settings WHERE id='mainBot'")[0]
+      if (existing) return existing.value
+      const bots = this.#all<Thread>('SELECT ' + threadFields + " FROM threads WHERE kind='staff'")
+      const legacy = bots.length === 1 ? bots[0] : undefined
+      let id: string
+      if (
+        legacy &&
+        !legacy.archived &&
+        !legacy.paused &&
+        !legacy.project &&
+        legacy.name === '업무 비서' &&
+        legacy.role === legacyRole
+      ) {
+        id = legacy.id
+      } else {
+        let name = '오빗'
+        for (let index = 2; bots.some((b) => b.name === name); index++) name = '오빗 ' + index
+        id = this.#addBot({
+          name,
+          role: mainRole,
+          project: null,
+          icon: bots.some((b) => b.icon === 'crew:0') ? undefined : 'crew:0',
+        })
+      }
+      this.#write("INSERT INTO settings(id,value) VALUES('mainBot',?)", id)
+      return id
+    })
+  }
+  #setting(key: string) {
+    return this.#all<{ value: string }>('SELECT value FROM settings WHERE id=?', key)[0]?.value
+  }
+  #save(key: string, value: string) {
+    this.#write('INSERT OR REPLACE INTO settings (id,value) VALUES (?,?)', key, value)
+  }
+  recordUsage(thread: string, stats?: SessionUsage, quota?: AccountUsage) {
+    if (stats) this.#save('usage:' + thread, JSON.stringify(stats))
+    if (quota) this.#save('quota', JSON.stringify(quota))
+  }
+  intelligence() {
+    return this.#setting('settings.intelligence') !== 'off'
+  }
+  waitForLimit(id: string, reset: number, now = Date.now(), actualModel?: string) {
+    if (
+      this.#setting('settings.continue') !== 'on' ||
+      !Number.isSafeInteger(reset) ||
+      reset <= now ||
+      reset > now + 8 * 86400000
+    )
+      return false
+    return !!this.#write(
+      `UPDATE runs SET phase='queued',resume_at=?,attempts=attempts+1,model=COALESCE(model,?)
+       WHERE id=? AND phase='running' AND attempts<3 AND automation IS NULL AND native_app IS NULL`,
+      reset,
+      actualModel ?? null,
+      id,
+    )
+  }
+  expireWaits(now: number) {
+    return this.#write(
+      "UPDATE runs SET phase='failed',finished=?,unread=1,result='사용 한도가 초기화된 지 하루가 지나 자동으로 이어가지 않았습니다.' WHERE phase='queued' AND resume_at<?",
+      now,
+      now - 86400000,
+    )
+  }
+  mainGuide() {
+    return proposalGuide(
+      this.#all<{ name: string }>(
+        "SELECT name FROM threads WHERE kind='staff' ORDER BY rowid DESC LIMIT 100",
+      ).map((b) => b.name),
+      this.#all<{ id: string }>('SELECT id FROM projects ORDER BY rowid DESC LIMIT 100').map((p) => p.id),
+    )
+  }
+  #icons(project: boolean) {
+    return this.#all<{ icon: string }>(
+      'SELECT icon FROM marks WHERE owner LIKE ?',
+      project ? 'project:%' : 'bot:%',
+    ).map((row) => row.icon)
+  }
+  #addBot({
+    name,
+    role,
+    project,
+    icon,
+  }: {
+    name: string
+    role: string
+    project: string | null
+    icon?: string | null
+  }) {
+    const id = randomUUID()
+    this.#write(
+      "INSERT INTO threads(id,kind,name,role,project) VALUES(?,'staff',?,?,?)",
+      id,
+      name,
+      role,
+      project,
+    )
+    this.#mark('bot:' + id, icon === undefined ? autoIcon(name, false, this.#icons(false)) : icon)
+    return id
   }
   #mark(owner: string, icon?: string | null) {
     if (icon === undefined) return
@@ -150,7 +266,10 @@ export class Workspace {
     }
   }
   target(id: string) {
-    return this.#one<Target>('SELECT threads.*,' + threadMark + ' FROM threads WHERE id=?', id)
+    return this.#one<Target>(
+      'SELECT threads.*,' + threadMark + ',' + mainField + ',' + modelField + ' FROM threads WHERE id=?',
+      id,
+    )
   }
   run(id: string) {
     return this.#one<Run>('SELECT * FROM runs WHERE id=?', id)
@@ -165,25 +284,43 @@ export class Workspace {
       `SELECT 1 FROM runs ${filter} ORDER BY rowid DESC LIMIT 1 OFFSET ?`,
       ...window,
     ).length
+    const runs = this.#all<Run>(
+      `SELECT id,thread,automation,title,native_app,model,resume_at,attempts,prompt,created,phase,revision,result,unread,finished,
+        CASE WHEN phase='approval' THEN context ELSE '' END AS context FROM runs WHERE rowid IN (
+          SELECT rowid FROM (SELECT rowid FROM runs ${filter} ORDER BY rowid DESC LIMIT ?)
+          UNION SELECT rowid FROM runs WHERE unread=1 OR phase IN ('queued','starting','running','approval')
+          UNION SELECT rowid FROM runs WHERE id IN (SELECT run FROM bot_offers WHERE status='pending')
+          UNION SELECT MAX(rowid) FROM runs WHERE automation IS NOT NULL GROUP BY automation
+        ) ORDER BY rowid`,
+      ...window,
+    )
+    const byId = new Map(runs.map((r) => [r.id, r]))
+    if (runs.length) {
+      const offers = this.#all<BotOffer>(
+        'SELECT * FROM bot_offers WHERE run IN (SELECT value FROM json_each(?)) ORDER BY rowid',
+        JSON.stringify([...byId.keys()]),
+      )
+      for (const offer of offers) (byId.get(offer.run)!.offers ??= []).push(offer)
+    }
     return {
       mode,
+      autoContinue: this.#setting('settings.continue') === 'on',
+      intelligence: this.intelligence(),
+      usage: Object.fromEntries(
+        this.#all<{ id: string; value: string }>("SELECT id,value FROM settings WHERE id LIKE 'usage:%'").map(
+          (r) => [r.id.slice(6), JSON.parse(r.value)],
+        ),
+      ),
+      quota: JSON.parse(this.#setting('quota') ?? 'null') ?? undefined,
       earlier,
       ...this.#rules(),
       projects: this.#all<Project>('SELECT ' + projectFields + ' FROM projects ORDER BY id').map((p) => ({
         ...p,
         packs: this.#packs(p.id),
       })),
-      threads: this.#all<Thread>('SELECT ' + threadFields + ' FROM threads ORDER BY rowid'),
+      threads: this.#all<Thread>('SELECT ' + threadFields + ' FROM threads ORDER BY main DESC,rowid'),
       automations: this.#all<AutomationRow>('SELECT * FROM automations ORDER BY rowid').map(asAutomation),
-      runs: this.#all<Run>(
-        `SELECT id,thread,automation,title,native_app,prompt,created,phase,revision,result,unread,finished,
-        CASE WHEN phase='approval' THEN context ELSE '' END AS context FROM runs WHERE rowid IN (
-          SELECT rowid FROM (SELECT rowid FROM runs ${filter} ORDER BY rowid DESC LIMIT ?)
-          UNION SELECT rowid FROM runs WHERE unread=1 OR phase IN ('queued','starting','running','approval')
-          UNION SELECT MAX(rowid) FROM runs WHERE automation IS NOT NULL GROUP BY automation
-        ) ORDER BY rowid`,
-        ...window,
-      ),
+      runs,
     }
   }
   #context(thread: Thread, nativeApp?: string | null) {
@@ -202,6 +339,20 @@ export class Workspace {
   execute(c: Command, now = Date.now()): string {
     return this.#transaction(() => {
       switch (c.type) {
+        case 'settings.continue':
+        case 'settings.intelligence':
+          this.#save(c.type, c.enabled ? 'on' : 'off')
+          if (c.type === 'settings.continue' && !c.enabled)
+            this.#write(
+              "UPDATE runs SET phase='cancelled',finished=?,result='자동 이어가기를 껐습니다.' WHERE phase='queued' AND resume_at IS NOT NULL",
+              now,
+            )
+          return c.type
+        case 'model.pick':
+          this.target(c.id)
+          if (c.model) this.#save('model:' + c.id, c.model)
+          else this.#write('DELETE FROM settings WHERE id=?', 'model:' + c.id)
+          return c.id
         case 'global.save':
           this.#write("INSERT OR REPLACE INTO settings VALUES ('global',?)", c.instructions)
           return 'global'
@@ -237,22 +388,37 @@ export class Workspace {
             this.#write('UPDATE projects SET group_id=? WHERE id=?', c.group, c.id)
             this.#write('DELETE FROM membership WHERE project=?', c.id)
           }
-          this.#mark('project:' + c.id, c.icon)
+          this.#mark(
+            'project:' + c.id,
+            c.type === 'project.add' && c.icon === undefined
+              ? autoIcon(c.id, true, this.#icons(true))
+              : c.icon,
+          )
           for (const pack of c.packs) this.#write('INSERT INTO membership VALUES (?,?)', c.id, pack)
           return c.id
+        case 'offer.accept':
+        case 'offer.dismiss': {
+          const offer = this.#one<BotOffer>('SELECT * FROM bot_offers WHERE id=?', c.id)
+          if (offer.status !== 'pending') throw new InputError('이미 처리한 제안입니다.')
+          if (c.type === 'offer.dismiss') {
+            this.#write("UPDATE bot_offers SET status='dismissed' WHERE id=?", c.id)
+            return c.id
+          }
+          const id = this.#addBot(c.edit ?? offer)
+          this.#write("UPDATE bot_offers SET status='created',bot=? WHERE id=?", id, c.id)
+          return id
+        }
         case 'staff.add':
+          return this.#addBot(c)
+        case 'session.add':
         case 'project.session': {
           const id = randomUUID()
-          const staff = c.type === 'staff.add'
           this.#write(
-            'INSERT INTO threads (id,kind,name,role,project) VALUES (?,?,?,?,?)',
+            "INSERT INTO threads (id,kind,name,role,project) VALUES (?,'project',?,'',?)",
             id,
-            staff ? 'staff' : 'project',
             c.name,
-            staff ? c.role : '',
             c.project,
           )
-          if (staff) this.#mark('bot:' + id, c.icon)
           return id
         }
         case 'project.renameChat':
@@ -269,6 +435,7 @@ export class Workspace {
           return c.id
         case 'staff.archive': {
           const t = this.target(c.id)
+          if (t.main) throw new InputError('메인 봇은 보관할 수 없습니다.')
           if (t.kind !== 'staff' || !!t.archived === c.archived)
             throw new InputError('봇 상태를 다시 확인하세요.')
           if (c.archived) {
@@ -395,8 +562,8 @@ export class Workspace {
     if (thread.paused) throw new InputError('일시 정지된 대화입니다.')
     const approval = automation?.approval === 1 || !!nativeApp
     this.#write(
-      `INSERT INTO runs (id,thread,automation,title,native_app,prompt,context,created,phase,revision,unread)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO runs (id,thread,automation,title,native_app,prompt,context,created,phase,revision,unread,model)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
       id,
       threadId,
       automation?.id ?? null,
@@ -408,6 +575,7 @@ export class Workspace {
       approval ? 'approval' : 'queued',
       randomUUID(),
       Number(approval),
+      thread.model ?? null,
     )
     return id
   }
@@ -457,12 +625,15 @@ export class Workspace {
       return ids
     })
   }
-  claim() {
+  claim(now = Date.now()) {
     return this.#transaction(() => {
-      const row = this.#all<Run>(`SELECT r.* FROM runs r JOIN threads t ON r.thread=t.id
-        WHERE r.phase='queued' AND t.paused=0 AND NOT EXISTS (
-          SELECT 1 FROM runs b WHERE b.thread=r.thread AND b.phase IN ('starting','running')
-        ) ORDER BY r.rowid LIMIT 1`)[0]
+      const row = this.#all<Run>(
+        `SELECT r.* FROM runs r JOIN threads t ON r.thread=t.id
+        WHERE r.phase='queued' AND t.paused=0 AND (r.resume_at IS NULL OR r.resume_at<=?) AND NOT EXISTS (
+          SELECT 1 FROM runs b WHERE b.thread=r.thread AND (b.phase IN ('starting','running') OR (b.phase='queued' AND b.rowid<r.rowid))
+        ) ORDER BY r.rowid LIMIT 1`,
+        now,
+      )[0]
       if (!row) return null
       this.#write("UPDATE runs SET phase='starting' WHERE id=?", row.id)
       return this.run(row.id)
@@ -501,6 +672,40 @@ export class Workspace {
     result: string | null,
     now = Date.now(),
   ) {
+    if (phase === 'done' && result?.includes('```orbit-bots')) {
+      const run = this.run(id)
+      const batch =
+        !run.automation && !run.native_app && this.target(run.thread).main ? parseOffers(result) : undefined
+      if (
+        batch &&
+        batch.proposals.every(
+          (p) => !p.project || this.#all('SELECT id FROM projects WHERE id=?', p.project).length,
+        )
+      ) {
+        return this.#transaction(() => {
+          const changed = this.#finish(id, phase, batch.message, now)
+          if (!changed) return changed
+          const used = this.#icons(false)
+          for (const p of batch.proposals) {
+            const icon = autoIcon(p.name, false, used)
+            used.push(icon)
+            this.#write(
+              'INSERT INTO bot_offers(id,run,name,role,project,icon) VALUES (?,?,?,?,?,?)',
+              randomUUID(),
+              id,
+              p.name,
+              p.role,
+              p.project,
+              icon,
+            )
+          }
+          return changed
+        })
+      }
+    }
+    return this.#finish(id, phase, result, now)
+  }
+  #finish(id: string, phase: string, result: string | null, now: number) {
     return this.#write(
       `UPDATE runs SET phase=?,result=?,finished=?,
       unread=CASE WHEN ? IN ('failed','uncertain') OR (?='done' AND automation IS NOT NULL) THEN 1 ELSE 0 END

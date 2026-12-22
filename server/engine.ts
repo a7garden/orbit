@@ -1,3 +1,4 @@
+import { widgetGuide } from '../shared/intelligence.ts'
 import { listFolder } from './tree.ts'
 import { cuaReady, type Tools } from './tools.ts'
 import { mkdirSync } from 'node:fs'
@@ -39,6 +40,10 @@ export class Engine {
     this.#changed = changed
     this.mode = preview ? 'preview' : runtime ? (runtime.mode ?? 'roam') : 'offline'
   }
+  async catalog(refresh = false) {
+    if (!this.#runtime?.catalog) throw new InputError('로컬 Pi 모드에서 사용할 수 있습니다.')
+    return this.#runtime.catalog(refresh)
+  }
   picture(id: string) {
     return this.#db.picture(id)
   }
@@ -68,6 +73,13 @@ export class Engine {
 
   async execute(command: Command) {
     if (this.#closed) throw new InputError('서버가 종료 중입니다.')
+    if (
+      command.type === 'model.pick' &&
+      command.model &&
+      !(await this.catalog()).models.some((m) => m.key === command.model)
+    ) {
+      throw new InputError('선택한 Pi 모델을 사용할 수 없습니다.')
+    }
     const nativeApp =
       command.type === 'message.send'
         ? command.nativeApp
@@ -100,6 +112,7 @@ export class Engine {
 
   tick(now = Date.now()) {
     if (!this.#runtime || this.#closed) return
+    if (this.#db.expireWaits(now)) this.#changed()
     if (this.#db.schedule(now).length) this.#changed()
     const rows = this.#db.inFlight()
     for (const row of rows) {
@@ -108,7 +121,7 @@ export class Engine {
       }
     }
     for (let slots = 3 - rows.length; slots > 0; slots--) {
-      const row = this.#db.claim()
+      const row = this.#db.claim(now)
       if (!row) break
       this.#changed()
       this.#track(row, this.#dispatch(row))
@@ -137,10 +150,25 @@ export class Engine {
         this.#db.bind(thread.id, session)
       }
       const extra = row.automation || row.native_app ? '' : await this.#browser?.(thread.id)
-      const context = [row.context, extra].filter(Boolean).join('\n\n')
-      const text = context ? context + '\n\n[요청]\n' + row.prompt : row.prompt
+      const guide = !row.automation && !row.native_app && thread.main ? this.#db.mainGuide() : ''
+      const ui = this.#db.intelligence() && !row.automation && !row.native_app ? widgetGuide : ''
+      const context = [row.context, extra, guide, ui].filter(Boolean).join('\n\n')
+      let text = context ? context + '\n\n[요청]\n' + row.prompt : row.prompt
+      let model = row.model
+      if (this.mode === 'pi') {
+        if (!model && thread.session) model = (await this.catalog()).defaultModel || null
+        if (row.attempts) {
+          text =
+            context +
+            '\n\n[사용 한도 복구]\n바로 앞에서 사용 한도로 중단된 요청을 이 세션에서 이어서 완료하세요. 이미 실행한 작업을 반복하지 말고 상태가 불명확하면 확인을 요청하세요. 이전 요청이 보이지 않으면 임의로 실행하지 마세요.'
+        } else if (!row.automation && !row.native_app && row.prompt.startsWith('/')) {
+          const key = row.prompt.slice(1).split(/\s/, 1)[0]
+          if ((await this.catalog()).commands.some((c) => c.name === key))
+            text = row.prompt + (context ? '\n\n' + context : '')
+        }
+      }
       sending = true
-      await runtime.send(session, row.id, text, folder)
+      await runtime.send(session, row.id, text, folder, model)
       this.#db.running(row.id)
     } catch (error) {
       if (sending) this.#uncertain(row)
@@ -166,10 +194,21 @@ export class Engine {
     try {
       const session = this.#db.target(row.thread).session
       if (!session) throw new Error('Missing session')
-      const { state, answers, failure } = await this.#runtime!.read(session)
+      const { state, answers, failure, reset, stats, quota } = await this.#runtime!.read(session)
       const answer = answers.findLast((a) => a.requestId === row.id)
       if (state === 'working') {
         this.#idle.delete(row.id)
+        return
+      }
+      this.#db.recordUsage(row.thread, stats, quota)
+      if (
+        failure &&
+        reset &&
+        this.mode === 'pi' &&
+        this.#db.waitForLimit(row.id, reset, Date.now(), stats?.model)
+      ) {
+        this.#idle.delete(row.id)
+        this.#changed()
         return
       }
       if (failure) this.#db.finish(row.id, 'failed', failure)

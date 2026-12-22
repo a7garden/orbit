@@ -88,6 +88,7 @@ async function close(code: number) {
 const server = serve({ fetch: api.fetch, hostname: host, port }, async () => {
   try {
     if (demo) demo.seed(db)
+    db.ensureMain()
     engine.start()
     console.log('orbit · ' + engine.mode + ' · http://' + host + ':' + port)
     if (values.desktop) {

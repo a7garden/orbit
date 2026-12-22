@@ -3,19 +3,22 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 
+import { savedTerminal, fontStack } from './terminal-settings.tsx'
 export default function Console({ id }: { id: string }) {
   const element = useRef<HTMLDivElement>(null)
   const [closed, end] = useState(false)
   const [epoch, set] = useState(0)
   useEffect(() => {
     const host = element.current!
+    const style = savedTerminal()
     const term = new Terminal({
-      fontSize: 14,
+      fontSize: style.size,
+      cursorStyle: style.shape,
       lineHeight: 1.3,
-      fontFamily: 'ui-monospace, Menlo, monospace',
-      scrollback: 3000,
+      fontFamily: fontStack(style.font),
+      scrollback: style.scrollback,
       allowProposedApi: false,
-      theme: { background: '#141517', foreground: '#edeeef', cursor: '#f7f7f3' },
+      theme: { background: style.background, foreground: style.foreground, cursor: style.cursor },
     })
     const fit = new FitAddon()
     term.loadAddon(fit)

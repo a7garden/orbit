@@ -44,7 +44,7 @@ test('bot portraits persist outside the state payload, survive edits and are rem
 test('invalid artwork rolls back the entire edit and project marks reject bot-only presets', (t) => {
   const { open } = fixture(t)
   const db = open()
-  const id = db.execute(bot)
+  const id = db.execute({ ...bot, icon: null })
   assert.equal(db.target(id).icon, null)
   for (const icon of ['18:0', 'crew:9', 'pic:user', 'https://example.org']) {
     assert.equal(command.safeParse({ ...bot, icon }).success, false)

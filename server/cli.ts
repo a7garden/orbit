@@ -5,7 +5,7 @@ import { agentInput } from '../shared/browser.ts'
 import { command } from '../shared/model.ts'
 
 const usage =
-  'orbit [--port PORT] doctor|state|bots|projects|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
+  'orbit [--port PORT] doctor|state|bots|offers|accept ID|dismiss ID|projects|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { port: { type: 'string' }, json: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
@@ -59,6 +59,15 @@ async function main() {
       return chatConsole('http://127.0.0.1:' + port, target, call)
     case 'state':
       return call()
+    case 'offers':
+      return (await call()).runs.flatMap(
+        (r: { offers?: import('../shared/model.ts').BotOffer[] }) =>
+          r.offers?.filter((o) => o.status === 'pending') ?? [],
+      )
+    case 'accept':
+      return call({ type: 'offer.accept', id: target })
+    case 'dismiss':
+      return call({ type: 'offer.dismiss', id: target })
     case 'bots':
     case 'staff':
       return (await call()).threads.filter((t: { kind: string }) => t.kind === 'staff')

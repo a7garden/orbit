@@ -11,7 +11,7 @@ for n in 16 32 128 256 512; do
   sips -z "$((n*2))" "$((n*2))" public/axis.png --out "$icons/icon_${n}x${n}@2x.png" >/dev/null
 done
 iconutil -c icns "$icons" -o "$app/Resources/Axis.icns"
-xcrun swiftc -parse-as-library -O -framework AppKit -framework WebKit mac/Orbit.swift -o "$app/MacOS/orbit"
+xcrun swiftc -parse-as-library -O -framework AppKit -framework WebKit -framework Security mac/Orbit.swift mac/PermissionDrop.swift -o "$app/MacOS/orbit"
 test -s "$app/Resources/Axis.icns"
 test -x "$app/MacOS/orbit"
 bash mac/pack.sh

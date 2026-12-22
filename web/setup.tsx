@@ -5,12 +5,10 @@ import { MarkPicker, readIcon } from './marks.tsx'
 import { ErrorNote, useOrbit } from './ui.tsx'
 
 const steps = ['작업 환경', 'Mac 권한', '시작하기']
-const roles = [
-  ['업무 비서', '일정을 정리하고 오늘 할 일의 우선순위를 제안합니다. 외부에 연락하기 전에 승인을 받습니다.'],
-  ['리서처', '출처를 확인해 핵심 내용을 요약하고, 확인된 사실과 추정을 구분합니다.'],
-  ['개발자', '작업 폴더의 지침을 따르고 변경한 내용과 검증 결과를 보고합니다.'],
-]
+import { Avatar } from './ui.tsx'
+import { autoIcon } from '../shared/identity.ts'
 export function ProjectFields() {
+  const { state } = useOrbit()
   const [name, setName] = useState('')
   const [folder, setFolder] = useState('')
   function pick(path: string) {
@@ -19,6 +17,14 @@ export function ProjectFields() {
   }
   return (
     <>
+      <MarkPicker
+        project
+        preset={autoIcon(
+          name,
+          true,
+          state.projects.map((p) => p.icon),
+        )}
+      />
       <label>
         프로젝트 이름
         <input
@@ -54,8 +60,7 @@ export function Setup({ connected }: { connected: boolean }) {
   const { state, go, busy, execute, clear } = useOrbit()
   const [step, change] = useState(() => Math.max(0, steps.indexOf(preference('step') || '')))
   const [project, choose] = useState(false)
-  const [name, setName] = useState(roles[0][0])
-  const [role, setRole] = useState(roles[0][1])
+  const main = state.threads.find((t) => t.main)
   const title = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     title.current?.focus({ preventScroll: true })
@@ -74,26 +79,20 @@ export function Setup({ connected }: { connected: boolean }) {
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (step !== 2 || busy || !connected) return
+    if (!project) {
+      if (main) finish('thread', main.id)
+      return
+    }
     const data = new FormData(e.currentTarget)
-    const id = await execute(
-      project
-        ? {
-            type: 'project.add',
-            icon: readIcon(data, true),
-            id: String(data.get('name')).trim(),
-            folder: String(data.get('folder')).trim(),
-            packs: [],
-            group: null,
-          }
-        : {
-            type: 'staff.add',
-            name: name.trim(),
-            role: role.trim(),
-            project: null,
-            icon: readIcon(data, false),
-          },
-    )
-    if (id) finish(project ? 'project' : 'thread', id)
+    const id = await execute({
+      type: 'project.add',
+      icon: readIcon(data, true),
+      id: String(data.get('name')).trim(),
+      folder: String(data.get('folder')).trim(),
+      packs: [],
+      group: null,
+    })
+    if (id) finish('project', id)
   }
   const canSkip = state.tools?.cuaReady || state.mode === 'preview' || state.mode === 'offline'
   return (
@@ -125,8 +124,12 @@ export function Setup({ connected }: { connected: boolean }) {
               </li>
             ))}
           </ol>
-          <button className="plain skip" disabled={busy} onClick={() => finish('inbox')}>
-            {state.threads.length ? '받은함으로' : '건너뛰기'}
+          <button
+            className="plain skip"
+            disabled={busy}
+            onClick={() => (main ? finish('thread', main.id) : finish('inbox'))}
+          >
+            {main ? '메인 봇으로' : '건너뛰기'}
           </button>
         </div>
         <div className="setup-body">
@@ -134,106 +137,75 @@ export function Setup({ connected }: { connected: boolean }) {
             {step + 1} / 3　{steps[step]}
           </small>
           <h1 ref={title} tabIndex={-1}>
-            {['orbit에 오신 걸 환영해요', 'Mac 앱도 맡길까요?', '무엇부터 시작할까요?'][step]}
+            {['orbit에 오신 것을 환영합니다', 'Mac 앱 제어 권한', '메인 봇이 준비됐습니다'][step]}
           </h1>
-          {step === 0 ? (
-            <>
-              <p>
-                봇과 나눈 대화와 작업 기록은 이 Mac에 저장됩니다.{' '}
-                {state.serveUrl
-                  ? '다른 기기에서도 같은 대화를 이어갈 수 있어요.'
-                  : '봇과 프로젝트별로 대화를 이어갈 수 있어요.'}
-              </p>
-              <Environment />
-              <Appearance />
-            </>
-          ) : step === 1 ? (
-            <>
-              <p>
-                봇이 Mac 앱을 보고 조작할 때만 두 권한이 필요해요. 대화와 프로젝트 작업은 권한 없이도 시작할
-                수 있어요.
-              </p>
-              <Access />
-            </>
-          ) : (
-            <>
-              <p>
-                {project
-                  ? '작업할 폴더를 연결하면 그 안에서 여러 대화를 시작할 수 있어요.'
-                  : '봇마다 대화 하나와 전용 작업 폴더를 만듭니다. 역할은 나중에도 바꿀 수 있어요.'}
-              </p>
-              <div className="segment kind" role="group" aria-label="시작 방식">
-                <button
-                  aria-pressed={!project}
-                  onClick={() => {
-                    clear()
-                    choose(false)
-                  }}
-                >
-                  <UserRound />봇 추가
-                </button>
-                <button
-                  aria-pressed={project}
-                  onClick={() => {
-                    clear()
-                    choose(true)
-                  }}
-                >
-                  <Folder />
-                  폴더 연결
-                </button>
-              </div>
-              <form id="first-task" onSubmit={submit}>
-                <div hidden={project}>
-                  <div className="presets">
-                    {roles.map(([title, description]) => (
-                      <button
-                        type="button"
-                        key={title}
-                        aria-pressed={name === title && role === description}
-                        onClick={() => {
-                          setName(title)
-                          setRole(description)
-                        }}
-                      >
-                        {title}
-                      </button>
-                    ))}
-                  </div>
-                  <MarkPicker
-                    seed={name}
-                    preset={name === '개발자' ? '12:0' : name === '리서처' ? 'crew:1' : 'crew:0'}
-                  />
-                  <label>
-                    봇 이름
-                    <input
-                      disabled={project}
-                      required
-                      value={name}
-                      maxLength={72}
-                      onChange={(e) => setName(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    맡길 일
-                    <textarea
-                      disabled={project}
-                      required
-                      value={role}
-                      rows={3}
-                      maxLength={12000}
-                      onChange={(e) => setRole(e.target.value)}
-                    />
-                  </label>
+          <div className="step-stage" key={step}>
+            {step === 0 ? (
+              <>
+                <p>
+                  봇과 나눈 대화와 작업 기록은 이 Mac에 저장됩니다.{' '}
+                  {state.serveUrl
+                    ? '다른 기기에서도 같은 대화를 이어갈 수 있습니다.'
+                    : '봇과 프로젝트별로 대화를 이어갈 수 있습니다.'}
+                </p>
+                <Environment />
+                <Appearance />
+              </>
+            ) : step === 1 ? (
+              <>
+                <p>
+                  봇이 Mac 앱을 보고 조작할 때만 두 권한이 필요합니다. 일반 대화와 프로젝트 작업은 권한 없이도
+                  시작할 수 있습니다.
+                </p>
+                <Access />
+              </>
+            ) : (
+              <>
+                <p>
+                  {project
+                    ? '작업할 폴더를 연결하면 그 안에서 여러 대화를 시작할 수 있습니다.'
+                    : '필요한 일을 이야기하세요. 다른 봇이 필요하면 메인 봇이 역할을 제안하고, 확인한 봇만 추가합니다.'}
+                </p>
+                <div className="segment kind" role="group" aria-label="시작 방식">
+                  <button
+                    aria-pressed={!project}
+                    onClick={() => {
+                      clear()
+                      choose(false)
+                    }}
+                  >
+                    <UserRound />
+                    메인 봇
+                  </button>
+                  <button
+                    aria-pressed={project}
+                    onClick={() => {
+                      clear()
+                      choose(true)
+                    }}
+                  >
+                    <Folder />
+                    폴더 연결
+                  </button>
                 </div>
-                <fieldset hidden={!project} disabled={!project}>
-                  <MarkPicker project preset="0:7" />
-                  <ProjectFields />
-                </fieldset>
-              </form>
-            </>
-          )}
-          {!connected && <p role="alert">Mac과 연결이 끊어졌습니다. 연결되면 계속할 수 있어요.</p>}
+                <form id="first-task" onSubmit={submit}>
+                  {!project && main && (
+                    <div className="intro-main">
+                      <Avatar thread={main} />
+                      <div>
+                        <b>{main.name}</b>
+                        <small>메인 봇</small>
+                      </div>
+                    </div>
+                  )}
+                  <fieldset hidden={!project} disabled={!project}>
+                    <ProjectFields />
+                  </fieldset>
+                </form>
+              </>
+            )}
+          </div>
+          {!connected && <p role="alert">Mac과 연결이 끊어졌습니다. 연결되면 계속할 수 있습니다.</p>}
           <ErrorNote />
           <footer>
             {step > 0 && (
@@ -252,9 +224,9 @@ export function Setup({ connected }: { connected: boolean }) {
                 className="primary"
                 type="submit"
                 form="first-task"
-                disabled={!connected || busy || (!project && (!name.trim() || !role.trim()))}
+                disabled={!connected || busy || (!project && !main)}
               >
-                {project ? '폴더 연결하기' : '봇 추가하고 대화하기'}
+                {project ? '폴더 연결하기' : '메인 봇과 대화하기'}
                 <ArrowRight />
               </button>
             ) : (

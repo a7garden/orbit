@@ -7,7 +7,6 @@ import {
   ExternalLink,
   FolderOpen,
   Laptop,
-  Monitor,
   Moon,
   MousePointer2,
   RefreshCw,
@@ -228,8 +227,10 @@ export function Access() {
       ) : (
         !info.cuaReady && (
           <p>
-            {!mac && !local ? '호스트 Mac의 시스템 설정 → 개인정보 보호 및 보안에서 ' : ''}각 항목에{' '}
-            <strong>CuaDriver</strong>를 허용하세요. 목록에 없으면 + 버튼으로 응용 프로그램에서 추가하세요.
+            {!mac && !local ? '호스트 Mac의 시스템 설정 → 개인정보 보호 및 보안에서 ' : '설정을 열고 '}
+            <strong>Cua Driver</strong>를 켜세요. 목록에 없다면{' '}
+            {mac ? '안내 창의 앱 아이콘을 목록에 끌어 놓거나 ' : ''}+ 버튼으로 응용 프로그램의 CuaDriver.app을
+            추가하세요.
           </p>
         )
       )}
@@ -257,10 +258,7 @@ export function Remote() {
   const url = state.serveUrl
   return (
     <section>
-      <h2>
-        <Monitor />
-        다른 기기에서 접속
-      </h2>
+      <h2>다른 기기에서 접속</h2>
       {url ? (
         <>
           <p className="hint">같은 계정으로 Tailscale에 연결한 기기에서 아래 주소를 여세요.</p>

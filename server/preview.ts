@@ -14,12 +14,47 @@ export async function makePreview() {
   const dir = join(home, 'pi')
   mkdirSync(dir, { mode: 0o700 })
   const model = createServer(async (req, res) => {
-    for await (const _ of req) {
-      /* no storage or network forwarding */
+    let input = ''
+    for await (const part of req) input += part.toString()
+    let reply = previewReply
+    // Exercise the same final-answer protocol without calling a real provider.
+    try {
+      const last = JSON.parse(input).messages?.at(-1)?.content
+      const text =
+        typeof last === 'string' ? last : Array.isArray(last) ? last.map((p) => p.text ?? '').join('') : ''
+      const prompt = text.split('[요청]').at(-1) ?? ''
+      if (text.includes('[orbit · 메인 봇]') && /봇.*(만들|제안|생성|추가)/.test(prompt)) {
+        reply =
+          '시장 동향을 맡을 봇을 제안합니다. 역할과 작업 위치를 확인해 주세요.\n\n```orbit-bots\n' +
+          JSON.stringify([
+            {
+              name: '시장 분석가',
+              role: '시장 동향을 조사하고 주요 변화와 근거 자료를 출처별로 정리합니다.',
+              project: null,
+            },
+          ]) +
+          '\n```'
+      } else if (text.includes('[orbit · Intelligence UI]') && /차트|그래프/.test(prompt)) {
+        reply =
+          '예시 데이터를 비교한 차트입니다.\n\n```orbit-ui\n' +
+          JSON.stringify({
+            type: 'chart',
+            title: '주간 작업 소요 시간 · 예시',
+            unit: '분',
+            points: [
+              { label: '기획', value: 35 },
+              { label: '개발', value: 90 },
+              { label: '검증', value: 45 },
+            ],
+          }) +
+          '\n```'
+      }
+    } catch {
+      /* use the fixed acknowledgement */
     }
     res.writeHead(200, { 'content-type': 'text/event-stream' })
     for (const chunk of [
-      { delta: { role: 'assistant', content: previewReply }, finish_reason: null },
+      { delta: { role: 'assistant', content: reply }, finish_reason: null },
       { delta: {}, finish_reason: 'stop' },
     ]) {
       res.write(
