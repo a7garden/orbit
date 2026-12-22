@@ -1,3 +1,4 @@
+import { RoomForm } from './rooms.tsx'
 import { ModelDialog, Usage } from './pi-controls.tsx'
 import { useState, type FormEvent } from 'react'
 import { autoIcon } from '../shared/identity.ts'
@@ -59,6 +60,7 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
   const { state, edit, go, execute } = useOrbit()
   const [confirmArchive, confirm] = useState(false)
   const [botName, setBotName] = useState('')
+  if (s.kind === 'room') return <RoomForm room={s.room} initial={s.initial} />
   if (s.kind === 'model') return <ModelDialog thread={s.thread} />
   if (s.kind === 'usage')
     return (
@@ -322,7 +324,8 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
     }
     const id = await execute(command)
     if (!id) return
-    if (s.kind === 'session' || s.kind === 'staff') go('thread', id)
+    if (s.kind === 'staff' && s.inviteToRoom) edit({ kind: 'room', initial: [s.inviteToRoom, id] })
+    else if (s.kind === 'session' || s.kind === 'staff') go('thread', id)
     else if (s.kind === 'project' && s.project) edit(null)
     else if (s.kind === 'project' || s.kind === 'group') go(s.kind, id)
     else edit(null)

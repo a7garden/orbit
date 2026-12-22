@@ -1,6 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from 'react'
 import { Check, ChevronDown, Gauge, RefreshCw, Slash } from 'lucide-react'
 import { Dialog, Icon, useOrbit } from './ui.tsx'
+import { RoomUsage } from './rooms.tsx'
 import type { Thread } from '../shared/model.ts'
 import type { PiCatalog } from '../shared/pi.ts'
 
@@ -117,42 +118,46 @@ export function Usage({ thread }: { thread?: Thread }) {
   const quota = state.quota
   return (
     <div className="usage-box">
-      {thread && (
-        <section>
-          <h3>{thread.name} · 세션 사용량</h3>
-          {stats ? (
-            <>
-              <small>
-                {stats.model} · {date(stats.at)}
-              </small>
-              <div className="token-numbers">
-                <div>
-                  누적 토큰<b>{stats.total.toLocaleString()}</b>
-                </div>
-                <div>
-                  입력<b>{stats.input.toLocaleString()}</b>
-                </div>
-                <div>
-                  출력<b>{stats.output.toLocaleString()}</b>
-                </div>
-              </div>
-              {stats.capacity > 0 && stats.context != null && (
-                <>
-                  <div className="meter-label">
-                    컨텍스트
-                    <span>
-                      {stats.context.toLocaleString()} / {stats.capacity.toLocaleString()}
-                    </span>
+      {thread?.kind === 'room' ? (
+        <RoomUsage room={thread} />
+      ) : (
+        thread && (
+          <section>
+            <h3>{thread.name} · 세션 사용량</h3>
+            {stats ? (
+              <>
+                <small>
+                  {stats.model} · {date(stats.at)}
+                </small>
+                <div className="token-numbers">
+                  <div>
+                    누적 토큰<b>{stats.total.toLocaleString()}</b>
                   </div>
-                  <progress value={stats.context} max={stats.capacity} />
-                </>
-              )}
-              <small>누적 토큰은 캐시를 포함합니다.</small>
-            </>
-          ) : (
-            <p>다음 Pi 응답이 끝나면 이 대화의 토큰 사용량이 표시됩니다.</p>
-          )}
-        </section>
+                  <div>
+                    입력<b>{stats.input.toLocaleString()}</b>
+                  </div>
+                  <div>
+                    출력<b>{stats.output.toLocaleString()}</b>
+                  </div>
+                </div>
+                {stats.capacity > 0 && stats.context != null && (
+                  <>
+                    <div className="meter-label">
+                      컨텍스트
+                      <span>
+                        {stats.context.toLocaleString()} / {stats.capacity.toLocaleString()}
+                      </span>
+                    </div>
+                    <progress value={stats.context} max={stats.capacity} />
+                  </>
+                )}
+                <small>누적 토큰은 캐시를 포함합니다.</small>
+              </>
+            ) : (
+              <p>다음 Pi 응답이 끝나면 이 대화의 토큰 사용량이 표시됩니다.</p>
+            )}
+          </section>
+        )
       )}
       <section>
         <h3>ChatGPT 계정 한도</h3>
@@ -243,15 +248,17 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
   const slash = draft.startsWith('/') && !/\s/.test(draft) && draft !== closed && !disabled
   const query = draft.slice(1).toLowerCase()
   const running =
-    state.runs.find((r) => r.thread === thread.id && r.phase === 'running') ??
-    state.runs.find((r) => r.thread === thread.id && r.phase === 'queued')
+    state.runs.find(
+      (r) => r.thread === thread.id && (r.phase === 'running' || (r.round_id && r.phase === 'starting')),
+    ) ?? state.runs.find((r) => r.thread === thread.id && r.phase === 'queued')
   const model = () => edit({ kind: 'model', thread })
   const usage = () => edit({ kind: 'usage', thread })
   const list: Command[] = []
   const add = (key: string, title: string, run: () => void) => list.push({ key, title, run })
   add('new', '새 세션', () => edit({ kind: 'session', project: thread.project ?? undefined }))
+  add('room', '새 단체방', () => edit({ kind: 'room' }))
   if (pi) {
-    add('model', '모델 선택', model)
+    if (thread.kind !== 'room') add('model', '모델 선택', model)
     add('usage', '토큰 사용량과 계정 한도', usage)
   }
   add('threads', '스레드 보기', () => go('threads'))
@@ -271,13 +278,17 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
   )
   add('settings', '설정', () => go('settings'))
   if (running)
-    add('stop', '현재 작업 중단', () => {
-      void execute({ type: 'run.cancel', id: running.id })
+    add('stop', running.round_id ? '이번 질문의 답변 중단' : '현재 작업 중단', () => {
+      void execute(
+        running.round_id
+          ? { type: 'room.stop', round: running.round_id }
+          : { type: 'run.cancel', id: running.id },
+      )
     })
   add('help', '슬래시 명령어 보기', () => replace('/'))
   add('status', '사용량과 현재 설정', () => (pi ? usage() : go('settings')))
   const reserved = new Set(list.map((c) => c.key))
-  if (pi)
+  if (pi && thread.kind !== 'room')
     for (const c of data?.commands ?? []) {
       if (!reserved.has(c.name))
         add(c.name, c.description || 'Pi ' + c.source, () => replace('/' + c.name + ' '))
@@ -370,15 +381,17 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
         )}
         {pi && (
           <>
-            <button
-              className="plain model-pick"
-              onClick={model}
-              title={active || 'Pi 기본 모델'}
-              aria-label={'모델 선택 · ' + label}
-            >
-              <span className="truncate">{label}</span>
-              <ChevronDown />
-            </button>
+            {thread.kind !== 'room' && (
+              <button
+                className="plain model-pick"
+                onClick={model}
+                title={active || 'Pi 기본 모델'}
+                aria-label={'모델 선택 · ' + label}
+              >
+                <span className="truncate">{label}</span>
+                <ChevronDown />
+              </button>
+            )}
             <button
               className="plain usage-pick"
               aria-label="사용량과 한도"

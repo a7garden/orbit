@@ -24,7 +24,8 @@ import {
   X,
 } from 'lucide-react'
 import { type Thread, type Project, type FileListView, layers, active, repeatLabel } from '../shared/model.ts'
-import { Avatar, Icon, Time, useOrbit } from './ui.tsx'
+import { roleOf, Avatar, Icon, Time, useOrbit } from './ui.tsx'
+import { RoomInfo } from './rooms.tsx'
 import { ProjectMark } from './marks.tsx'
 import { Browser } from './browser.tsx'
 import { ThreadTools } from './chat.tsx'
@@ -174,14 +175,7 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
                   }
                   aria-hidden
                 />
-                {thread.main
-                  ? '메인 봇'
-                  : thread.kind === 'staff'
-                    ? '봇'
-                    : thread.project
-                      ? '프로젝트 대화'
-                      : '개인 세션'}{' '}
-                ·{' '}
+                {roleOf(thread)} ·{' '}
                 {thread.archived
                   ? '보관됨'
                   : thread.paused
@@ -193,7 +187,13 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
                         : '대기 중'}
               </small>
             </div>
-            {thread.kind === 'project' ? (
+            {thread.kind === 'room' ? (
+              !thread.archived && (
+                <Icon label="참여 봇 관리" onClick={() => edit({ kind: 'room', room: thread })}>
+                  <Settings2 />
+                </Icon>
+              )
+            ) : thread.kind === 'project' ? (
               <Icon label="대화 이름 변경" onClick={() => edit({ kind: 'rename', thread })}>
                 <Pencil />
               </Icon>
@@ -207,10 +207,7 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
           <div className="detail-tools">
             <ThreadTools thread={thread} />
             {thread.kind === 'staff' && !thread.archived && (
-              <button
-                className="plain"
-                onClick={() => edit({ kind: 'automation', thread: thread.id })}
-              >
+              <button className="plain" onClick={() => edit({ kind: 'automation', thread: thread.id })}>
                 <Clock3 />
                 자동화
               </button>
@@ -219,6 +216,7 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
         </section>
       )}
       {thread?.main === 1 && <Team />}
+      {thread?.kind === 'room' && <RoomInfo room={thread} />}
       <section>
         <h3>
           작업 범위
@@ -244,7 +242,11 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
         ) : (
           <p className="scope-note">
             <Folder />
-            {thread?.kind === 'project' ? '세션 전용 폴더' : '봇 전용 폴더'}
+            {thread?.kind === 'room'
+              ? '단체방 전용 폴더'
+              : thread?.kind === 'project'
+                ? '세션 전용 폴더'
+                : '봇 전용 폴더'}
           </p>
         )}
       </section>
@@ -654,6 +656,7 @@ export function Workbench({
           {browser && thread && (
             <div className="browser-holder" hidden={panel !== 'browser'}>
               <Browser
+                manualOnly={thread.kind === 'room'}
                 thread={thread.id}
                 close={() => {
                   keep(false)

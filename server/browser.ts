@@ -112,7 +112,7 @@ class Space {
     await capture.send('Page.startScreencast', { format: 'jpeg', quality: 82 })
     await this.#state()
   }
-  attach(ws: WebSocket) {
+  attach(ws: WebSocket, manualOnly = false) {
     if (this.#socket) {
       ws.close(1008, 'occupied')
       return
@@ -135,6 +135,8 @@ class Space {
     ws.on('message', (payload) => {
       try {
         const event = browserInput.parse(JSON.parse(payload.toString()))
+        if (manualOnly && event.action === 'release')
+          return void this.#state('단체방에서는 직접 조작만 가능합니다.')
         if (event.action === 'take') this.#revoke()
         this.#queue(async () => {
           if (this.#socket === ws) await this.#input(event)
@@ -279,10 +281,10 @@ export class BrowserManager {
       throw err
     }
   }
-  async attach(ws: WebSocket, id: string) {
+  async attach(ws: WebSocket, id: string, manualOnly = false) {
     if (!this.#spaces.has(id)) this.#spaces.set(id, this.#open(id))
     try {
-      ;(await this.#spaces.get(id)!).attach(ws)
+      ;(await this.#spaces.get(id)!).attach(ws, manualOnly)
     } catch {
       this.#spaces.delete(id)
       ws.close(1011)

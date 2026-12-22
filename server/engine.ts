@@ -106,6 +106,10 @@ export class Engine {
     }
     const id = this.#db.execute(command)
     this.#changed()
+    if (command.type === 'room.stop') {
+      const current = this.#db.inFlight().find((r) => r.round_id === command.round)
+      if (current) await this.#stop(current)
+    }
     if (this.#timer) this.tick()
     return id
   }
@@ -144,31 +148,36 @@ export class Engine {
       const thread = this.#db.target(row.thread)
       const folder = this.#db.workdir(thread, this.#root)
       if (!thread.project) mkdirSync(folder, { recursive: true, mode: 0o700 })
-      let session = thread.session
+      const history = this.#db.roomHistory(row)
+      const existing = this.#db.session(row)
+      let session = existing
       if (!session) {
-        session = await runtime.open(thread.name, folder)
-        this.#db.bind(thread.id, session)
+        session = await runtime.open(
+          row.speaker_name ? thread.name + ' · ' + row.speaker_name : thread.name,
+          folder,
+        )
+        this.#db.bind(thread.id, session, row.speaker)
       }
-      const extra = row.automation || row.native_app ? '' : await this.#browser?.(thread.id)
+      const extra = row.automation || row.native_app || row.speaker ? '' : await this.#browser?.(thread.id)
       const guide = !row.automation && !row.native_app && thread.main ? this.#db.mainGuide() : ''
       const ui = this.#db.intelligence() && !row.automation && !row.native_app ? widgetGuide : ''
-      const context = [row.context, extra, guide, ui].filter(Boolean).join('\n\n')
+      const context = [row.context, extra, guide, ui, history].filter(Boolean).join('\n\n')
       let text = context ? context + '\n\n[요청]\n' + row.prompt : row.prompt
       let model = row.model
       if (this.mode === 'pi') {
-        if (!model && thread.session) model = (await this.catalog()).defaultModel || null
+        if (!model && existing) model = (await this.catalog()).defaultModel || null
         if (row.attempts) {
           text =
             context +
             '\n\n[사용 한도 복구]\n바로 앞에서 사용 한도로 중단된 요청을 이 세션에서 이어서 완료하세요. 이미 실행한 작업을 반복하지 말고 상태가 불명확하면 확인을 요청하세요. 이전 요청이 보이지 않으면 임의로 실행하지 마세요.'
-        } else if (!row.automation && !row.native_app && row.prompt.startsWith('/')) {
+        } else if (!row.speaker && !row.automation && !row.native_app && row.prompt.startsWith('/')) {
           const key = row.prompt.slice(1).split(/\s/, 1)[0]
           if ((await this.catalog()).commands.some((c) => c.name === key))
             text = row.prompt + (context ? '\n\n' + context : '')
         }
       }
       sending = true
-      await runtime.send(session, row.id, text, folder, model)
+      await runtime.send(session, row.id, text, folder, model, !!row.speaker)
       this.#db.running(row.id)
     } catch (error) {
       if (sending) this.#uncertain(row)
@@ -190,9 +199,9 @@ export class Engine {
     }
   }
 
-  async #observe(row: Run) {
+  async #observe(row: Run, stopping = false) {
     try {
-      const session = this.#db.target(row.thread).session
+      const session = this.#db.session(row)
       if (!session) throw new Error('Missing session')
       const { state, answers, failure, reset, stats, quota } = await this.#runtime!.read(session)
       const answer = answers.findLast((a) => a.requestId === row.id)
@@ -200,8 +209,9 @@ export class Engine {
         this.#idle.delete(row.id)
         return
       }
-      this.#db.recordUsage(row.thread, stats, quota)
+      this.#db.recordUsage(row.speaker ? row.thread + ':' + row.speaker : row.thread, stats, quota)
       if (
+        !stopping &&
         failure &&
         reset &&
         this.mode === 'pi' &&
@@ -229,10 +239,22 @@ export class Engine {
     this.#stopping.add(row.id)
     try {
       await this.#checking.get(row.id)
-      if (this.#db.run(row.id).phase !== 'running') return
-      const session = this.#db.target(row.thread).session
-      if (!session || !(await this.#runtime.stop(session)))
-        throw new InputError('중단 여부를 확인할 수 없습니다.')
+      const phase = this.#db.run(row.id).phase
+      if (phase === 'queued' && row.round_id) {
+        this.#db.execute({ type: 'run.cancel', id: row.id })
+        this.#changed()
+        return
+      }
+      if (phase !== 'running') return
+      const session = this.#db.session(row)
+      if (!session) throw new InputError('중단 여부를 확인할 수 없습니다.')
+      if (!(await this.#runtime.stop(session))) {
+        // The provider can finish between the previous observation and Stop.
+        // Keep that answer instead of reporting a spurious cancellation failure.
+        await this.#observe(row, true)
+        if (this.#db.run(row.id).phase === 'running') throw new InputError('중단 여부를 확인할 수 없습니다.')
+        return
+      }
       this.#db.finish(row.id, 'cancelled', null)
       this.#idle.delete(row.id)
       this.#changed()

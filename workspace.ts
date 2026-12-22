@@ -21,7 +21,9 @@ import {
   type View,
 } from './shared/model.ts'
 
-export class InputError extends Error {}
+import { InputError } from './server/input-error.ts'
+import { Rooms } from './server/rooms.ts'
+export { InputError }
 function required(value: string) {
   if (!value?.trim()) throw new InputError('값을 입력하세요.')
   return value.trim()
@@ -45,12 +47,25 @@ const projectFields = "projects.*, (SELECT icon FROM marks WHERE owner='project:
 const mainField = "COALESCE(threads.id=(SELECT value FROM settings WHERE id='mainBot'),0) AS main"
 const modelField = "(SELECT value FROM settings WHERE id='model:'||threads.id) AS model"
 const threadFields =
-  'id,kind,name,role,project,paused,archived,' + threadMark + ',' + mainField + ',' + modelField
+  `id,CASE WHEN EXISTS(SELECT 1 FROM rooms WHERE thread=threads.id) THEN 'room' ELSE kind END AS kind,
+     (SELECT revision FROM rooms WHERE thread=threads.id) AS roomRevision,
+     name,role,project,paused,archived,` +
+  threadMark +
+  ',' +
+  mainField +
+  ',' +
+  modelField
 
 export class Workspace {
   #db: DatabaseSync
+  #rooms: Rooms
   constructor(path: string) {
     this.#db = new DatabaseSync(path)
+    this.#rooms = new Rooms(
+      this.#db,
+      (id) => this.target(id),
+      (bot) => this.#context(bot),
+    )
     this.#db.exec(readFileSync(new URL('./server/schema.sql', import.meta.url), 'utf8'))
     const columns = new Set(this.#all<{ name: string }>('PRAGMA table_info(runs)').map((c) => c.name))
     for (const field of [
@@ -58,9 +73,13 @@ export class Workspace {
       'model TEXT',
       'resume_at INTEGER',
       'attempts INTEGER NOT NULL DEFAULT 0',
+      'round_id TEXT',
+      'speaker TEXT REFERENCES threads(id)',
+      'speaker_name TEXT',
     ]) {
       if (!columns.has(field.split(' ')[0])) this.#db.exec('ALTER TABLE runs ADD COLUMN ' + field)
     }
+    this.#db.exec('CREATE INDEX IF NOT EXISTS room_round ON runs(round_id) WHERE round_id IS NOT NULL')
     if (!this.#all<{ name: string }>('PRAGMA table_info(threads)').some((c) => c.name === 'archived')) {
       this.#db.exec('ALTER TABLE threads ADD COLUMN archived INTEGER NOT NULL DEFAULT 0')
     }
@@ -266,9 +285,8 @@ export class Workspace {
     }
   }
   target(id: string) {
-    return this.#one<Target>(
-      'SELECT threads.*,' + threadMark + ',' + mainField + ',' + modelField + ' FROM threads WHERE id=?',
-      id,
+    return this.#rooms.describe(
+      this.#one<Target>('SELECT ' + threadFields + ',session FROM threads WHERE id=?', id),
     )
   }
   run(id: string) {
@@ -285,7 +303,7 @@ export class Workspace {
       ...window,
     ).length
     const runs = this.#all<Run>(
-      `SELECT id,thread,automation,title,native_app,model,resume_at,attempts,prompt,created,phase,revision,result,unread,finished,
+      `SELECT id,thread,automation,title,native_app,model,resume_at,attempts,round_id,speaker,speaker_name,prompt,created,phase,revision,result,unread,finished,
         CASE WHEN phase='approval' THEN context ELSE '' END AS context FROM runs WHERE rowid IN (
           SELECT rowid FROM (SELECT rowid FROM runs ${filter} ORDER BY rowid DESC LIMIT ?)
           UNION SELECT rowid FROM runs WHERE unread=1 OR phase IN ('queued','starting','running','approval')
@@ -318,7 +336,9 @@ export class Workspace {
         ...p,
         packs: this.#packs(p.id),
       })),
-      threads: this.#all<Thread>('SELECT ' + threadFields + ' FROM threads ORDER BY main DESC,rowid'),
+      threads: this.#all<Thread>('SELECT ' + threadFields + ' FROM threads ORDER BY main DESC,rowid').map(
+        (t) => this.#rooms.describe(t),
+      ),
       automations: this.#all<AutomationRow>('SELECT * FROM automations ORDER BY rowid').map(asAutomation),
       runs,
     }
@@ -348,8 +368,14 @@ export class Workspace {
               now,
             )
           return c.type
+        case 'room.add':
+        case 'room.edit':
+        case 'room.archive':
+          return this.#rooms.change(c)
+        case 'room.stop':
+          return this.#rooms.stop(c.round, now)
         case 'model.pick':
-          this.target(c.id)
+          if (this.target(c.id).kind === 'room') throw new InputError('모델은 각 봇의 대화에서 선택하세요.')
           if (c.model) this.#save('model:' + c.id, c.model)
           else this.#write('DELETE FROM settings WHERE id=?', 'model:' + c.id)
           return c.id
@@ -422,6 +448,7 @@ export class Workspace {
           return id
         }
         case 'project.renameChat':
+          if (this.target(c.id).kind === 'room') throw new InputError('단체방 설정에서 이름을 변경하세요.')
           if (!this.#write("UPDATE threads SET name=? WHERE id=? AND kind='project'", c.name, c.id))
             throw new InputError('프로젝트 대화를 찾을 수 없습니다.')
           return c.id
@@ -440,7 +467,8 @@ export class Workspace {
             throw new InputError('봇 상태를 다시 확인하세요.')
           if (c.archived) {
             const pending = this.#all(
-              "SELECT 1 FROM runs WHERE thread=? AND phase IN ('approval','queued','starting','running')",
+              "SELECT 1 FROM runs WHERE (thread=? OR speaker=?) AND phase IN ('approval','queued','starting','running')",
+              c.id,
               c.id,
             )
             if (pending.length) throw new InputError('대기 중인 요청과 진행 중인 업무를 먼저 처리하세요.')
@@ -458,8 +486,12 @@ export class Workspace {
           if (this.target(c.id).archived) throw new InputError('보관된 봇입니다. 설정에서 복원하세요.')
           this.#write('UPDATE threads SET paused=? WHERE id=?', Number(c.paused), c.id)
           return c.id
-        case 'message.send':
+        case 'message.send': {
+          const target = this.target(c.thread)
+          if (target.kind === 'room') return this.#rooms.send(target, c, now)
+          if (c.recipients || c.roomRevision) throw new InputError('단체방을 확인하세요.')
           return this.#enqueue(c.request, c.thread, c.prompt, now, undefined, c.nativeApp)
+        }
         case 'automation.save':
           return this.#saveAutomation(c, now)
         case 'automation.pause': {
@@ -650,7 +682,7 @@ export class Workspace {
   }
   requireRuntime(mode: 'pi' | 'roam') {
     const other = this.#all(
-      "SELECT id FROM threads WHERE session IS NOT NULL AND (substr(session,1,3)='pi:') != ? LIMIT 1",
+      "SELECT session FROM (SELECT session FROM threads UNION ALL SELECT session FROM room_members) WHERE session IS NOT NULL AND (substr(session,1,3)='pi:') != ? LIMIT 1",
       mode === 'pi' ? 1 : 0,
     )
     if (other.length)
@@ -658,8 +690,22 @@ export class Workspace {
         '기존 대화와 다른 Pi 실행 방식입니다. 원래 옵션 또는 별도의 --data 폴더를 사용하세요.',
       )
   }
-  bind(thread: string, session: string) {
-    if (!this.#write('UPDATE threads SET session=? WHERE id=? AND session IS NULL', session, thread)) {
+  roomHistory(row: Run) {
+    return row.speaker ? this.#rooms.history(row) : ''
+  }
+  session(row: Run) {
+    return row.speaker ? this.#rooms.session(row.thread, row.speaker) : this.target(row.thread).session
+  }
+  bind(thread: string, session: string, speaker?: string | null) {
+    if (speaker) return this.#rooms.bind(thread, speaker, session)
+    if (
+      !this.#write(
+        'UPDATE threads SET session=? WHERE id=? AND session IS NULL AND NOT EXISTS (SELECT 1 FROM rooms WHERE rooms.thread=threads.id) AND NOT EXISTS (SELECT 1 FROM room_members WHERE session=?)',
+        session,
+        thread,
+        session,
+      )
+    ) {
       throw new Error('이미 연결된 대화입니다.')
     }
   }

@@ -39,7 +39,17 @@ function blocks(tokens: Token[], depth = 0, interactive = false): ReactNode {
     switch (t.type) {
       case 'space':
         return null
-      case 'text':
+      case 'text': {
+        const value = inner()
+        // GFM leaves bold quoted names followed by a Korean particle as literal
+        // stars. Only adjust plain text, never code, links or escaped delimiters.
+        if (typeof value === 'string' && value.includes('**')) {
+          const parts = value.split(/\*\*([‘“「『][^*\n]{1,120}[’”」』])\*\*(?=[가-힣])/u)
+          if (parts.length > 1)
+            return parts.map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))
+        }
+        return value
+      }
       case 'escape':
         return inner()
       case 'paragraph':

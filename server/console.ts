@@ -21,6 +21,7 @@ export async function chatConsole(
   const rl = createInterface({ input: stdin, output: stdout, prompt: '› ' })
   const out = (line: string) => stdout.write(terminalText(line) + '\n')
   const seen = new Map<string, string>()
+  const prompts = new Set<string>()
   let closed = false
   rl.on('close', () => {
     closed = true
@@ -35,10 +36,14 @@ export async function chatConsole(
       stdout.cursorTo(0)
     }
     for (const row of changed) {
-      if (!seen.has(row.id)) out((row.title ?? '나') + ' › ' + row.prompt)
+      const key = row.round_id ?? row.id
+      if (!prompts.has(key)) {
+        prompts.add(key)
+        out((row.round_id ? '나' : (row.title ?? '나')) + ' › ' + row.prompt)
+      }
       seen.set(row.id, row.phase)
       if (row.result) {
-        out(target!.name + ' › ' + row.result)
+        out((row.speaker_name ?? target!.name) + ' › ' + row.result)
         for (const proposal of row.offers ?? [])
           out(
             '  · ' +
@@ -54,7 +59,7 @@ export async function chatConsole(
                   ? '생성됨'
                   : '거절됨'),
           )
-      } else out('  · ' + phaseLabels[row.phase])
+      } else out('  · ' + (row.speaker_name ? row.speaker_name + ' · ' : '') + phaseLabels[row.phase])
     }
     rl.prompt(true)
   }
@@ -65,6 +70,12 @@ export async function chatConsole(
       (first.mode === 'preview' ? '테스트 모델   ·   ' : '') +
       '/exit 종료',
   )
+  if (target.kind === 'room')
+    out(
+      '참여 봇: ' +
+        target.members?.map((id) => first.threads.find((t) => t.id === id)?.name).join(', ') +
+        ' · @이름으로 지정, 없으면 전체',
+    )
   draw(first)
   if (!seen.size) rl.prompt()
   const watch = (async () => {

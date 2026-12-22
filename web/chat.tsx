@@ -1,3 +1,4 @@
+import { RoomEmpty, RoomHeader, useRecipients } from './rooms.tsx'
 import { useComposer } from './pi-controls.tsx'
 import { OfferCard } from './threads.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -51,6 +52,8 @@ export function Chat({ thread: t }: { thread: Thread }) {
   }
   const last = rows.at(-1)
   const activeRun = rows.find((r) => active(r.phase))
+  const room = t.kind === 'room'
+  const round = room ? (activeRun ?? rows.find((r) => r.phase === 'queued'))?.round_id : null
   useLayoutEffect(() => {
     function add(e: Event) {
       const value = (e as CustomEvent).detail
@@ -66,6 +69,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
     input.current?.focus()
   }
   const controls = useComposer(t, draft, replace, disabled)
+  const audience = useRecipients(t, draft, replace, disabled)
 
   useLayoutEffect(() => {
     const view = scroll.current
@@ -81,11 +85,13 @@ export function Chat({ thread: t }: { thread: Thread }) {
   async function send() {
     if (!draft.trim() || disabled || busy || nativeMissing) return
     if (controls.submit()) return
+    if (audience.error) return
     const sent = request.current
     const id = await execute({
       type: 'message.send',
       thread: t.id,
       prompt: draft,
+      ...audience.fields,
       request: request.current,
       nativeApp: nativeApp?.trim(),
     })
@@ -104,6 +110,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
   }
   return (
     <section className="chat">
+      {room && <RoomHeader room={t} />}
       <div
         ref={scroll}
         className="transcript"
@@ -125,66 +132,77 @@ export function Chat({ thread: t }: { thread: Thread }) {
         )}
         {rows.length || awaiting.length ? (
           <div className="messages">
-            {rows.map((r) => (
-              <div className="turn" key={r.id}>
-                {r.automation ? (
-                  <button className="inline-event plain" onClick={() => edit({ kind: 'run', id: r.id })}>
-                    <Clock3 />
-                    {r.title}
-                    <Time at={r.created} />
-                    <Phase run={r} />
-                  </button>
-                ) : (
-                  <p className="bubble copy">{r.prompt}</p>
-                )}
-                {(r.result || r.phase === 'running' || r.phase === 'starting') && (
-                  <div className="message">
-                    <div className="line">
-                      <Avatar thread={t} />
-                      <b>{t.name}</b>
-                      <Time at={r.finished ?? r.created} />
-                    </div>
-                    {r.result ? (
-                      r.phase === 'done' ? (
-                        <>
-                          <Reply text={r.result} interactive={state.intelligence !== false} />
-                          {r.offers?.map((o) => (
-                            <OfferCard key={o.id} offer={o} />
-                          ))}
-                        </>
-                      ) : (
-                        <p className="copy">{r.result}</p>
-                      )
-                    ) : (
-                      <Working
-                        run={r}
-                        follow={() => {
-                          if (sticky.current && scroll.current)
-                            scroll.current.scrollTop = scroll.current.scrollHeight
-                        }}
-                      />
-                    )}
-                  </div>
-                )}
-                {r.phase === 'queued' && r.resume_at && (
-                  <div className="limit-next">
-                    <Clock3 />
-                    사용 한도 대기 · {new Date(r.resume_at).toLocaleString('ko-KR')} 이어가기 예정
-                    <button disabled={busy} onClick={() => void execute({ type: 'run.cancel', id: r.id })}>
-                      취소
-                    </button>
-                  </div>
-                )}
-                {!r.automation &&
-                  !(r.phase === 'queued' && r.resume_at) &&
-                  !['done', 'running', 'starting'].includes(r.phase) && (
+            {rows.map((r, i) => {
+              const bot = r.speaker ? (state.threads.find((b) => b.id === r.speaker) ?? t) : t
+              const sameQuestion = !!r.round_id && rows[i - 1]?.round_id === r.round_id
+              return (
+                <div className={'turn' + (sameQuestion ? ' next-speaker' : '')} key={r.id}>
+                  {r.automation ? (
                     <button className="inline-event plain" onClick={() => edit({ kind: 'run', id: r.id })}>
-                      <Phase run={r} />
+                      <Clock3 />
+                      {r.title}
                       <Time at={r.created} />
+                      <Phase run={r} />
                     </button>
+                  ) : (
+                    !sameQuestion && <p className="bubble copy">{r.prompt}</p>
                   )}
-              </div>
-            ))}
+                  {(r.result || r.phase === 'running' || r.phase === 'starting') && (
+                    <div className="message">
+                      <div className="line">
+                        <Avatar thread={bot} />
+                        <b>{r.speaker_name ?? t.name}</b>
+                        <Time at={r.finished ?? r.created} />
+                      </div>
+                      {r.result ? (
+                        r.phase === 'done' ? (
+                          <>
+                            <Reply text={r.result} interactive={state.intelligence !== false} />
+                            {r.offers?.map((o) => (
+                              <OfferCard key={o.id} offer={o} />
+                            ))}
+                          </>
+                        ) : (
+                          <p className="copy">{r.result}</p>
+                        )
+                      ) : (
+                        <Working
+                          run={r}
+                          follow={() => {
+                            if (sticky.current && scroll.current)
+                              scroll.current.scrollTop = scroll.current.scrollHeight
+                          }}
+                        />
+                      )}
+                    </div>
+                  )}
+                  {r.phase === 'queued' && r.resume_at && (
+                    <div className="limit-next">
+                      <Clock3 />
+                      {r.speaker_name && r.speaker_name + ' · '}사용 한도 대기 ·{' '}
+                      {new Date(r.resume_at).toLocaleString('ko-KR')} 이어가기 예정
+                      <button disabled={busy} onClick={() => void execute({ type: 'run.cancel', id: r.id })}>
+                        취소
+                      </button>
+                    </div>
+                  )}
+                  {!r.automation &&
+                    !(r.phase === 'queued' && r.resume_at) &&
+                    !['done', 'running', 'starting'].includes(r.phase) && (
+                      <button className="inline-event plain" onClick={() => edit({ kind: 'run', id: r.id })}>
+                        {r.speaker && !r.result && (
+                          <>
+                            <Avatar thread={bot} />
+                            {r.speaker_name}
+                          </>
+                        )}
+                        <Phase run={r} />
+                        <Time at={r.created} />
+                      </button>
+                    )}
+                </div>
+              )
+            })}
             {awaiting.map((r) => (
               <div className="request chat-approval" key={r.id}>
                 <div className="request-head">
@@ -202,6 +220,8 @@ export function Chat({ thread: t }: { thread: Thread }) {
               </div>
             ))}
           </div>
+        ) : room ? (
+          <RoomEmpty room={t} />
         ) : (
           <Empty icon={<Avatar thread={t} />} title={t.name}>
             <span className="mission-scope">
@@ -217,7 +237,9 @@ export function Chat({ thread: t }: { thread: Thread }) {
               {t.main
                 ? '목표를 바로 지시하거나 전담 봇 구성을 요청하세요.'
                 : t.role ||
-                  (t.project ? '이 폴더의 파일과 지침을 바탕으로 작업을 시작합니다.' : '독립된 세션에서 새 작업을 시작합니다.')}
+                  (t.project
+                    ? '이 폴더의 파일과 지침을 바탕으로 작업을 시작합니다.'
+                    : '독립된 세션에서 새 작업을 시작합니다.')}
             </p>
             {!disabled && !draft && (
               <div className="starter-grid">
@@ -267,7 +289,9 @@ export function Chat({ thread: t }: { thread: Thread }) {
                         <ArrowUpRight />
                       </span>
                       <small>
-                        {t.project ? '파일 수정 없이 프로젝트 맥락을 먼저 정리' : '이 봇에게 적합한 대표 업무 확인'}
+                        {t.project
+                          ? '파일 수정 없이 프로젝트 맥락을 먼저 정리'
+                          : '이 봇에게 적합한 대표 업무 확인'}
                       </small>
                     </button>
                     {t.kind === 'staff' && !t.archived ? (
@@ -311,11 +335,19 @@ export function Chat({ thread: t }: { thread: Thread }) {
       <div className="composer">
         {t.archived ? (
           <div className="composer-banner">
-            <span>보관된 봇입니다. 복원하면 대화를 이어갈 수 있습니다.</span>
+            <span>
+              {room ? '보관된 단체방입니다.' : '보관된 봇입니다.'} 복원하면 대화를 이어갈 수 있습니다.
+            </span>
             <button
               className="primary"
               disabled={busy}
-              onClick={() => void execute({ type: 'staff.archive', id: t.id, archived: false })}
+              onClick={() =>
+                void execute(
+                  room
+                    ? { type: 'room.archive', id: t.id, revision: t.roomRevision!, archived: false }
+                    : { type: 'staff.archive', id: t.id, archived: false },
+                )
+              }
             >
               봇 복원
             </button>
@@ -340,6 +372,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
         ) : null}
         <div className="editor">
           {controls.menu}
+          {audience.menu}
           {nativeApp !== null && (
             <label className="native-prompt">
               <span>이번 요청에 사용할 Mac 앱 이름</span>
@@ -372,18 +405,20 @@ export function Chat({ thread: t }: { thread: Thread }) {
                 ? '일시 정지된 대화입니다'
                 : state.mode === 'offline'
                   ? 'Pi 연결이 필요합니다'
-                  : t.kind === 'staff'
-                    ? t.main
-                      ? '메시지를 입력하세요. / 로 명령어 보기'
-                      : t.name + '에게 메시지 보내기…'
-                    : '메시지 보내기…'
+                  : room
+                    ? '전체에 메시지 보내기 · @로 봇 지정'
+                    : t.kind === 'staff'
+                      ? t.main
+                        ? '메시지를 입력하세요. / 로 명령어 보기'
+                        : t.name + '에게 메시지 보내기…'
+                      : '메시지 보내기…'
             }
             onChange={(e) => {
               set(e.target.value)
               request.current = crypto.randomUUID()
             }}
             onKeyDown={(e) => {
-              if (controls.keydown(e)) return
+              if (audience.keydown(e) || controls.keydown(e)) return
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
                 void send()
@@ -393,6 +428,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
           <div className="editor-tools">
             <div className="editor-context">
               {!disabled && controls.controls}
+              {audience.trigger}
               {t.project && (
                 <button className="plain project-link" onClick={() => go('project', t.project!)}>
                   <Folder />
@@ -400,7 +436,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
                 </button>
               )}
             </div>
-            {(state.mode === 'pi' || state.mode === 'roam') && !disabled && (
+            {!room && (state.mode === 'pi' || state.mode === 'roam') && !disabled && (
               <Icon
                 label={
                   nativeApp !== null
@@ -424,7 +460,16 @@ export function Chat({ thread: t }: { thread: Thread }) {
                 {activeRun ? '대기열 추가 · ⏎' : '⏎ 전송'}
               </span>
             )}
-            {activeRun?.phase === 'running' && !draft ? (
+            {round && !draft ? (
+              <Icon
+                label="이번 질문의 답변 중단"
+                className="icon stop-btn"
+                disabled={busy}
+                onClick={() => void execute({ type: 'room.stop', round })}
+              >
+                <Square />
+              </Icon>
+            ) : activeRun?.phase === 'running' && !draft ? (
               <Icon
                 label="실행 중단"
                 className="icon stop-btn"
@@ -436,7 +481,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
               <Icon
                 label="보내기 (Enter)"
                 className="icon primary send"
-                disabled={disabled || busy || !draft.trim() || nativeMissing}
+                disabled={disabled || busy || !draft.trim() || nativeMissing || !!audience.error}
                 onClick={() => void send()}
               >
                 <ArrowUp />
@@ -456,9 +501,15 @@ export function ThreadTools({ thread: t }: { thread: Thread }) {
     return (
       <button
         disabled={busy}
-        onClick={() => void execute({ type: 'staff.archive', id: t.id, archived: false })}
+        onClick={() =>
+          void execute(
+            t.kind === 'room'
+              ? { type: 'room.archive', id: t.id, revision: t.roomRevision!, archived: false }
+              : { type: 'staff.archive', id: t.id, archived: false },
+          )
+        }
       >
-        봇 복원
+        {t.kind === 'room' ? '단체방 복원' : '봇 복원'}
       </button>
     )
   return (

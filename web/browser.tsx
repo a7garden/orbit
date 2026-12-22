@@ -13,7 +13,15 @@ import {
 import type { BrowserInput, BrowserState } from '../shared/browser.ts'
 import { Icon } from './ui.tsx'
 
-export function Browser({ thread, close }: { thread: string; close: () => void }) {
+export function Browser({
+  thread,
+  close,
+  manualOnly,
+}: {
+  thread: string
+  close: () => void
+  manualOnly?: boolean
+}) {
   const [state, update] = useState<BrowserState>()
   const [url, edit] = useState('')
   const [error, warn] = useState('')
@@ -232,7 +240,9 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
       ) : null}
       {!error && (
         <footer className="browser-footer">
-          {confirm ? (
+          {manualOnly ? (
+            <span>단체방에서는 직접 조작만 가능합니다.</span>
+          ) : confirm ? (
             <>
               <span>
                 이 페이지의 제목·버튼·링크 읽기와 클릭, 스크롤을 5분간 허용합니다. 페이지를 이동하면

@@ -44,7 +44,14 @@ export class LocalPi implements AgentRuntime {
     mkdirSync(join(this.#dir, id), { mode: 0o700 })
     return 'pi:' + id
   }
-  async send(session: string, requestId: string, text: string, folder: string, selected?: string | null) {
+  async send(
+    session: string,
+    requestId: string,
+    text: string,
+    folder: string,
+    selected?: string | null,
+    discussion = false,
+  ) {
     const id = session.slice(3)
     if (!/^pi:[0-9a-f-]{36}$/.test(session) || this.#turns.get(session)?.status.state === 'working')
       throw Error('Invalid or active local session')
@@ -65,6 +72,7 @@ export class LocalPi implements AgentRuntime {
         '-e',
         join(import.meta.dirname, 'pi-meter.ts'),
         ...(selected ? ['--model', selected] : []),
+        ...(discussion ? ['--no-tools', '--no-skills', '--no-prompt-templates', '--no-context-files'] : []),
       ],
       {
         env,

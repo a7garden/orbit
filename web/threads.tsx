@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Plus, MessagesSquare, Search, ArrowUpRight, Check, X, Pencil } from 'lucide-react'
 import { active, type BotOffer, type Run } from '../shared/model.ts'
-import { Avatar, Empty, Time, useOrbit, Icon } from './ui.tsx'
+import { roleOf, Avatar, Empty, Time, useOrbit, Icon } from './ui.tsx'
+import { roomMembers } from '../shared/rooms.ts'
 import { Mark } from './marks.tsx'
 
 function waiting(r: Run) {
@@ -42,26 +43,44 @@ export function Threads() {
     '실행 중': allThreads.filter((x) => x.bucket === '실행 중').length,
     '대기 중': allThreads.filter((x) => x.bucket === '대기 중').length,
     세션: allThreads.filter((x) => x.t.kind === 'project').length,
+    단체방: allThreads.filter((x) => x.t.kind === 'room').length,
   }
   const q = query.trim().toLowerCase()
   const shown = allThreads.filter(({ t, bucket }) => {
     const matchTab =
-      filter === '전체' || filter === bucket || (filter === '세션' && t.kind === 'project')
+      filter === '전체' ||
+      filter === bucket ||
+      (filter === '세션' && t.kind === 'project') ||
+      (filter === '단체방' && t.kind === 'room')
     if (!matchTab) return false
     if (!q) return true
-    return (t.name + ' ' + (t.project ?? '')).toLowerCase().includes(q)
+    return (
+      t.name +
+      ' ' +
+      (t.project ?? '') +
+      ' ' +
+      roomMembers(t, state.threads)
+        .map((b) => b.name)
+        .join(' ')
+    )
+      .toLowerCase()
+      .includes(q)
   })
   return (
     <article className="page thread-page">
       <div className="subhead">
         <h1>스레드</h1>
+        <button onClick={() => edit({ kind: 'room' })}>
+          <MessagesSquare />
+          단체방
+        </button>
         <button className="primary" onClick={() => edit({ kind: 'session' })}>
           <Plus />새 세션
         </button>
       </div>
       <div className="thread-filter">
         <div className="segment">
-          {['전체', '실행 중', '대기 중', '세션'].map((key) => (
+          {['전체', '실행 중', '대기 중', '단체방', '세션'].map((key) => (
             <button key={key} aria-pressed={filter === key} onClick={() => show(key)}>
               {key}
               <span className="seg-count">{counts[key]}</span>
@@ -87,7 +106,7 @@ export function Threads() {
               <span className="row-text">
                 <b>{t.name}</b>
                 <small>
-                  {t.main ? '메인 봇' : (t.project ?? (t.kind === 'staff' ? '봇' : '개인 세션'))} ·{' '}
+                  {t.kind === 'room' ? '단체방 ' + t.members?.length : (t.project ?? roleOf(t))} ·{' '}
                   {r?.prompt || t.role || '새 대화'}
                 </small>
               </span>
@@ -95,8 +114,7 @@ export function Threads() {
               {status && (
                 <small
                   className={
-                    'thread-phase' +
-                    (running.has(t.id) ? ' live' : approving.has(t.id) ? ' urgent' : '')
+                    'thread-phase' + (running.has(t.id) ? ' live' : approving.has(t.id) ? ' urgent' : '')
                   }
                 >
                   {running.has(t.id) && <span className="pulse" aria-hidden />}

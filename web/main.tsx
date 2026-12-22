@@ -28,6 +28,8 @@ import './style.css'
 import './setup.css'
 import './bench.css'
 import './orbit.css'
+import './rooms.css'
+import { UsersRound } from 'lucide-react'
 import { Threads } from './threads.tsx'
 
 const labels: Record<Page, string> = {
@@ -206,6 +208,7 @@ function Sidebar({ close, connected }: { close: () => void; connected: boolean }
       ? state.quota?.windows.filter((w) => w.resetAt > Date.now()).sort((a, b) => a.minutes - b.minutes)
       : undefined
   const people = state.threads.filter((t) => t.kind === 'staff' && !t.archived)
+  const rooms = state.threads.filter((t) => t.kind === 'room' && !t.archived)
   const modeDot = !connected
     ? 'offline'
     : state.mode === 'offline'
@@ -267,8 +270,7 @@ function Sidebar({ close, connected }: { close: () => void; connected: boolean }
           const isRunning = state.runs.some((r) => r.thread === t.id && active(r.phase))
           const isWaiting = state.runs.some(
             (r) =>
-              r.thread === t.id &&
-              (r.phase === 'approval' || r.offers?.some((o) => o.status === 'pending')),
+              r.thread === t.id && (r.phase === 'approval' || r.offers?.some((o) => o.status === 'pending')),
           )
           return (
             <NavItem key={t.id} page="thread" id={t.id} label={t.name} icon={<Avatar thread={t} />}>
@@ -286,6 +288,31 @@ function Sidebar({ close, connected }: { close: () => void; connected: boolean }
         {!people.length && (
           <button className="nav understated" onClick={() => edit({ kind: 'staff' })}>
             <Plus />첫 봇 추가
+          </button>
+        )}
+        {rooms.length ? (
+          <>
+            <div className="category">
+              <span>단체방</span>
+              <Icon label="새 단체방" onClick={() => edit({ kind: 'room' })}>
+                <Plus />
+              </Icon>
+            </div>
+            {rooms.map((t) => (
+              <NavItem key={t.id} page="thread" id={t.id} label={t.name} icon={<Avatar thread={t} />}>
+                {t.paused ? (
+                  <Pause aria-label="일시 정지" />
+                ) : state.runs.some((r) => r.thread === t.id && active(r.phase)) ? (
+                  <span aria-label="답변 중" className="pulse" />
+                ) : (
+                  <small className="room-size">{t.members?.length}</small>
+                )}
+              </NavItem>
+            ))}
+          </>
+        ) : (
+          <button className="nav understated room-new" onClick={() => edit({ kind: 'room' })}>
+            <UsersRound />새 단체방
           </button>
         )}
         <div className="category">

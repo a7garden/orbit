@@ -13,7 +13,14 @@ export interface AgentRuntime {
   catalog?(refresh?: boolean): Promise<import('../shared/pi.ts').PiCatalog>
   progress?(id: string): ReadableStream<Uint8Array> | undefined
   open(name: string, folder: string): Promise<string>
-  send(session: string, requestId: string, text: string, folder: string, model?: string | null): Promise<void>
+  send(
+    session: string,
+    requestId: string,
+    text: string,
+    folder: string,
+    model?: string | null,
+    discussion?: boolean,
+  ): Promise<void>
   read(session: string): Promise<
     z.infer<typeof snapshot> & {
       stats?: import('../shared/pi.ts').SessionUsage

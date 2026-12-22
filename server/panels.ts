@@ -21,8 +21,11 @@ export function attachPanels(
       return
     }
     const id = parsed[2]
+    let manualOnly = false
     try {
-      if (db.target(id).archived) {
+      const target = db.target(id)
+      manualOnly = target.kind === 'room'
+      if (target.archived) {
         socket.destroy()
         return
       }
@@ -33,7 +36,7 @@ export function attachPanels(
     sockets.handleUpgrade(req, socket, head, (ws) => {
       ws.on('error', () => ws.terminate())
       if (parsed[1] === 'browser') {
-        void browser.attach(ws, id)
+        void browser.attach(ws, id, manualOnly)
         return
       }
       void attachConsole(ws, id, port).catch(() => ws.close(1011))

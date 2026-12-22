@@ -8,6 +8,12 @@ const name = z
   .max(72)
   .regex(/^[^\p{Cc}]+$/u)
 const id = z.string().uuid()
+export const roomLimit = 6
+const roster = z
+  .array(id)
+  .min(2)
+  .max(roomLimit)
+  .refine((ids) => new Set(ids).size === ids.length)
 const nullableName = name.nullable()
 const text = z.string().trim().max(12000)
 const prompt = text.min(1)
@@ -51,6 +57,10 @@ export type BotOffer = z.infer<typeof proposalBatch>[number] & {
   bot: string | null
 }
 export const command = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('room.add'), name, members: roster }),
+  z.strictObject({ type: z.literal('room.edit'), id, name, members: roster, revision: id }),
+  z.strictObject({ type: z.literal('room.archive'), id, archived: z.boolean(), revision: id }),
+  z.strictObject({ type: z.literal('room.stop'), round: id }),
   z.strictObject({ type: z.literal('session.add'), name, project: nullableName }),
   z.strictObject({ type: z.literal('model.pick'), id, model: modelKey.nullable() }),
   z.strictObject({ type: z.literal('settings.continue'), enabled: z.boolean() }),
@@ -84,6 +94,8 @@ export const command = z.discriminatedUnion('type', [
     prompt,
     request: id,
     nativeApp: name.max(60).optional(),
+    recipients: z.array(id).min(1).max(roomLimit).optional(),
+    roomRevision: id.optional(),
   }),
   automation,
   z.strictObject({ type: z.literal('automation.pause'), id, paused: z.boolean() }),
@@ -113,7 +125,9 @@ export type Thread = {
   model?: string | null
   id: string
   icon?: string | null
-  kind: 'staff' | 'project'
+  kind: 'staff' | 'project' | 'room'
+  members?: string[]
+  roomRevision?: string
   name: string
   role: string
   project: string | null
@@ -133,6 +147,9 @@ export type Automation = {
 export type Phase =
   'approval' | 'queued' | 'starting' | 'running' | 'done' | 'failed' | 'cancelled' | 'rejected' | 'uncertain'
 export type Run = {
+  round_id?: string | null
+  speaker?: string | null
+  speaker_name?: string | null
   offers?: BotOffer[]
   model?: string | null
   resume_at?: number | null

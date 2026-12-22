@@ -24,13 +24,30 @@ import {
   X,
 } from 'lucide-react'
 import { Mark, ProjectMark } from './marks.tsx'
-import { active, type Command, type Group, type Project, type Thread, type Automation, type Run, type View } from '../shared/model.ts'
+import {
+  active,
+  type Command,
+  type Group,
+  type Project,
+  type Thread,
+  type Automation,
+  type Run,
+  type View,
+} from '../shared/model.ts'
 
 export type Page =
   'threads' | 'setup' | 'inbox' | 'history' | 'automation' | 'thread' | 'project' | 'settings' | 'group'
+import { roomMembers } from '../shared/rooms.ts'
 export type Sheet =
+  | { kind: 'room'; room?: Thread; initial?: string[] }
   | { kind: 'model' | 'usage'; thread: Thread }
-  | { kind: 'staff'; staff?: Thread; project?: string; offer?: import('../shared/model.ts').BotOffer }
+  | {
+      kind: 'staff'
+      staff?: Thread
+      project?: string
+      inviteToRoom?: string
+      offer?: import('../shared/model.ts').BotOffer
+    }
   | { kind: 'rename'; thread: Thread }
   | { kind: 'automation'; automation?: Automation; thread?: string }
   | { kind: 'pack'; pack?: string }
@@ -56,10 +73,31 @@ export const Context = createContext<{
 } | null>(null)
 export const useOrbit = () => useContext(Context)!
 export const roleOf = (thread: Thread) =>
-  thread.main ? '메인 봇' : thread.kind === 'staff' ? '봇' : thread.project ? '프로젝트 대화' : '개인 세션'
+  thread.kind === 'room'
+    ? '단체방'
+    : thread.main
+      ? '메인 봇'
+      : thread.kind === 'staff'
+        ? '봇'
+        : thread.project
+          ? '프로젝트 대화'
+          : '개인 세션'
 
 export function Avatar({ thread }: { thread: Thread }) {
-  const project = useOrbit().state.projects.find((p) => p.id === thread.project)
+  const { state } = useOrbit()
+  const project = state.projects.find((p) => p.id === thread.project)
+  if (thread.kind === 'room')
+    return (
+      <span aria-hidden className={'avatar room-avatar' + (thread.paused ? ' paused' : '')}>
+        {roomMembers(thread, state.threads)
+          .slice(0, 2)
+          .map((b) => (
+            <span key={b.id}>
+              <Mark value={b.icon} seed={b.name} />
+            </span>
+          ))}
+      </span>
+    )
   return (
     <span aria-hidden className={'avatar' + (thread.paused ? ' paused' : '')}>
       {thread.kind === 'project' && !project ? (
@@ -197,9 +235,21 @@ export function Switcher() {
       }
     }),
     { id: 'nav-inbox', group: '바로가기', label: '받은함', icon: <Inbox />, click: () => go('inbox') },
-    { id: 'nav-threads', group: '바로가기', label: '스레드', icon: <MessagesSquare />, click: () => go('threads') },
+    {
+      id: 'nav-threads',
+      group: '바로가기',
+      label: '스레드',
+      icon: <MessagesSquare />,
+      click: () => go('threads'),
+    },
     { id: 'nav-auto', group: '바로가기', label: '자동화', icon: <Clock3 />, click: () => go('automation') },
-    { id: 'nav-hist', group: '바로가기', label: '전체 작업 기록', icon: <History />, click: () => go('history') },
+    {
+      id: 'nav-hist',
+      group: '바로가기',
+      label: '전체 작업 기록',
+      icon: <History />,
+      click: () => go('history'),
+    },
     {
       id: 'nav-set',
       group: '바로가기',
@@ -215,9 +265,12 @@ export function Switcher() {
         const isWaiting = state.runs.some((r) => r.thread === t.id && r.phase === 'approval')
         return {
           id: 'thread-' + t.id,
-          group: t.kind === 'staff' ? '봇' : '세션',
+          group: t.kind === 'room' ? '단체방' : t.kind === 'staff' ? '봇' : '세션',
           label: t.name,
-          meta: t.project ?? (t.main ? '메인 봇' : t.kind === 'staff' ? '전용 폴더' : '개인 세션'),
+          meta:
+            t.kind === 'room'
+              ? '참여 봇 ' + t.members?.length
+              : (t.project ?? (t.main ? '메인 봇' : t.kind === 'staff' ? '전용 폴더' : '개인 세션')),
           status: isRunning ? ('running' as const) : isWaiting ? ('approval' as const) : undefined,
           icon: <Avatar thread={t} />,
           click: () => go('thread', t.id),
@@ -245,6 +298,13 @@ export function Switcher() {
       label: '새 세션 시작',
       icon: <Plus />,
       click: () => edit({ kind: 'session' }),
+    },
+    {
+      id: 'act-room',
+      group: '만들기',
+      label: '새 단체방',
+      icon: <MessagesSquare />,
+      click: () => edit({ kind: 'room' }),
     },
     {
       id: 'act-bot',

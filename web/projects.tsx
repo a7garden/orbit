@@ -282,24 +282,36 @@ export function Settings() {
       )}
       {tab === '보관함' && (
         <section>
-          <h2>보관한 봇</h2>
+          <h2>보관한 봇과 단체방</h2>
           {state.threads
             .filter((t) => t.archived)
             .map((t) => (
               <div key={t.id} className="subhead">
-                <button className="plain" onClick={() => edit({ kind: 'staff', staff: t })}>
+                <button
+                  className="plain"
+                  onClick={() => (t.kind === 'room' ? go('thread', t.id) : edit({ kind: 'staff', staff: t }))}
+                >
                   <Avatar thread={t} />
                   {t.name}
+                  {t.kind === 'room' ? ' · 단체방' : ''}
                 </button>
                 <button
                   disabled={busy}
-                  onClick={() => void execute({ type: 'staff.archive', id: t.id, archived: false })}
+                  onClick={() =>
+                    void execute(
+                      t.kind === 'room'
+                        ? { type: 'room.archive', id: t.id, revision: t.roomRevision!, archived: false }
+                        : { type: 'staff.archive', id: t.id, archived: false },
+                    )
+                  }
                 >
                   복원
                 </button>
               </div>
             ))}
-          <small>{archived ? '복원해도 자동화는 일시 정지 상태로 남습니다.' : '보관한 봇이 없습니다.'}</small>
+          <small>
+            {archived ? '복원해도 자동화는 일시 정지 상태로 남습니다.' : '보관한 봇과 단체방이 없습니다.'}
+          </small>
         </section>
       )}
       <section hidden={tab !== '지침과 규칙'}>

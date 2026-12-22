@@ -36,6 +36,20 @@ CREATE TABLE IF NOT EXISTS threads (
   session TEXT UNIQUE
 ) STRICT;
 CREATE UNIQUE INDEX IF NOT EXISTS staff_name ON threads(name) WHERE kind='staff';
+-- The parent row is a folderless conversation, not another bot. Older databases
+-- keep their original threads.kind constraint. Only the room's seats own sessions.
+CREATE TABLE IF NOT EXISTS rooms (
+  thread TEXT PRIMARY KEY REFERENCES threads(id),
+  revision TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS room_members (
+  room TEXT NOT NULL REFERENCES rooms(thread),
+  bot TEXT NOT NULL REFERENCES threads(id),
+  position INTEGER,
+  session TEXT UNIQUE,
+  PRIMARY KEY(room,bot),
+  UNIQUE(room,position)
+) STRICT;
 CREATE TABLE IF NOT EXISTS automations (
   id TEXT PRIMARY KEY,
   thread TEXT NOT NULL REFERENCES threads(id),
@@ -56,6 +70,9 @@ CREATE TABLE IF NOT EXISTS runs (
   model TEXT,
   resume_at INTEGER,
   attempts INTEGER NOT NULL DEFAULT 0,
+  round_id TEXT,
+  speaker TEXT REFERENCES threads(id),
+  speaker_name TEXT,
   prompt TEXT NOT NULL,
   context TEXT NOT NULL,
   created INTEGER NOT NULL,
