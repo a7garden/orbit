@@ -191,7 +191,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
                     t.paused
                       ? '일시 정지된 대화입니다.'
                       : state.mode === 'offline'
-                        ? 'Pi Roam 연결이 필요합니다.'
+                        ? 'Pi 연결이 필요합니다.'
                         : t.name + '에게 메시지 보내기'
                   }
                   onChange={(e) => {
@@ -217,7 +217,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
                       직원 전용 폴더
                     </span>
                   )}
-                  {state.tools?.cua && state.mode === 'roam' && !disabled && (
+                  {state.tools?.cuaReady && (state.mode === 'pi' || state.mode === 'roam') && !disabled && (
                     <Icon
                       label={nativeApp === null ? 'Mac 앱 조작 요청' : 'Mac 앱 조작 해제'}
                       aria-pressed={nativeApp !== null}

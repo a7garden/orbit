@@ -1,10 +1,25 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { existsSync } from 'node:fs'
+import { piPath } from './local-pi.ts'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-export type Tools = { cua: string | null; chrome: boolean }
+export type Tools = { cua: string | null; chrome: boolean; cuaReady?: boolean }
+const opts = {
+  timeout: 5000,
+  maxBuffer: 32768,
+  env: { ...process.env, CUA_DRIVER_RS_TELEMETRY_ENABLED: '0' },
+}
+export async function cuaReady() {
+  try {
+    const { stdout } = await promisify(execFile)('cua-driver', ['permissions', 'status', '--json'], opts)
+    const status = JSON.parse(stdout)
+    return status.accessibility === true && status.screen_recording === true
+  } catch {
+    return false
+  }
+}
 export async function tools(): Promise<Tools> {
   const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
   try {
@@ -13,7 +28,7 @@ export async function tools(): Promise<Tools> {
       maxBuffer: 8192,
     })
     const version = stdout.match(/[0-9]+\.[0-9]+(?:\.[0-9]+)?/)?.[0]
-    return { cua: version ?? '설치됨', chrome }
+    return { cua: version ?? '설치됨', chrome, cuaReady: await cuaReady() }
   } catch {
     return { cua: null, chrome }
   }
@@ -34,9 +49,12 @@ export async function doctor() {
   const installed = await tools()
   return {
     node: process.versions.node,
+    pi: existsSync(piPath),
     roam: existsSync(join(import.meta.dirname, '../node_modules/@earendil-works/pi-roam/dist/pi-roam.js')),
-    localModelConfig: existsSync(join(homedir(), '.orbit/pi/models.json')),
+    roamModelConfig: existsSync(join(homedir(), '.orbit/pi/models.json')),
     ...installed,
-    desktop: existsSync(join(import.meta.dirname, '../.build/orbit.app/Contents/MacOS/orbit')),
+    desktop:
+      existsSync('/Applications/orbit.app/Contents/MacOS/orbit') ||
+      existsSync(join(import.meta.dirname, '../.build/orbit.app/Contents/MacOS/orbit')),
   }
 }

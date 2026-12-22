@@ -161,9 +161,11 @@ function Sidebar({ close }: { close: () => void }) {
           <Monitor />
           {state.mode === 'preview'
             ? '미리보기 · 테스트 모델'
-            : state.mode === 'roam'
-              ? '로컬 Mac · Pi Roam'
-              : '로컬 Mac · 관리 전용'}
+            : state.mode === 'pi'
+              ? '로컬 Mac · Pi'
+              : state.mode === 'roam'
+                ? '로컬 Mac · Pi Roam'
+                : '로컬 Mac · 관리 전용'}
         </div>
       </div>
     </aside>

@@ -52,7 +52,7 @@ export function ProjectPage({ project: p }: { project: Project }) {
       <section>
         <h2>적용 지침</h2>
         <Layers items={layers(state, p)} />
-        <small>위 순서대로 요청에 포함됩니다. 프로젝트의 AGENTS.md는 Pi Roam에서 별도로 처리합니다.</small>
+        <small>위 순서대로 요청에 포함됩니다. 프로젝트의 AGENTS.md는 Pi에서 별도로 처리합니다.</small>
       </section>
     </article>
   )
@@ -115,6 +115,20 @@ export function Settings() {
   const { state, edit, execute, busy } = useOrbit()
   const [value, set] = useState(state.global)
   const [saved, mark] = useState(false)
+  const [checking, check] = useState('')
+  async function verifyTools() {
+    check('확인 중…')
+    try {
+      const response = await fetch('/api/tools/refresh', {
+        method: 'POST',
+        headers: { 'X-Orbit-Client': '1' },
+      })
+      if (!response.ok) throw Error()
+      check('확인 완료')
+    } catch {
+      check('연결을 확인하세요.')
+    }
+  }
   return (
     <article className="page">
       <header className="heading">
@@ -123,23 +137,35 @@ export function Settings() {
       <section>
         <h2>실행 환경</h2>
         <p>
-          {state.mode === 'roam'
-            ? 'Pi Roam 서버 연결됨 · 모델은 별도 설정'
-            : state.mode === 'preview'
-              ? '미리보기 · 임시 Pi Roam과 로컬 테스트 모델을 사용합니다. 종료하면 모든 예시 데이터가 삭제됩니다.'
-              : '관리 전용 · Pi Roam이 연결되지 않았습니다. 모델을 설정한 뒤 --roam 옵션으로 시작하세요.'}
+          {state.mode === 'pi'
+            ? '이 Mac의 Pi · 기존 로그인과 기본 모델을 사용합니다. 대화 기록은 직원별로 분리됩니다.'
+            : state.mode === 'roam'
+              ? 'Pi Roam 서버 연결됨 · 모델은 별도 설정'
+              : state.mode === 'preview'
+                ? '미리보기 · 임시 Pi Roam과 로컬 테스트 모델을 사용합니다. 종료하면 모든 예시 데이터가 삭제됩니다.'
+                : '관리 전용 · 이 Mac의 Pi를 사용하려면 --pi 옵션으로 시작하세요.'}
         </p>
       </section>
       <section>
-        <h2>Mac 도구</h2>
+        <div className="subhead">
+          <h2>Mac 도구</h2>
+          <button type="button" onClick={verifyTools} disabled={checking === '확인 중…'}>
+            도구 다시 확인
+          </button>
+        </div>
         <p>
           Chrome · {state.tools?.chrome ? '설치됨' : '설치 확인 필요'}
           <br />
           Cua Driver · {state.tools?.cua ?? '찾지 못함'}
         </p>
         <small>
-          Mac 앱 조작은 Cua Driver 설치와 macOS 권한 부여 후에만 가능합니다. 설치 후 서버를 다시 시작하세요.
+          {state.tools?.cuaReady
+            ? '손쉬운 사용과 화면 기록 권한이 있습니다.'
+            : 'Mac 앱을 조작하려면 CuaDriver에 손쉬운 사용과 화면 기록 권한을 허용하세요.'}
         </small>
+        <div role="status">
+          <small>{checking}</small>
+        </div>
       </section>
       {state.threads.some((t) => t.archived === 1) && (
         <section>

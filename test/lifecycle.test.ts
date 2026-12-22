@@ -9,6 +9,19 @@ function add(db: Workspace, name: string) {
   return db.execute({ type: 'staff.add', name, role: 'Report', project: null })
 }
 
+test('a bound employee cannot silently switch between Pi and Roam', (t) => {
+  for (const mode of ['pi', 'roam'] as const) {
+    const db = new Workspace(':memory:')
+    t.after(() => db.close())
+    const id = add(db, 'Employee')
+    db.requireRuntime('pi')
+    db.requireRuntime('roam')
+    db.bind(id, (mode === 'pi' ? 'pi:' : '') + randomUUID())
+    db.requireRuntime(mode)
+    assert.throws(() => db.requireRuntime(mode === 'pi' ? 'roam' : 'pi'), /--data/)
+  }
+})
+
 test('recent windows preserve old unread and pending work across threads', (t) => {
   const db = new Workspace(':memory:')
   t.after(() => db.close())
@@ -133,7 +146,9 @@ test('native requests are unavailable without Cua, always require a separate rev
     request: randomUUID(),
   })
   await assert.rejects(engine.execute(request), /Cua/)
-  engine.tools = { cua: 'test', chrome: false }
+  engine.tools = { cua: 'test', chrome: false, cuaReady: false }
+  await assert.rejects(engine.execute(request), /Cua/)
+  engine.tools.cuaReady = true
   const id = await engine.execute(request)
   const row = db.run(id)
   assert.equal(row.phase, 'approval')

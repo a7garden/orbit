@@ -108,8 +108,8 @@ export type Run = {
 }
 export type Layer = { label: string; instructions: string }
 export type View = {
-  mode: 'offline' | 'roam' | 'preview'
-  tools?: { cua: string | null; chrome: boolean }
+  mode: 'offline' | 'roam' | 'preview' | 'pi'
+  tools?: { cua: string | null; chrome: boolean; cuaReady?: boolean }
   earlier: boolean
   global: string
   groups: Group[]

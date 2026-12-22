@@ -4,12 +4,14 @@ import { z } from 'zod'
 
 const snapshot = z.object({
   state: z.enum(['idle', 'working']),
+  failure: z.string().optional(),
   answers: z.array(z.object({ requestId: z.string(), text: z.string() })),
 })
 
 export interface AgentRuntime {
+  readonly mode?: 'pi' | 'roam'
   open(name: string, folder: string): Promise<string>
-  send(session: string, requestId: string, text: string): Promise<void>
+  send(session: string, requestId: string, text: string, folder: string): Promise<void>
   read(session: string): Promise<z.infer<typeof snapshot>>
   stop(session: string): Promise<boolean>
 }

@@ -14,6 +14,7 @@
     "host:plist": "node mac/agent.ts",
     "preview:mac": "node server/main.ts --preview --desktop",
     "preview": "node server/main.ts --preview",
+    "test:pi": "node --test test/local-pi.integration.ts",
     "test:roam": "node --test test/roam.integration.ts",
     "cli": "node server/cli.ts"
   },

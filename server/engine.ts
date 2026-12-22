@@ -1,4 +1,4 @@
-import type { Tools } from './tools.ts'
+import { cuaReady, type Tools } from './tools.ts'
 import { mkdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { InputError, type Workspace } from '../workspace.ts'
@@ -6,7 +6,7 @@ import type { Command, Run, View } from '../shared/model.ts'
 import type { AgentRuntime } from './roam.ts'
 
 const unknown =
-  '전송 또는 결과를 확인하지 못했습니다. 중복 실행을 막기 위해 재전송하지 않았습니다. Pi Roam의 작업 상태를 확인하세요.'
+  '전송 또는 결과를 확인하지 못했습니다. 중복 실행을 막기 위해 재전송하지 않았습니다. Pi 작업 상태를 확인하세요.'
 
 export class Engine {
   #db: Workspace
@@ -36,7 +36,7 @@ export class Engine {
     this.#runtime = runtime
     this.#root = root
     this.#changed = changed
-    this.mode = preview ? 'preview' : runtime ? 'roam' : 'offline'
+    this.mode = preview ? 'preview' : runtime ? (runtime.mode ?? 'roam') : 'offline'
   }
   view(limit?: number, thread?: string) {
     return { ...this.#db.view(this.mode, limit, thread), tools: this.tools }
@@ -64,7 +64,10 @@ export class Engine {
         : command.type === 'run.review' && command.decision === 'approve'
           ? this.#db.run(command.id).native_app
           : null
-    if (nativeApp && (!this.tools?.cua || this.mode !== 'roam')) {
+    if (
+      nativeApp &&
+      (!this.tools?.cua || !this.tools.cuaReady || (this.mode !== 'roam' && this.mode !== 'pi'))
+    ) {
       throw new InputError('이 서버에서 Cua Driver를 사용할 수 없습니다.')
     }
     if (
@@ -73,7 +76,7 @@ export class Engine {
         command.type === 'automation.run' ||
         (command.type === 'run.review' && command.decision === 'approve'))
     ) {
-      throw new InputError('Pi Roam을 연결한 뒤 실행하세요.')
+      throw new InputError('Pi를 연결한 뒤 실행하세요.')
     }
     if (command.type === 'run.cancel' && this.#db.run(command.id).phase === 'running') {
       await this.#stop(this.#db.run(command.id))
@@ -113,7 +116,8 @@ export class Engine {
     const runtime = this.#runtime!
     let sending = false
     try {
-      if (row.native_app && !this.tools?.cua) throw new InputError('Cua Driver 설치 상태를 확인하세요.')
+      if (row.native_app && !(await cuaReady()))
+        throw new InputError('Cua Driver의 손쉬운 사용 및 화면 기록 권한을 확인하세요.')
       const thread = this.#db.target(row.thread)
       const folder = this.#db.workdir(thread, this.#root)
       if (!thread.project) mkdirSync(folder, { recursive: true, mode: 0o700 })
@@ -126,7 +130,7 @@ export class Engine {
       const context = [row.context, extra].filter(Boolean).join('\n\n')
       const text = context ? context + '\n\n[요청]\n' + row.prompt : row.prompt
       sending = true
-      await runtime.send(session, row.id, text)
+      await runtime.send(session, row.id, text, folder)
       this.#db.running(row.id)
     } catch (error) {
       if (sending) this.#uncertain(row)
@@ -136,7 +140,7 @@ export class Engine {
           'failed',
           error instanceof InputError
             ? error.message
-            : 'Pi Roam 세션을 열 수 없습니다. 모델과 작업 폴더를 확인하세요.',
+            : 'Pi 세션을 열 수 없습니다. 실행 설정과 작업 폴더를 확인하세요.',
         )
     }
     this.#changed()
@@ -152,13 +156,14 @@ export class Engine {
     try {
       const session = this.#db.target(row.thread).session
       if (!session) throw new Error('Missing session')
-      const { state, answers } = await this.#runtime!.read(session)
+      const { state, answers, failure } = await this.#runtime!.read(session)
       const answer = answers.findLast((a) => a.requestId === row.id)
       if (state === 'working') {
         this.#idle.delete(row.id)
         return
       }
-      if (answer) this.#db.finish(row.id, 'done', answer.text)
+      if (failure) this.#db.finish(row.id, 'failed', failure)
+      else if (answer) this.#db.finish(row.id, 'done', answer.text)
       else if (!this.#idle.has(row.id)) {
         this.#idle.add(row.id)
         return

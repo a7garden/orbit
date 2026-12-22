@@ -14,12 +14,14 @@ import { parseArgs } from 'node:util'
 import { Workspace } from '../workspace.ts'
 import { Engine } from './engine.ts'
 import { createAPI } from './api.ts'
+import { LocalPi } from './local-pi.ts'
 import { launchRoam } from './launch.ts'
 
 const { values } = parseArgs({
   options: {
     desktop: { type: 'boolean' },
     roam: { type: 'boolean' },
+    pi: { type: 'boolean' },
     preview: { type: 'boolean' },
     port: { type: 'string' },
     data: { type: 'string' },
@@ -33,7 +35,9 @@ if (!existsSync(join(dist, 'index.html'))) throw Error('먼저 npm run build 명
 process.umask(0o077)
 const preview = !!values.preview
 const tailnet = preview ? undefined : tailnetFrom(process.env)
-if (preview && (values.roam || values.data)) throw Error('미리보기는 별도의 임시 환경을 사용합니다.')
+if (values.pi && values.roam) throw Error('--pi 또는 --roam 중 하나만 지정하세요.')
+if (preview && (values.pi || values.roam || values.data))
+  throw Error('미리보기는 별도의 임시 환경을 사용합니다.')
 const { makePreview } = preview ? await import('./preview.ts') : { makePreview: null }
 const demo = makePreview ? await makePreview() : undefined
 const root = demo?.dir ?? resolve(values.data ?? join(homedir(), '.orbit'))
@@ -48,7 +52,13 @@ try {
 const db = new Workspace(join(root, 'orbit.sqlite'))
 const events = new EventTarget()
 const data = join(realpathSync(root), 'pi')
-const running = preview || values.roam ? await launchRoam(data, demo?.env) : undefined
+if (values.pi || values.roam) db.requireRuntime(values.pi ? 'pi' : 'roam')
+const local = values.pi ? new LocalPi(join(root, 'sessions')) : undefined
+const running = local
+  ? { api: local, close: () => local.close() }
+  : preview || values.roam
+    ? await launchRoam(data, demo?.env)
+    : undefined
 const browser = new BrowserManager(join(root, 'spaces'))
 const engine = new Engine(
   db,

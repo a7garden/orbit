@@ -2,7 +2,11 @@
 
 Mac에서 실행되는 개인용 Pi 워크스페이스다. 직원은 한 대화를 이어 쓰고, 프로젝트에서는 같은 폴더에 대화를 여러 개 열 수 있다. Mac 앱과 웹, CLI는 같은 호스트와 SQLite 기록을 본다. 원본 폴더를 옮기거나 Git worktree를 만들지 않는다.
 
-## 실행
+## 설치된 Mac에서 사용
+
+`orbit`을 실행하거나 응용 프로그램에서 orbit을 연다. `orbit url`은 이 Mac과 Tailscale용 주소를 표시한다. `orbit doctor`는 로컬 설치 및 Cua 권한을, `orbit state`는 호스트 연결을 확인한다. 이미 로그인한 Mac의 Pi를 쓰는 `pi` 모드에서는 별도 모델 설정이 필요 없다. 직원마다 대화가 분리되지만 같은 계정의 사용량을 쓴다.
+
+## 소스에서 실행
 
 macOS Apple Silicon, Node 26.15.x, npm, Xcode가 기준이다. npm 스크립트는 저장소에 설치한 Node 26.15.1을 사용한다. 시스템 Node를 교체할 필요가 없다.
 
@@ -10,14 +14,15 @@ macOS Apple Silicon, Node 26.15.x, npm, Xcode가 기준이다. npm 스크립트�
 npm ci
 npm run build
 npm run build:mac
-npm run preview:mac
+npm run preview:mac -- --port 47822
 ```
 
-- **미리보기**: 마지막 명령은 임시 폴더의 Pi Roam과 고정 응답을 보내는 로컬 테스트 모델, Mac 앱을 시작한다. 실제 모델을 부르지 않는다. 브라우저는 실제 Chrome이므로 테스트용 정보만 사용한다. 서버를 종료하면 미리보기 데이터가 사라진다. Mac 앱 없이 보려면 `npm run preview`.
+- **미리보기**: 마지막 명령은 임시 폴더의 Pi Roam과 고정 응답을 보내는 로컬 테스트 모델, Mac 앱을 시작한다. 실제 모델을 부르지 않는다. 브라우저는 실제 Chrome이므로 테스트용 정보만 사용한다. 서버를 종료하면 미리보기 데이터가 사라진다. Mac 앱 없이 보려면 `npm run preview -- --port 47822`.
 - **관리 전용**: `npm start`. 브라우저에서 http://127.0.0.1:47821/ 을 연다. 직원, 지침, 자동화를 저장하지만 메시지나 예약 업무를 실행하지 않는다.
-- **실제 업무**: [모델을 먼저 설정](docs/host.md)하고 `npm start -- --roam --desktop`. 이 명령은 전용 Pi를 시작하고 `.build/orbit.app`을 연다. Mac 앱을 닫아도 호스트는 계속 실행된다. 수동 호스트는 터미널에서 Ctrl+C로 종료한다.
+- **기존 Pi**: `npm start -- --pi --desktop`. 이 Mac의 `~/.local/bin/pi`가 직접 로그인과 모델 선택을 처리한다. Mac 앱을 닫아도 호스트는 계속 실행된다. 수동 호스트는 터미널에서 Ctrl+C로 종료한다.
+- **별도 Pi Roam**: [전용 Pi 설정](docs/host.md)이 필요한 선택 모드다. `npm start -- --roam --data ~/.orbit-roam --desktop`을 사용하면 기존 Pi 세션과 분리할 수 있다.
 - **다른 포트**: `--port 47822`. 실행 중인 호스트에 Mac 앱만 연결하려면 `open -n .build/orbit.app --args --port 47822`. 호스트를 중복 실행하지 않는다.
-- **로컬 진단**: `npm run --silent cli -- doctor`. 로컬 파일과 Cua CLI 설치 여부만 확인한다. 인증이나 권한이 있다는 뜻은 아니다.
+- **로컬 진단**: `npm run --silent cli -- doctor`. Pi 설치, Chrome, Cua Driver 버전과 macOS 권한을 확인한다. `roamModelConfig`는 별도 Roam 설정이며, 기존 Pi 로그인 여부와 무관하다.
 
 ## 처음 할 일
 
@@ -53,5 +58,7 @@ npm run build
 npm run build:mac
 npm run --silent host:plist -- --roam | plutil -lint -
 ```
+
+실제 계정 검증은 별도 명령인 `npm run test:pi`로 실행한다. 도구를 끈 채 기본 모델에 짧은 요청 두 건을 보내므로 사용량이 발생한다. 임시 DB와 세션으로 첫 답변을 확인하고 엔진을 다시 열어 이전 메시지에만 담긴 임의 코드를 기억하는지 검증한다.
 
 `test:roam`은 가짜 세션 ID를 쓰지 않는다. 임시 홈에서 실제 Pi Roam 프로세스와 로컬 응답 모델을 시작하고 승인한 업무를 처리한 뒤, 서버 전체를 재시작해 같은 세션에서 다음 메시지와 답변을 확인한다. 실제 모델 품질이나 로그인, 원격 기기 연결, macOS 권한은 별도 검증 대상이다.

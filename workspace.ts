@@ -437,6 +437,16 @@ export class Workspace {
     if (directory(path) !== path) throw new InputError('프로젝트 경로가 변경되었습니다.')
     return path
   }
+  requireRuntime(mode: 'pi' | 'roam') {
+    const other = this.#all(
+      "SELECT id FROM threads WHERE session IS NOT NULL AND (substr(session,1,3)='pi:') != ? LIMIT 1",
+      mode === 'pi' ? 1 : 0,
+    )
+    if (other.length)
+      throw new InputError(
+        '기존 대화와 다른 Pi 실행 방식입니다. 원래 옵션 또는 별도의 --data 폴더를 사용하세요.',
+      )
+  }
   bind(thread: string, session: string) {
     if (!this.#write('UPDATE threads SET session=? WHERE id=? AND session IS NULL', session, thread)) {
       throw new Error('이미 연결된 대화입니다.')

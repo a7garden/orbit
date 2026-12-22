@@ -1,3 +1,4 @@
+import { tools } from './tools.ts'
 import { allowOrigin, type Tailnet } from './access.ts'
 import { Hono } from 'hono'
 import { serveStatic } from '@hono/node-server/serve-static'
@@ -39,6 +40,11 @@ export function createAPI(
     if (c.req.path !== '/api/events' && c.req.header('X-Orbit-Client') !== '1')
       return c.json({ error: '로컬 클라이언트만 접속할 수 있습니다.' }, 403)
     await next()
+  })
+  app.post('/api/tools/refresh', async (c) => {
+    engine.tools = await tools()
+    events.dispatchEvent(new Event('change'))
+    return c.json(engine.tools)
   })
   app.get('/api/state', (c) => {
     const count = Number(c.req.query('limit') ?? 100)

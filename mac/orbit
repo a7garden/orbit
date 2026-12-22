@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+host="$HOME/.local/share/orbit/host"
+case "${1:-}" in
+  ""|open) exec /usr/bin/open /Applications/orbit.app ;;
+  url)
+    echo 'http://127.0.0.1:47821/'
+    if remote=$(/usr/bin/plutil -extract EnvironmentVariables.ORBIT_SERVE_HOST raw -o - "$HOME/Library/LaunchAgents/local.orbit.host.plist" 2>/dev/null); then
+      printf 'https://%s/\n' "$remote"
+    fi
+    ;;
+  *) exec "$host/node_modules/.bin/node" "$host/server/cli.ts" "$@" ;;
+esac
