@@ -1,3 +1,4 @@
+import { Access, Appearance, Environment, Remote } from './device.tsx'
 import { useState } from 'react'
 import { ChevronRight, Folder, Layers3, MessagesSquare, Pencil, Plus, SlidersHorizontal } from 'lucide-react'
 import { layers, type Group, type Layer, type Project } from '../shared/model.ts'
@@ -112,62 +113,58 @@ export function GroupPage({ group: g }: { group: Group }) {
 }
 
 export function Settings() {
-  const { state, edit, execute, busy } = useOrbit()
+  const { state, edit, execute, busy, current, go } = useOrbit()
   const [value, set] = useState(state.global)
   const [saved, mark] = useState(false)
-  const [checking, check] = useState('')
-  async function verifyTools() {
-    check('확인 중…')
-    try {
-      const response = await fetch('/api/tools/refresh', {
-        method: 'POST',
-        headers: { 'X-Orbit-Client': '1' },
-      })
-      if (!response.ok) throw Error()
-      check('확인 완료')
-    } catch {
-      check('연결을 확인하세요.')
-    }
-  }
+  const tabs = [
+    ['', '일반'],
+    ['access', 'Mac 권한'],
+    ['rules', '지침과 규칙'],
+    ['archived', '보관함'],
+  ]
+  const tab = tabs.find(([key]) => key === current)?.[1] ?? '일반'
+  const archived = state.threads.some((t) => t.archived === 1)
   return (
-    <article className="page">
+    <article className="page preferences">
       <header className="heading">
         <h1>설정</h1>
+        <button className="plain" onClick={() => go('setup')}>
+          시작 안내 보기
+          <ChevronRight />
+        </button>
       </header>
-      <section>
-        <h2>실행 환경</h2>
-        <p>
-          {state.mode === 'pi'
-            ? '이 Mac의 Pi · 기존 로그인과 기본 모델을 사용합니다. 대화 기록은 직원별로 분리됩니다.'
-            : state.mode === 'roam'
-              ? 'Pi Roam 서버 연결됨 · 모델은 별도 설정'
-              : state.mode === 'preview'
-                ? '미리보기 · 임시 Pi Roam과 로컬 테스트 모델을 사용합니다. 종료하면 모든 예시 데이터가 삭제됩니다.'
-                : '관리 전용 · 이 Mac의 Pi를 사용하려면 --pi 옵션으로 시작하세요.'}
-        </p>
-      </section>
-      <section>
-        <div className="subhead">
-          <h2>Mac 도구</h2>
-          <button type="button" onClick={verifyTools} disabled={checking === '확인 중…'}>
-            도구 다시 확인
-          </button>
-        </div>
-        <p>
-          Chrome · {state.tools?.chrome ? '설치됨' : '설치 확인 필요'}
-          <br />
-          Cua Driver · {state.tools?.cua ?? '찾지 못함'}
-        </p>
-        <small>
-          {state.tools?.cuaReady
-            ? '손쉬운 사용과 화면 기록 권한이 있습니다.'
-            : 'Mac 앱을 조작하려면 CuaDriver에 손쉬운 사용과 화면 기록 권한을 허용하세요.'}
-        </small>
-        <div role="status">
-          <small>{checking}</small>
-        </div>
-      </section>
-      {state.threads.some((t) => t.archived === 1) && (
+      <div className="pref-tabs" role="group" aria-label="설정 항목">
+        {tabs
+          .filter(([key]) => key !== 'archived' || archived || current === 'archived')
+          .map(([key, item]) => (
+            <button key={item} aria-pressed={item === tab} onClick={() => go('settings', key)}>
+              {item}
+            </button>
+          ))}
+      </div>
+      {tab === '일반' && (
+        <>
+          <section>
+            <Appearance />
+          </section>
+          <section>
+            <h2>실행 환경</h2>
+            <Environment />
+          </section>
+          <Remote />
+        </>
+      )}
+      {tab === 'Mac 권한' && (
+        <section>
+          <h2>Mac 앱 제어</h2>
+          <p className="hint">
+            {state.tools?.cua ? 'Cua Driver ' + state.tools.cua + ' · ' : ''}직원에게 Mac 앱 조작을 맡길 때만
+            필요합니다. 앱을 지정한 요청은 실행 전에 따로 승인합니다.
+          </p>
+          <Access />
+        </section>
+      )}
+      {tab === '보관함' && (
         <section>
           <h2>보관한 직원</h2>
           {state.threads
@@ -186,10 +183,12 @@ export function Settings() {
                 </button>
               </div>
             ))}
-          <small>복원해도 자동화는 일시 정지 상태로 남습니다.</small>
+          <small>
+            {archived ? '복원해도 자동화는 일시 정지 상태로 남습니다.' : '보관한 직원이 없습니다.'}
+          </small>
         </section>
       )}
-      <section>
+      <section hidden={tab !== '지침과 규칙'}>
         <h2>전체 지침</h2>
         <label>
           <small>모든 직원과 프로젝트의 새 요청에 적용합니다. 도구 권한을 부여하지는 않습니다.</small>
@@ -217,7 +216,7 @@ export function Settings() {
           </button>
         </div>
       </section>
-      <section>
+      <section hidden={tab !== '지침과 규칙'}>
         <div className="subhead">
           <h2>공유 규칙</h2>
           <button onClick={() => edit({ kind: 'pack' })}>

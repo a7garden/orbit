@@ -4,7 +4,7 @@ import {
   CircleCheck,
   Clock3,
   History,
-  Inbox,
+  Folder,
   Pause,
   Pencil,
   Play,
@@ -145,7 +145,7 @@ export function Operations({ history = false }: { history?: boolean }) {
       </article>
     )
   }
-  if (!staff.length && !results.length) {
+  if (!staff.length && !results.length && !awaiting.length && !state.projects.length) {
     return (
       <Empty icon={<img src="/axis.svg" alt="" />} title="첫 직원을 추가하세요">
         <p>직원마다 하나의 대화에서 요청과 보고를 이어갑니다.</p>
@@ -160,6 +160,11 @@ export function Operations({ history = false }: { history?: boolean }) {
       </Empty>
     )
   }
+  const threads = state.threads.filter((t) => !t.archived)
+  const recent = [...new Set([...runs.map((r) => r.thread), ...threads.map((t) => t.id)])]
+    .map((id) => threads.find((t) => t.id === id))
+    .filter((t) => !!t)
+    .slice(0, 5)
   return (
     <article className="page">
       <header className="heading">
@@ -202,13 +207,58 @@ export function Operations({ history = false }: { history?: boolean }) {
         </section>
       )}
       {!awaiting.length && !results.length && (
-        <Empty icon={<Inbox />} title="모두 확인했습니다">
-          <p>승인 요청과 자동화 결과가 여기에 도착합니다.</p>
-          <button onClick={() => go('automation')}>
-            <Clock3 />
-            자동화 보기
-          </button>
-        </Empty>
+        <>
+          <div className="caught-up">
+            <CircleCheck />
+            <div>
+              <b>모두 확인했습니다</b>
+              <p>새로운 승인 요청과 자동화 결과가 여기에 도착합니다.</p>
+            </div>
+          </div>
+          {recent.length > 0 && (
+            <section className="continue">
+              <div className="subhead">
+                <h2>대화 이어가기</h2>
+                <button className="plain" onClick={() => edit({ kind: 'staff' })}>
+                  <Plus />
+                  직원 추가
+                </button>
+              </div>
+              {recent.map((t) => {
+                const latest = runs.find((r) => r.thread === t.id)
+                return (
+                  <button key={t.id} className="link-row" onClick={() => go('thread', t.id)}>
+                    <Avatar thread={t} />
+                    <span className="row-text">
+                      <b>{t.name}</b>
+                      <small>{latest?.title || latest?.prompt || t.role || t.project}</small>
+                    </span>
+                    {latest && <Time at={latest.created} />}
+                    <ArrowRight />
+                  </button>
+                )
+              })}
+            </section>
+          )}
+          {state.projects.length > 0 && (
+            <section className="continue">
+              <div className="subhead">
+                <h2>프로젝트</h2>
+                <button className="plain" onClick={() => edit({ kind: 'project' })}>
+                  <Plus />
+                  폴더 연결
+                </button>
+              </div>
+              {state.projects.slice(0, 4).map((p) => (
+                <button key={p.id} className="link-row" onClick={() => go('project', p.id)}>
+                  <Folder />
+                  <span className="truncate">{p.id}</span>
+                  <ArrowRight />
+                </button>
+              ))}
+            </section>
+          )}
+        </>
       )}
     </article>
   )

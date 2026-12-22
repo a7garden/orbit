@@ -7,10 +7,10 @@ import {
   type ButtonHTMLAttributes,
   type ReactNode,
 } from 'react'
-import { Check, ChevronRight, Folder, History, Inbox, LoaderCircle, Plus, X } from 'lucide-react'
+import { Check, ChevronRight, Folder, History, Inbox, LoaderCircle, Monitor, Plus, X } from 'lucide-react'
 import type { Command, Group, Project, Thread, Automation, Run, View } from '../shared/model.ts'
 
-export type Page = 'inbox' | 'history' | 'automation' | 'thread' | 'project' | 'settings' | 'group'
+export type Page = 'setup' | 'inbox' | 'history' | 'automation' | 'thread' | 'project' | 'settings' | 'group'
 export type Sheet =
   | { kind: 'staff'; staff?: Thread }
   | { kind: 'automation'; automation?: Automation; thread?: string }
@@ -18,6 +18,7 @@ export type Sheet =
   | { kind: 'group'; group?: Group; parent?: string }
   | { kind: 'project'; project?: Project; parent?: string }
   | { kind: 'session'; project: string }
+  | { kind: 'permissions'; enable: () => void }
   | { kind: 'switch' }
   | { kind: 'run'; id: string }
 
@@ -150,6 +151,8 @@ export function Switcher() {
     { label: '직원 추가', icon: <Plus />, click: () => edit({ kind: 'staff' }) },
     { label: '프로젝트 추가', icon: <Plus />, click: () => edit({ kind: 'project' }) },
     { label: '자동화 만들기', icon: <Plus />, click: () => edit({ kind: 'automation' }) },
+    { label: 'Mac 권한 설정', icon: <Monitor />, click: () => go('settings', 'access') },
+    { label: '시작 안내', icon: <ChevronRight />, click: () => go('setup') },
   ].filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()))
   return (
     <Dialog title="빠른 이동">

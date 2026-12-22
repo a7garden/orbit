@@ -4,6 +4,21 @@ import { allowOrigin, tailnetFrom } from '../server/access.ts'
 import { terminalText } from '../server/console.ts'
 import { webURL } from '../server/browser.ts'
 import { agentInput } from '../shared/browser.ts'
+import { permissions } from '../server/tools.ts'
+
+test('Mac access distinguishes missing grants from unknown status and requires both booleans', () => {
+  for (const accessibility of [true, false])
+    for (const screen_recording of [true, false]) {
+      assert.deepEqual(permissions({ accessibility, screen_recording }), {
+        accessibility,
+        screen: screen_recording,
+        cuaReady: accessibility && screen_recording,
+      })
+    }
+  for (const data of [null, {}, { accessibility: 'true', screen_recording: 1 }]) {
+    assert.deepEqual(permissions(data), { accessibility: null, screen: null, cuaReady: false })
+  }
+})
 
 test('Serve is off by default and locks HTTP, events and socket origins to one identity', () => {
   const local = '127.0.0.1:47821'

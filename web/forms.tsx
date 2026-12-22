@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { Folder, Plus } from 'lucide-react'
 import { dayNames, type Schedule, type Command } from '../shared/model.ts'
 import { Dialog, Save, type Sheet, useOrbit, Switcher } from './ui.tsx'
+import { Access } from './device.tsx'
+import { ProjectFields } from './setup.tsx'
 import { RunDetail } from './operations.tsx'
 
 function field(data: FormData, key: string) {
@@ -53,6 +55,29 @@ function Instructions({
 export function Forms({ sheet: s }: { sheet: Sheet }) {
   const { state, edit, go, execute } = useOrbit()
   const [confirmArchive, confirm] = useState(false)
+  if (s.kind === 'permissions')
+    return (
+      <Dialog title="Mac 앱 제어">
+        <p className="hint">
+          두 권한을 허용한 뒤 앱을 지정하세요. Mac 앱을 조작하는 요청은 매번 실행 전에 승인을 받습니다.
+        </p>
+        <Access />
+        <footer className="actions">
+          <button onClick={() => edit(null)}>대화로 돌아가기</button>
+          {state.tools?.cuaReady && (
+            <button
+              className="primary"
+              onClick={() => {
+                edit(null)
+                s.enable()
+              }}
+            >
+              앱 지정하기
+            </button>
+          )}
+        </footer>
+      </Dialog>
+    )
   if (s.kind === 'switch') return <Switcher />
   if (s.kind === 'run') return <RunDetail id={s.id} />
   if (s.kind === 'automation') return <AutomationForm sheet={s} />
@@ -142,23 +167,17 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
       if (!s.project) save = '폴더 추가'
       fields = (
         <>
-          <Name
-            value={s.project?.id}
-            locked={!!s.project}
-            label="프로젝트 이름"
-            placeholder="예: Moonlight"
-          />
-          <label>
-            Mac의 폴더 경로
-            <input
-              name="folder"
-              required
-              readOnly={!!s.project}
-              defaultValue={s.project?.folder}
-              placeholder="/Users/…"
-            />
-            <small>기존 폴더를 그대로 연결합니다. Git 저장소는 필요하지 않습니다.</small>
-          </label>
+          {s.project ? (
+            <>
+              <Name value={s.project.id} locked label="프로젝트 이름" />
+              <label>
+                Mac의 폴더 경로
+                <input name="folder" readOnly defaultValue={s.project.folder} />
+              </label>
+            </>
+          ) : (
+            <ProjectFields />
+          )}
           {groupSelect(s.project?.group_id ?? s.parent)}
           {state.packs.length > 0 && (
             <fieldset>

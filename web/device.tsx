@@ -1,0 +1,295 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  AppWindow,
+  Check,
+  Globe,
+  Copy,
+  ExternalLink,
+  FolderOpen,
+  Laptop,
+  Monitor,
+  Moon,
+  MousePointer2,
+  RefreshCw,
+  Sun,
+  Terminal,
+} from 'lucide-react'
+import { useOrbit } from './ui.tsx'
+
+type Action = 'folder' | 'accessibility' | 'screen' | 'driver'
+type Bridge = { postMessage: (action: Action) => Promise<unknown> }
+export const mac = (window as Window & { webkit?: { messageHandlers?: { orbitMac?: Bridge } } }).webkit
+  ?.messageHandlers?.orbitMac
+const local =
+  location.hostname === '127.0.0.1' && /Macintosh/.test(navigator.userAgent) && !navigator.maxTouchPoints
+
+export function preference(key: string, value?: string) {
+  try {
+    if (value !== undefined) localStorage.setItem('orbit.' + key, value)
+    return localStorage.getItem('orbit.' + key)
+  } catch {
+    return null
+  }
+}
+function applyTheme(theme: string | null) {
+  document.documentElement.dataset.theme =
+    theme === 'light' || theme === 'dark'
+      ? theme
+      : matchMedia('(prefers-color-scheme: dark)').matches
+        ? 'dark'
+        : 'light'
+}
+applyTheme(preference('theme'))
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(preference('theme')))
+
+export function Appearance() {
+  const [theme, set] = useState(preference('theme') || 'system')
+  return (
+    <div className="appearance">
+      <b>화면 모드</b>
+      <div className="segment" role="group" aria-label="화면 모드">
+        {(
+          [
+            ['system', '시스템', Laptop],
+            ['light', '라이트', Sun],
+            ['dark', '다크', Moon],
+          ] as const
+        ).map(([id, label, Symbol]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={id === theme}
+            onClick={() => {
+              set(id)
+              applyTheme(id)
+              preference('theme', id)
+            }}
+          >
+            <Symbol />
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+export function FolderPicker({ onPick }: { onPick: (folder: string) => void }) {
+  const [error, warn] = useState(false)
+  if (!mac) return null
+  return (
+    <>
+      <button
+        type="button"
+        onClick={async () => {
+          warn(false)
+          try {
+            const path = await mac.postMessage('folder')
+            if (typeof path === 'string') onPick(path)
+          } catch {
+            warn(true)
+          }
+        }}
+      >
+        <FolderOpen />
+        폴더 선택
+      </button>
+      {error && <small role="alert">경로를 직접 입력하세요.</small>}
+    </>
+  )
+}
+
+export function Environment() {
+  const { state } = useOrbit()
+  const pi = state.mode === 'pi'
+  return (
+    <div className="device-list">
+      <div>
+        <Terminal />
+        <div>
+          <b>{pi ? '이 Mac의 Pi' : state.mode === 'offline' ? '관리 전용' : 'Pi Roam'}</b>
+          <small>
+            {pi
+              ? '기존 로그인과 기본 모델을 그대로 사용합니다.'
+              : state.mode === 'preview'
+                ? '임시 데이터와 테스트 모델을 사용합니다.'
+                : state.mode === 'offline'
+                  ? 'Pi를 연결하면 대화와 자동화를 실행할 수 있습니다.'
+                  : '별도 서버에서 모델을 관리합니다.'}
+          </small>
+        </div>
+        <span>
+          {pi
+            ? '로컬 실행'
+            : state.mode === 'preview'
+              ? '미리보기'
+              : state.mode === 'offline'
+                ? '연결 안 됨'
+                : '서버 연결'}
+        </span>
+      </div>
+      <div>
+        <Globe />
+        <div>
+          <b>Chrome</b>
+          <small>대화마다 별도의 브라우저를 사용합니다.</small>
+        </div>
+        <span>{state.tools?.chrome ? '설치됨' : '설치 필요'}</span>
+      </div>
+    </div>
+  )
+}
+
+export function Access() {
+  const { state } = useOrbit()
+  const info = state.tools
+  const [message, notify] = useState('')
+  const [checking, set] = useState(false)
+  const inProgress = useRef(false)
+  async function refresh(manual = false) {
+    if (inProgress.current) return
+    inProgress.current = true
+    set(true)
+    try {
+      const response = await fetch('/api/tools/refresh', {
+        method: 'POST',
+        headers: { 'X-Orbit-Client': '1' },
+      })
+      if (!response.ok) throw Error()
+      const result = await response.json()
+      notify(result.cuaReady ? '두 권한을 모두 확인했습니다.' : manual ? '상태를 다시 확인했습니다.' : '')
+    } catch {
+      notify('Mac에 연결할 수 없습니다. 잠시 후 다시 확인하세요.')
+    } finally {
+      set(false)
+      inProgress.current = false
+    }
+  }
+  useEffect(() => {
+    const check = () => {
+      if (!document.hidden) void refresh()
+    }
+    check()
+    window.addEventListener('focus', check)
+    window.addEventListener('orbit-active', check)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      window.removeEventListener('focus', check)
+      window.removeEventListener('orbit-active', check)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [])
+  async function open(item: 'accessibility' | 'screen' | 'driver') {
+    try {
+      if (mac) {
+        if ((await mac.postMessage(item)) !== true) throw Error()
+      } else if (local && item !== 'driver')
+        location.href =
+          'x-apple.systempreferences:com.apple.preference.security?Privacy_' +
+          (item === 'screen' ? 'ScreenCapture' : 'Accessibility')
+      else throw Error()
+    } catch {
+      notify('Mac의 시스템 설정 → 개인정보 보호 및 보안에서 직접 열어 주세요.')
+    }
+  }
+  return (
+    <div className="access">
+      <div className="device-list">
+        {(
+          [
+            ['accessibility', '손쉬운 사용', '지정한 앱에서 클릭하고 입력합니다.', MousePointer2],
+            ['screen', '화면 및 시스템 오디오 녹음', '작업할 창의 화면을 확인합니다.', AppWindow],
+          ] as const
+        ).map(([id, title, desc, Symbol]) => (
+          <div key={id}>
+            <Symbol />
+            <div>
+              <b>{title}</b>
+              <small>{desc}</small>
+            </div>
+            {info?.[id] === true ? (
+              <span className="granted">
+                <Check />
+                허용됨
+              </span>
+            ) : info?.cua && (mac || local) ? (
+              <button type="button" aria-label={title + ' 설정 열기'} onClick={() => open(id)}>
+                설정 열기
+                <ExternalLink />
+              </button>
+            ) : (
+              <span>{info?.[id] === false ? '허용 필요' : '확인 불가'}</span>
+            )}
+          </div>
+        ))}
+      </div>
+      {!info?.cua ? (
+        <p>Cua Driver를 찾지 못했습니다. Mac에 설치한 뒤 다시 확인하세요.</p>
+      ) : (
+        !info.cuaReady && (
+          <p>
+            {!mac && !local ? '호스트 Mac의 시스템 설정 → 개인정보 보호 및 보안에서 ' : ''}각 항목에{' '}
+            <strong>CuaDriver</strong>를 허용하세요. 목록에 없으면 + 버튼으로 응용 프로그램에서 추가하세요.
+          </p>
+        )
+      )}
+      <div className="device-actions">
+        {mac && info?.cua && !info.cuaReady && (
+          <button className="plain" type="button" onClick={() => open('driver')}>
+            <FolderOpen />
+            Finder에서 보기
+          </button>
+        )}
+        <button type="button" className="plain" disabled={checking} onClick={() => refresh(true)}>
+          <RefreshCw className={checking ? 'spin' : ''} />
+          권한 다시 확인
+        </button>
+      </div>
+      <small role="status">{message}</small>
+    </div>
+  )
+}
+
+export function Remote() {
+  const { state } = useOrbit()
+  const [label, set] = useState('주소 복사')
+  const input = useRef<HTMLInputElement>(null)
+  const url = state.serveUrl
+  return (
+    <section>
+      <h2>
+        <Monitor />
+        다른 기기에서 접속
+      </h2>
+      {url ? (
+        <>
+          <p className="hint">같은 계정으로 Tailscale에 연결한 기기에서 아래 주소를 여세요.</p>
+          <div className="folder-field">
+            <input
+              ref={input}
+              readOnly
+              aria-label="Tailscale 주소"
+              value={url}
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            <button
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(url)
+                  set('복사됨')
+                } catch {
+                  input.current?.select()
+                  set('직접 복사')
+                }
+              }}
+            >
+              <Copy />
+              {label}
+            </button>
+          </div>
+        </>
+      ) : (
+        <p className="hint">현재 이 Mac에서만 접속할 수 있습니다.</p>
+      )}
+    </section>
+  )
+}

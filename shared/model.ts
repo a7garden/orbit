@@ -107,9 +107,17 @@ export type Run = {
   context: string
 }
 export type Layer = { label: string; instructions: string }
+export type HostTools = {
+  cua: string | null
+  chrome: boolean
+  cuaReady?: boolean
+  accessibility?: boolean | null
+  screen?: boolean | null
+}
 export type View = {
   mode: 'offline' | 'roam' | 'preview' | 'pi'
-  tools?: { cua: string | null; chrome: boolean; cuaReady?: boolean }
+  tools?: HostTools
+  serveUrl?: string
   earlier: boolean
   global: string
   groups: Group[]

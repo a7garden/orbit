@@ -1,0 +1,460 @@
+[hidden] {
+  display: none !important;
+}
+.setup {
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(320px, 43%) 1fr;
+  background: var(--bg);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.setup-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: #131416;
+  overflow: hidden;
+  color: #f7f7f3;
+}
+.planet {
+  position: absolute;
+  width: min(116%, 98vh);
+  max-width: none;
+  pointer-events: none;
+}
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 25px;
+  font-weight: 690;
+  letter-spacing: -1.4px;
+  line-height: 1;
+  z-index: 1;
+}
+.setup-art .wordmark {
+  position: absolute;
+  left: 8%;
+  top: 42px;
+}
+.wordmark img {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+.setup-pane {
+  overflow: auto;
+  overscroll-behavior: contain;
+  align-items: center;
+  position: relative;
+  padding: 35px clamp(30px, 5vw, 88px) 48px;
+}
+.setup-rail {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 38px;
+}
+.setup-rail ol {
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 1vw, 20px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.setup-rail button {
+  font-size: 12.5px;
+  padding: 6px 2px;
+  white-space: nowrap;
+}
+.setup-rail button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.setup-rail span {
+  width: 21px;
+  height: 21px;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.setup-rail span svg {
+  width: 13px;
+  stroke-width: 2.2;
+}
+.setup-rail [aria-current] button {
+  color: var(--ink);
+  font-weight: 600;
+}
+.setup-rail [aria-current] span {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: transparent;
+}
+.visited span {
+  background: var(--hover);
+}
+.setup-rail .wordmark,
+.mobile-steps {
+  display: none;
+}
+.setup-body {
+  width: min(100%, 470px);
+  margin: auto;
+  flex: none;
+  padding-bottom: min(6vh, 55px);
+}
+.setup-body h1 {
+  font-size: clamp(26px, 2.45vw, 36px);
+  letter-spacing: -0.05em;
+  font-weight: 690;
+  outline: none;
+}
+.setup-body > p {
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--muted);
+  margin: 13px 0 32px;
+}
+.setup-body footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 40px;
+}
+.setup-body footer .primary {
+  margin-left: auto;
+  min-width: 126px;
+  min-height: 42px;
+  font-size: 14px;
+  padding: 9px 19px;
+  gap: 14px;
+}
+.setup-body footer button {
+  min-height: 42px;
+}
+.setup-body .appearance {
+  margin-top: 24px;
+}
+.device-list {
+  border-block: 1px solid var(--line);
+}
+.device-list > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 19px 0;
+}
+.device-list > div + div {
+  border-top: 1px solid var(--line);
+}
+.device-list > div > svg {
+  width: 21px;
+  height: 21px;
+}
+.device-list > div > div {
+  flex: 1;
+  min-width: 0;
+}
+.device-list b,
+.appearance b {
+  font-size: 14px;
+  letter-spacing: -0.02em;
+}
+.device-list small {
+  display: block;
+  line-height: 1.6;
+  margin-top: 3px;
+}
+.device-list span,
+.device-list button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+}
+.device-list span {
+  color: var(--muted);
+}
+.device-list .granted {
+  color: var(--ink);
+}
+.device-list span svg,
+.device-list button svg {
+  width: 14px;
+}
+.appearance,
+.device-actions,
+.folder-field,
+.presets,
+.preferences h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.appearance {
+  justify-content: space-between;
+}
+.segment {
+  background: var(--rail);
+  border: 1px solid var(--line);
+  padding: 3px;
+  border-radius: 10px;
+  display: flex;
+  gap: 2px;
+}
+.segment button,
+.pref-tabs button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  min-height: 32px;
+  padding: 5px 11px;
+  border-radius: 7px;
+}
+.segment button {
+  flex: 1 0 auto;
+  white-space: nowrap;
+}
+.segment button[aria-pressed='true'] {
+  background: var(--bg);
+  box-shadow:
+    0 1px 4px #0001,
+    0 0 0 1px var(--edge);
+  color: var(--ink);
+}
+.segment svg {
+  width: 15px;
+}
+.device-actions {
+  flex-wrap: wrap;
+  margin: 10px -6px 0;
+  gap: 4px;
+}
+.device-actions button {
+  font-size: 12.5px;
+}
+.access > p {
+  margin-top: 17px;
+  line-height: 1.7;
+  font-size: 13px;
+  color: var(--muted);
+}
+.access strong {
+  color: var(--ink);
+}
+.access > small {
+  display: block;
+  min-height: 20px;
+}
+.kind button {
+  min-height: 37px;
+  font-size: 14px;
+}
+.presets {
+  flex-wrap: wrap;
+}
+.presets button {
+  min-height: 30px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 20px;
+}
+.presets button[aria-pressed='true'] {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+#first-task > div,
+#first-task > fieldset {
+  display: grid;
+  gap: 16px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  margin-top: 22px;
+}
+#first-task input,
+#first-task textarea {
+  font-size: 14px;
+  padding: 10px 12px;
+}
+.folder-group {
+  display: grid;
+  gap: 7px;
+}
+.folder-field input {
+  flex: 1;
+  min-width: 0;
+}
+.preferences .heading {
+  margin-bottom: 22px;
+}
+.pref-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 28px;
+  gap: clamp(12px, 2.5vw, 26px);
+}
+.pref-tabs button {
+  border-radius: 0;
+  padding: 0 1px 11px;
+  position: relative;
+  min-height: 38px;
+  font-size: 14px;
+}
+.pref-tabs button[aria-pressed='true'] {
+  color: var(--ink);
+  font-weight: 630;
+}
+.pref-tabs button[aria-pressed='true']:after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: var(--ink);
+}
+.preferences .pref-tabs button:hover {
+  background: transparent;
+  color: var(--ink);
+}
+.preferences .appearance b {
+  font-size: 17px;
+}
+.preferences .hint {
+  line-height: 1.7;
+  font-size: 13px;
+}
+.preferences .folder-field {
+  flex-wrap: wrap;
+}
+.preferences .folder-field input {
+  min-width: min(240px, 100%);
+}
+.base .mode {
+  width: 100%;
+  padding: 8px 10px;
+  justify-content: flex-start;
+  gap: 9px;
+}
+.base .mode svg:last-child {
+  margin-left: auto;
+}
+@media (max-width: 1030px) {
+  .setup {
+    grid-template-columns: 36% 1fr;
+  }
+  .setup-pane {
+    padding-inline: 34px;
+  }
+  .setup-rail ol {
+    gap: 10px;
+  }
+  .appearance {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 800px) {
+  .setup {
+    display: flex;
+  }
+  .setup-art,
+  .setup-rail ol {
+    display: none;
+  }
+  .setup-rail .wordmark {
+    display: inline-flex;
+    font-size: 22px;
+  }
+  .wordmark img {
+    width: 30px;
+    height: 30px;
+  }
+  .setup-rail {
+    margin-bottom: 36px;
+  }
+  .setup-body {
+    max-width: 500px;
+  }
+  .setup-pane {
+    padding: 24px clamp(20px, 6vw, 44px) max(26px, env(safe-area-inset-bottom));
+  }
+  .mobile-steps {
+    display: block;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    margin-bottom: 13px;
+  }
+  .setup-body h1 {
+    font-size: clamp(23px, 6.45vw, 30px);
+  }
+  .setup-body > p {
+    font-size: 14px;
+    margin-bottom: 24px;
+  }
+  .setup-body footer {
+    margin-top: 29px;
+  }
+  .device-list > div {
+    gap: 11px;
+    padding: 16px 0;
+  }
+  .device-list small {
+    font-size: 12px;
+  }
+  .device-list button {
+    padding-inline: 8px;
+    min-height: 44px;
+  }
+  .segment button,
+  #first-task button,
+  .setup-rail button,
+  .device-actions button,
+  .pref-tabs button,
+  .folder-field button {
+    min-height: 44px;
+  }
+  .appearance {
+    gap: 12px;
+  }
+  .appearance .segment {
+    width: 100%;
+  }
+  .appearance .segment button {
+    padding-inline: 4px;
+    gap: 5px;
+  }
+  #first-task input,
+  #first-task textarea {
+    font-size: 16px;
+  }
+  .setup-body {
+    padding-bottom: 0;
+  }
+}
+@media (max-width: 390px) {
+  .device-list > div > svg {
+    display: none;
+  }
+  .device-list > div {
+    gap: 8px;
+  }
+  .device-list b {
+    font-size: 13.5px;
+  }
+  .appearance .segment button {
+    font-size: 12.5px;
+  }
+  .pref-tabs button {
+    font-size: 13px;
+  }
+}

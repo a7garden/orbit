@@ -3,11 +3,14 @@ import WebKit
 
 @main
 @MainActor
-final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate {
+final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandlerWithReply {
     private var window: NSWindow!
     private var webView: WKWebView!
     private var address: URL!
     private var reconnect: NSStackView!
+    private var notice: NSTextField!
+    private var setupButton: NSButton!
+    private var installer: Process?
 
     static func main() {
         let app = NSApplication.shared
@@ -27,6 +30,9 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         address = URL(string: "http://127.0.0.1:\(port)/")!
         let menu = NSMenu()
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "설정…", action: #selector(settings), keyEquivalent: ",").target = self
+        appMenu.addItem(withTitle: "시작 안내", action: #selector(setup), keyEquivalent: "").target = self
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "orbit 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(withTitle: appMenu.title, action: nil, keyEquivalent: "").submenu = appMenu
         let edit = NSMenu(title: "편집")
@@ -43,7 +49,9 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         NSApp.mainMenu = menu
 
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
+        // Keep appearance and setup progress across launches, but isolate preview ports.
+        if port != 47821 { config.websiteDataStore = .nonPersistent() }
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "orbitMac")
         webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -60,12 +68,25 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         webView.frame = root.bounds
         webView.autoresizingMask = [.width, .height]
         root.addSubview(webView)
-        let title = NSTextField(labelWithString: "로컬 서버에 연결하지 못했습니다.")
-        title.font = .systemFont(ofSize: 18, weight: .semibold)
-        let message = NSTextField(labelWithString: "Mac에서 orbit 서버를 시작한 뒤 다시 연결하세요.  ·  \(port)")
-        message.textColor = .secondaryLabelColor
+        let icon = NSImageView(image: NSApp.applicationIconImage)
+        icon.widthAnchor.constraint(equalToConstant: 72).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 72).isActive = true
+        let title = NSTextField(labelWithString: "이 Mac의 orbit 호스트에 연결할 수 없습니다")
+        title.font = .systemFont(ofSize: 19, weight: .semibold)
+        let agent = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/LaunchAgents/local.orbit.host.plist")
+        let installed = FileManager.default.fileExists(atPath: agent.path)
+        notice = NSTextField(wrappingLabelWithString: port != 47821
+            ? "포트 \(port)의 서버를 확인한 뒤 다시 연결하세요."
+            : installed ? "기존 설정과 대화를 유지한 채 호스트를 시작합니다."
+              : "직원과 대화를 관리할 호스트를 설치하고 로그인할 때 자동으로 시작합니다. 이 Mac에 Pi가 설치되어 있어야 합니다.")
+        notice.widthAnchor.constraint(equalToConstant: 380).isActive = true
+        notice.alignment = .center
+        notice.textColor = .secondaryLabelColor
+        setupButton = NSButton(title: installed ? "호스트 시작" : "설치하고 시작", target: self, action: #selector(startHost))
         let button = NSButton(title: "다시 연결", target: self, action: #selector(connect))
-        reconnect = NSStackView(views: [title, message, button])
+        let buttons = NSStackView(views: port == 47821 ? [button, setupButton] : [button])
+        reconnect = NSStackView(views: [icon, title, notice, buttons])
         reconnect.orientation = .vertical
         reconnect.spacing = 14
         reconnect.translatesAutoresizingMaskIntoConstraints = false
@@ -76,6 +97,78 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         connect()
     }
 
+    @objc private func settings() { webView.evaluateJavaScript("location.hash='settings'") }
+    @objc private func setup() { webView.evaluateJavaScript("location.hash='setup'") }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        webView?.evaluateJavaScript("window.dispatchEvent(new Event('orbit-active'))")
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler reply: @escaping @MainActor (Any?, String?) -> Void) {
+        let origin = message.frameInfo.securityOrigin
+        guard message.webView === webView, message.frameInfo.isMainFrame, origin.protocol == "http",
+              origin.host == "127.0.0.1", origin.port == address.port,
+              let action = message.body as? String else { reply(nil, "Invalid origin"); return }
+        // No URLs, paths, or commands from JavaScript. Only the owner can select a folder or grant access.
+        switch action {
+        case "folder":
+            guard window.attachedSheet == nil else { reply(nil, "Busy"); return }
+            let picker = NSOpenPanel()
+            picker.canChooseDirectories = true
+            picker.canChooseFiles = false
+            picker.canCreateDirectories = false
+            picker.allowsMultipleSelection = false
+            picker.prompt = "폴더 선택"
+            picker.message = "프로젝트에 연결할 작업 폴더를 선택하세요."
+            picker.beginSheetModal(for: window) { result in
+                reply(result == .OK ? picker.url?.path : nil, nil)
+            }
+        case "accessibility", "screen":
+            let item = action == "screen" ? "ScreenCapture" : "Accessibility"
+            let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_" + item)!
+            reply(NSWorkspace.shared.open(url), nil)
+        case "driver":
+            let url = URL(fileURLWithPath: "/Applications/CuaDriver.app")
+            guard FileManager.default.fileExists(atPath: url.path) else { reply(false, nil); return }
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+            reply(true, nil)
+        default: reply(nil, "Unknown action")
+        }
+    }
+    // This runs only from the native recovery view, never through a web message.
+    @objc private func startHost() {
+        guard address.port == 47821, installer == nil,
+              let script = Bundle.main.url(forResource: "bootstrap", withExtension: "sh") else { return }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = [script.path]
+        process.environment = ["HOME": FileManager.default.homeDirectoryForCurrentUser.path,
+                               "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        setupButton.isEnabled = false
+        notice.stringValue = "호스트를 준비하고 있습니다…"
+        installer = process
+        process.terminationHandler = { [weak self] child in
+            let status = child.terminationStatus
+            DispatchQueue.main.async { self?.installed(status) }
+        }
+        do { try process.run() } catch { installed(-1) }
+    }
+    private func installed(_ status: Int32) {
+        installer = nil
+        setupButton.isEnabled = true
+        switch status {
+        case 0:
+            setupButton.title = "호스트 시작"
+            notice.stringValue = "호스트가 시작되면 다시 연결하세요."
+            connect()
+        case 10: notice.stringValue = "이 Mac에 Pi를 먼저 설치하고 로그인하세요. 실행 위치: ~/.local/bin/pi"
+        case 11: notice.stringValue = "기존 데이터가 있어 새로 설치하지 않았습니다. 호스트의 LaunchAgent 설정을 확인하세요."
+        default: notice.stringValue = "호스트를 시작하지 못했습니다. 시스템 설정의 로그인 항목과 ~/.orbit/logs를 확인하세요."
+        }
+    }
     @objc private func connect() {
         reconnect.isHidden = true
         webView.isHidden = false

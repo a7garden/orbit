@@ -6,6 +6,10 @@ Mac에서 실행되는 개인용 Pi 워크스페이스다. 직원은 한 대화�
 
 `orbit`을 실행하거나 응용 프로그램에서 orbit을 연다. `orbit url`은 이 Mac과 Tailscale용 주소를 표시한다. `orbit doctor`는 로컬 설치 및 Cua 권한을, `orbit state`는 호스트 연결을 확인한다. 이미 로그인한 Mac의 Pi를 쓰는 `pi` 모드에서는 별도 모델 설정이 필요 없다. 직원마다 대화가 분리되지만 같은 계정의 사용량을 쓴다.
 
+빈 작업 공간에서는 시작 안내가 열린다. 화면 모드를 고르고, 직원 역할을 선택해 첫 대화를 시작하거나 기존 폴더를 연결한다. Mac 앱에서 폴더를 직접 선택할 수 있으며, 웹에서는 호스트 Mac의 경로를 입력한다. 일반 대화에 손쉬운 사용과 화면 기록 권한은 필요하지 않다. **설정 → Mac 권한**에서 나중에 연결해도 된다.
+
+Mac 앱은 호스트를 설치할 수 있는 번들을 포함한다. 기존 Pi 로그인, Chrome 및 공식 Cua Driver 앱은 시스템 설치본을 사용한다. [설치 및 복구 절차](docs/host.md)를 참고한다.
+
 ## 소스에서 실행
 
 macOS Apple Silicon, Node 26.15.x, npm, Xcode가 기준이다. npm 스크립트는 저장소에 설치한 Node 26.15.1을 사용한다. 시스템 Node를 교체할 필요가 없다.
@@ -56,6 +60,7 @@ npm run test:roam
 node_modules/.bin/node node_modules/.bin/pi-roam plugin check ./roam --json
 npm run build
 npm run build:mac
+npm run test:mac
 npm run --silent host:plist -- --roam | plutil -lint -
 ```
 

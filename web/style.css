@@ -1,18 +1,34 @@
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #191a1c;
+  --rail: #121315;
+  --hover: #242528;
+  --on: #2e3034;
+  --ink: #eeefef;
+  --muted: #a6a8ae;
+  --line: #303235;
+  --edge: #45474b;
+  --primary: #f5f5f3;
+  --inverse: #1c1d20;
+  --warn: #ecb665;
+  --red: #f9998e;
+  --focus: #99b8ff;
+}
 :root {
-  color-scheme: light dark;
-  --bg: light-dark(#fff, #191a1c);
-  --rail: light-dark(#f7f7f6, #121315);
-  --hover: light-dark(#efefed, #242528);
-  --on: light-dark(#e9e9e7, #2e3034);
-  --ink: light-dark(#191a1c, #eeefef);
-  --muted: light-dark(#686a70, #a6a8ae);
-  --line: light-dark(#e7e7e5, #303235);
-  --edge: light-dark(#d9d9d6, #45474b);
-  --primary: light-dark(#1c1d20, #f5f5f3);
-  --inverse: light-dark(#fff, #1c1d20);
-  --warn: light-dark(#986008, #ecb665);
-  --red: light-dark(#ad352d, #f9998e);
-  --focus: light-dark(#3464ba, #99b8ff);
+  color-scheme: light;
+  --bg: #fff;
+  --rail: #f7f7f6;
+  --hover: #efefed;
+  --on: #e9e9e7;
+  --ink: #191a1c;
+  --muted: #686a70;
+  --line: #e7e7e5;
+  --edge: #d9d9d6;
+  --primary: #1c1d20;
+  --inverse: #fff;
+  --warn: #986008;
+  --red: #ad352d;
+  --focus: #3464ba;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', sans-serif;
   font-size: 14px;
   letter-spacing: -0.012em;
@@ -623,6 +639,68 @@ main {
 }
 .empty button + button {
   margin-top: 8px;
+}
+.suggest {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 23px;
+}
+.empty .suggest button {
+  margin: 0;
+  min-height: 38px;
+}
+.caught-up {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 0 0 44px;
+}
+.caught-up > svg {
+  width: 26px;
+  height: 26px;
+  color: var(--muted);
+}
+.caught-up p {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 3px;
+  word-break: keep-all;
+}
+.continue .avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+}
+.continue .link-row {
+  padding: 14px 7px;
+}
+.continue .link-row .row-text {
+  gap: 3px;
+  overflow: hidden;
+}
+.continue .link-row > svg:last-child {
+  opacity: 0.6;
+}
+.continue .link-row:hover > svg:last-child {
+  opacity: 1;
+  color: var(--ink);
+}
+@media (max-width: 760px) {
+  .empty .suggest button {
+    min-height: 44px;
+  }
+  .continue time {
+    display: none;
+  }
+  .editor-tools .icon {
+    width: 38px;
+    height: 40px;
+  }
+  .editor-tools {
+    gap: 3px;
+  }
 }
 .desk {
   height: 100%;

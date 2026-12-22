@@ -22,10 +22,14 @@ import { Chat, ThreadTools } from './chat.tsx'
 import { Operations, Automations } from './operations.tsx'
 import { GroupPage, ProjectPage, Settings as Preferences } from './projects.tsx'
 import { Forms } from './forms.tsx'
+import { Setup } from './setup.tsx'
+import { preference } from './device.tsx'
 import './style.css'
+import './setup.css'
 
 const labels: Record<Page, string> = {
   inbox: '받은함',
+  setup: '시작 안내',
   automation: '자동화',
   history: '작업 기록',
   settings: '설정',
@@ -62,7 +66,7 @@ function NavItem({
   return (
     <button
       className="nav"
-      aria-current={target === page && id === current ? 'page' : undefined}
+      aria-current={target === page && (target === 'settings' || id === current) ? 'page' : undefined}
       onClick={() => go(target, id)}
       title={label}
     >
@@ -97,7 +101,7 @@ function Folders({ parent = null }: { parent?: string | null }) {
 }
 
 function Sidebar({ close }: { close: () => void }) {
-  const { state, edit } = useOrbit()
+  const { state, edit, go } = useOrbit()
   const unread = state.runs.filter((r) => r.unread).length
   const people = state.threads.filter((t) => t.kind === 'staff' && !t.archived)
   return (
@@ -157,7 +161,7 @@ function Sidebar({ close }: { close: () => void }) {
       </nav>
       <div className="base">
         <NavItem label="설정" icon={<Settings />} page="settings" />
-        <div className="mode">
+        <button className="mode plain" onClick={() => go('settings', 'access')} title="Mac 연결과 권한">
           <Monitor />
           {state.mode === 'preview'
             ? '미리보기 · 테스트 모델'
@@ -166,7 +170,8 @@ function Sidebar({ close }: { close: () => void }) {
               : state.mode === 'roam'
                 ? '로컬 Mac · Pi Roam'
                 : '로컬 Mac · 관리 전용'}
-        </div>
+          <ChevronRight />
+        </button>
       </div>
     </aside>
   )
@@ -225,6 +230,19 @@ function App() {
       if (!response.ok) throw Error()
       const data = await response.json()
       if (sequence.current === latest) {
+        if (
+          !location.hash &&
+          !preference('welcome') &&
+          data.mode !== 'preview' &&
+          !data.threads.length &&
+          !data.projects.length &&
+          !data.groups.length &&
+          !data.packs.length &&
+          !data.global
+        ) {
+          history.replaceState(null, '', '#setup')
+          navigate(route())
+        }
         setState(data)
         connect(true)
       }
@@ -260,6 +278,12 @@ function App() {
   }, [refresh])
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
+      if (route().page === 'setup') return
+      if (e.metaKey && e.key === ',' && !sheet) {
+        e.preventDefault()
+        location.hash = 'settings'
+        return
+      }
       if (e.key === 'Escape' && compact && !sheet) toggle(false)
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !sheet) {
         e.preventDefault()
@@ -277,7 +301,9 @@ function App() {
   }
   function go(page: Page, id?: string) {
     edit(null)
-    location.hash = page + (id ? '/' + encodeURIComponent(id) : '')
+    const next = page + (id ? '/' + encodeURIComponent(id) : '')
+    if (route().page === 'setup') location.replace('#' + next)
+    else location.hash = next
   }
   async function execute(command: Command) {
     if (sending.current) return ''
@@ -331,44 +357,50 @@ function App() {
         },
       }}
     >
-      <div className={'app' + (open ? ' open' : '')}>
-        {open && <Sidebar close={() => toggle(false)} />}
-        {open && compact && (
-          <button aria-label="사이드바 닫기" className="veil" onClick={() => toggle(false)} />
-        )}
-        <main inert={open && compact}>
-          <header className="topbar">
-            <Icon label="사이드바 전환" onClick={() => toggle(!open)}>
-              <PanelLeft />
-            </Icon>
-            {thread ? (
-              <>
-                <Avatar thread={thread} />
-                <b className="truncate">{thread.name}</b>
-                <div className="tools">
-                  <ThreadTools thread={thread} />
-                </div>
-              </>
-            ) : (
-              <>
-                <span>{['group', 'project'].includes(page) ? labels[page] : 'orbit'}</span>
-                <ChevronRight />
-                <b className="truncate">{current || labels[page]}</b>
-              </>
-            )}
-          </header>
-          {!connected && (
-            <div className="error" role="status">
-              서버에 다시 연결하는 중입니다.<button onClick={refresh}>새로고침</button>
-            </div>
+      {page === 'setup' ? (
+        <Setup connected={connected} />
+      ) : (
+        <div className={'app' + (open ? ' open' : '')}>
+          {open && <Sidebar close={() => toggle(false)} />}
+          {open && compact && (
+            <button aria-label="사이드바 닫기" className="veil" onClick={() => toggle(false)} />
           )}
-          {!sheet && <ErrorNote />}
-          <div className="content" key={page + '-' + current}>
-            <Body />
-          </div>
-        </main>
-        {sheet && <Forms sheet={sheet} key={sheet.kind} />}
-      </div>
+          <main inert={open && compact}>
+            <header className="topbar">
+              <Icon label="사이드바 전환" onClick={() => toggle(!open)}>
+                <PanelLeft />
+              </Icon>
+              {thread ? (
+                <>
+                  <Avatar thread={thread} />
+                  <b className="truncate">{thread.name}</b>
+                  <div className="tools">
+                    <ThreadTools thread={thread} />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <span>{['group', 'project'].includes(page) ? labels[page] : 'orbit'}</span>
+                  <ChevronRight />
+                  <b className="truncate">
+                    {page === 'settings' ? labels.settings : current || labels[page]}
+                  </b>
+                </>
+              )}
+            </header>
+            {!connected && (
+              <div className="error" role="status">
+                서버에 다시 연결하는 중입니다.<button onClick={refresh}>새로고침</button>
+              </div>
+            )}
+            {!sheet && <ErrorNote />}
+            <div className="content" key={page === 'settings' ? page : page + '-' + current}>
+              <Body />
+            </div>
+          </main>
+          {sheet && <Forms sheet={sheet} key={sheet.kind} />}
+        </div>
+      )}
     </Context.Provider>
   )
 }

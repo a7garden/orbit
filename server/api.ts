@@ -51,7 +51,10 @@ export function createAPI(
     const thread = c.req.query('thread')
     if (!Number.isSafeInteger(count) || count < 1 || count > 1000000 || (thread && thread.length > 64))
       return c.json({ error: '잘못된 조회 범위입니다.' }, 400)
-    return c.json(engine.view(count, thread))
+    return c.json({
+      ...engine.view(count, thread),
+      serveUrl: tailnet ? 'https://' + tailnet.host + '/' : undefined,
+    })
   })
   // EventSource is only a change signal. Content is loaded through the same-origin API.
   app.get('/api/events', (c) =>

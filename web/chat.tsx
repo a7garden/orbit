@@ -33,7 +33,17 @@ export function Chat({ thread: t }: { thread: Thread }) {
   const sticky = useRef(true)
   const input = useRef<HTMLTextAreaElement>(null)
   const disabled = !!t.paused || state.mode === 'offline'
-  const nativeMissing = nativeApp !== null && !nativeApp.trim()
+  const nativeMissing = nativeApp !== null && (!nativeApp.trim() || !state.tools?.cuaReady)
+  function toggleNative() {
+    setNative(nativeApp === null ? '' : null)
+    request.current = crypto.randomUUID()
+  }
+  function suggest(text: string) {
+    if (draft) return
+    request.current = crypto.randomUUID()
+    set(text)
+    input.current?.focus()
+  }
   const last = rows.at(-1)
   const activeRun = rows.find((r) => active(r.phase))
   useLayoutEffect(() => {
@@ -152,11 +162,36 @@ export function Chat({ thread: t }: { thread: Thread }) {
               ) : (
                 <Empty icon={t.kind === 'staff' ? <Avatar thread={t} /> : <MessageSquare />} title={t.name}>
                   <p className="copy">{t.role || '이 폴더에서 첫 작업을 시작하세요.'}</p>
-                  {t.kind === 'staff' && !t.archived && (
-                    <button onClick={() => edit({ kind: 'automation', thread: t.id })}>
-                      <CalendarClock />
-                      자동화 만들기
-                    </button>
+                  {!disabled && !draft && (
+                    <div className="suggest">
+                      <button
+                        onClick={() =>
+                          suggest(
+                            t.project
+                              ? '이 폴더의 구조와 주요 파일을 읽고 작업 전에 알아야 할 내용을 정리해 줘. 파일은 수정하지 마.'
+                              : '네 역할에 맞게 어떤 업무를 맡길 수 있는지 예시 세 가지와 함께 알려줘.',
+                          )
+                        }
+                      >
+                        {t.project ? '폴더 구조 파악' : '맡길 수 있는 일'}
+                      </button>
+                      {t.kind === 'staff' && !t.archived ? (
+                        <button onClick={() => edit({ kind: 'automation', thread: t.id })}>
+                          <CalendarClock />
+                          자동화 만들기
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() =>
+                            suggest(
+                              '프로젝트의 기존 문서를 참고해 실행 방법과 검증 순서를 알려줘. 명령은 실행하지 마.',
+                            )
+                          }
+                        >
+                          실행 방법 확인
+                        </button>
+                      )}
+                    </div>
                   )}
                 </Empty>
               )}
@@ -167,6 +202,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
                   <label>
                     이번 요청에 사용할 Mac 앱 이름
                     <input
+                      autoFocus
                       value={nativeApp}
                       placeholder="예: 계산기"
                       maxLength={60}
@@ -176,7 +212,9 @@ export function Chat({ thread: t }: { thread: Thread }) {
                       }}
                     />
                     <small>
-                      보낸 뒤 승인해야 실행됩니다. 앱 범위는 Pi 지침이며 운영체제 수준의 격리는 아닙니다.
+                      {state.tools?.cuaReady
+                        ? '보낸 뒤 승인해야 실행됩니다. 앱 범위는 Pi 지침이며 운영체제 수준의 격리는 아닙니다.'
+                        : '권한을 확인할 수 없습니다. Mac 앱 조작을 해제한 뒤 다시 설정하세요.'}
                     </small>
                   </label>
                 )}
@@ -217,13 +255,20 @@ export function Chat({ thread: t }: { thread: Thread }) {
                       직원 전용 폴더
                     </span>
                   )}
-                  {state.tools?.cuaReady && (state.mode === 'pi' || state.mode === 'roam') && !disabled && (
+                  {(state.mode === 'pi' || state.mode === 'roam') && !disabled && (
                     <Icon
-                      label={nativeApp === null ? 'Mac 앱 조작 요청' : 'Mac 앱 조작 해제'}
+                      label={
+                        nativeApp !== null
+                          ? 'Mac 앱 조작 해제'
+                          : state.tools?.cuaReady
+                            ? 'Mac 앱 조작 요청'
+                            : 'Mac 앱 조작 권한 설정'
+                      }
                       aria-pressed={nativeApp !== null}
                       onClick={() => {
-                        setNative(nativeApp === null ? '' : null)
-                        request.current = crypto.randomUUID()
+                        if (nativeApp === null && !state.tools?.cuaReady)
+                          edit({ kind: 'permissions', enable: toggleNative })
+                        else toggleNative()
                       }}
                     >
                       <Monitor />

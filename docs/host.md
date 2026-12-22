@@ -2,7 +2,7 @@
 
 ## 실행 경계
 
-- `server/main.ts`가 HTTP, 터미널·브라우저 WebSocket, Pi 자식 프로세스와 스케줄러를 소유한다. 웹과 로컬 개발용 Swift 앱은 표시 계층이다. Mac 앱은 웹 자산이나 Node를 내장하지 않으며 배포용 서명·공증본이 아니다.
+- `server/main.ts`가 HTTP, 터미널·브라우저 WebSocket, Pi 자식 프로세스와 스케줄러를 소유한다. Mac 앱에는 웹 UI, Node, 서버 실행 파일과 의존성을 묶은 `Contents/Resources/host.tgz`가 들어 있다. 설치 후에는 앱 창을 닫아도 LaunchAgent가 백그라운드에서 별도로 동작한다. 이 빌드는 개인용이며 배포용 서명·공증본이 아니다.
 - 운영 루트는 `~/.orbit`이다. `--data <폴더>`로 분리할 수 있다. 같은 데이터 폴더에 두 호스트가 접근하지 못하도록 SQLite 잠금을 잡는다. `pi/server.sock` 경로는 macOS에서 103바이트 이내로 둔다.
 - `orbit.sqlite`: 직원, 프로젝트, 규칙, 자동화, 지시와 최종 답변, 실행·승인 기록. `pi/`: 별도 Pi의 실제 세션과 설정. `staff/<ID>/`: 프로젝트 없는 직원의 작업 위치. `spaces/<ID>/`: 브라우저 프로필. 후자의 로그인 데이터나 개인 문서를 복사해 다른 환경에서 재사용하지 않는다. 개인 Chrome 또는 Orca 프로필을 가져오지 않는다.
 - 시스템 프롬프트나 그룹 지침은 샌드박스가 아니다. Pi는 호스트 사용자로 실행되며 파일·셸 도구를 가질 수 있다. 실행 전 승인은 Pi에 요청을 보낼지 결정할 뿐, 실행 중 개별 도구·게시·구매를 가로채는 보안 경계가 아니다. 운영 계정 연결 전 별도의 도구 제한과 승인 설계가 필요하다.
@@ -16,12 +16,15 @@ Pi가 보고한 세션 ID와 기존 대화 유무를 확인한 뒤 요청을 전
 
 ## 설치본 관리
 
+- 초기 설치: 기본 포트에서 호스트를 찾지 못하면 Mac 앱의 **설치하고 시작**을 누른다. `mac/bootstrap.sh`는 기존 Pi를 확인하고 내장 실행 환경을 풀어 현재 사용자의 로컬 전용 LaunchAgent를 등록한다. 기존 서비스가 있으면 **호스트 시작**으로 해당 서비스만 시작하며 설정을 다시 쓰지 않는다. 설치 흔적이나 기존 DB만 남은 경우 덮어쓰지 않는다. 이 동작은 네이티브 창에만 있고 HTTP와 웹 메시지로는 호출할 수 없다.
+- 첫 화면: 빈 공간일 때만 자동으로 열리며, 기존 사용자는 **설정 → 시작 안내 보기**로 다시 볼 수 있다. 건너뛰기와 단계 위치, 화면 모드는 해당 클라이언트의 로컬 저장소에만 보관한다. 직원 생성이나 폴더 연결은 마지막 단계에서 직접 제출해야 한다.
+
 - 앱: `/Applications/orbit.app`, 명령: `~/.local/bin/orbit`, 운영 코드: `~/.local/share/orbit/host`. 코드는 빌드 시점의 복사본이다. 저장소의 소스 변경, 브랜치 전환 및 npm 재설치는 실행 중인 호스트에 반영되지 않는다.
 - 자동 시작: `~/Library/LaunchAgents/local.orbit.host.plist`. 사용자 로그인 시 시작된다. 로그아웃 및 Mac의 잠자기 중에는 가용성을 보장하지 않는다. `launchctl print gui/$(id -u)/local.orbit.host`로 확인한다. 로그는 `~/.orbit/logs`에 있다. plist와 진단 출력에는 개인 접속 정보가 있으므로 공유하지 않는다.
 - 중지: 진행 중인 업무를 먼저 확인한 뒤 `launchctl bootout gui/$(id -u)/local.orbit.host`. 재등록: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.orbit.host.plist`. 일반적인 프로세스 종료만으로는 KeepAlive 때문에 재시작한다.
-- 설치본 갱신: 다른 폴더에서 `npm ci --omit=dev`로 실행 의존성을 준비한다. 검증된 `node_modules/.bin/node`의 실제 실행 파일, `server/`, `shared/`, `roam/`, `workspace.ts`, `dist/`, `package.json`, `package-lock.json`, `mac/agent.ts`를 같은 상대 경로에 둔다. 중지 후 운영 코드만 교체하고 `~/.orbit`과 Pi 설정은 유지한다. 앱과 `mac/orbit`은 각각 별도로 업데이트한다.
+- 설치본 갱신: `npm run build`, `npm run build:mac`, `npm run test:mac` 순서로 검증한다. 앱의 `Contents/Resources/host.tgz`를 새 임시 폴더에 풀고, 진행 중인 업무가 없을 때 호스트를 중지한 뒤 기존 설치본을 보존하고 앱과 호스트 폴더를 교체한다. 기존 LaunchAgent, `~/.orbit`과 Pi 설정은 그대로 둔다. 재등록 후 `orbit state`와 원격 연결을 확인한다. 앱 파일만 교체해도 기존 호스트는 자동으로 바뀌지 않는다.
 - Tailscale Serve 전용 HTTPS 포트는 8447이다. `orbit url`로 주소를 확인한다. 원격 연결만 끄려면 해당 포트가 여전히 orbit 전용임을 확인하고 `tailscale serve --https=8447 off`를 실행한다. 다른 서비스를 지우는 reset 명령은 사용하지 않는다.
-- Cua: `cua-driver permissions status`로 확인한다. 필요하면 소유자가 `cua-driver permissions grant`를 실행하고 시스템 설정에서 CuaDriver의 손쉬운 사용과 화면 기록을 승인한다. orbit 설정 → 도구 다시 확인을 누른다. 두 권한이 모두 확인되어야 앱 조작 요청을 시작하며, 실행 직전에 다시 검사한다. 권한은 앱 조작에만 필요하다.
+- Cua: **설정 → Mac 권한** 또는 채팅 입력란의 모니터 버튼에서 손쉬운 사용과 화면 기록을 따로 확인한다. 공식 `/Applications/CuaDriver.app`과 CLI를 사용한다. Mac에서 **설정 열기**를 누르고 CuaDriver를 허용한다. 목록에 없으면 **Finder에서 보기**로 설치 위치를 확인하거나 +로 추가한다. 앱에 돌아올 때 상태를 다시 읽으며 **권한 다시 확인**으로도 갱신할 수 있다. 두 권한을 모두 확인해야 조작 요청을 지정할 수 있고, 승인 후 전송 직전에도 재검사한다. 다른 기기에서 Mac의 설정 창을 열거나 권한을 대신 허용할 수 없다.
 
 ## 전용 Pi 설정 (선택 사항)
 

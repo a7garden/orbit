@@ -5,20 +5,29 @@ import { piPath } from './local-pi.ts'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-export type Tools = { cua: string | null; chrome: boolean; cuaReady?: boolean }
+import type { HostTools } from '../shared/model.ts'
+export type Tools = HostTools
 const opts = {
   timeout: 5000,
   maxBuffer: 32768,
   env: { ...process.env, CUA_DRIVER_RS_TELEMETRY_ENABLED: '0' },
 }
-export async function cuaReady() {
+export function permissions(status: unknown) {
+  const data = status as Record<string, unknown> | null
+  const accessibility = typeof data?.accessibility === 'boolean' ? data.accessibility : null
+  const screen = typeof data?.screen_recording === 'boolean' ? data.screen_recording : null
+  return { accessibility, screen, cuaReady: accessibility === true && screen === true }
+}
+async function inspectPermissions() {
   try {
     const { stdout } = await promisify(execFile)('cua-driver', ['permissions', 'status', '--json'], opts)
-    const status = JSON.parse(stdout)
-    return status.accessibility === true && status.screen_recording === true
+    return permissions(JSON.parse(stdout))
   } catch {
-    return false
+    return permissions(null)
   }
+}
+export async function cuaReady() {
+  return (await inspectPermissions()).cuaReady
 }
 export async function tools(): Promise<Tools> {
   const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
@@ -28,7 +37,7 @@ export async function tools(): Promise<Tools> {
       maxBuffer: 8192,
     })
     const version = stdout.match(/[0-9]+\.[0-9]+(?:\.[0-9]+)?/)?.[0]
-    return { cua: version ?? '설치됨', chrome, cuaReady: await cuaReady() }
+    return { cua: version ?? '설치됨', chrome, ...(await inspectPermissions()) }
   } catch {
     return { cua: null, chrome }
   }
