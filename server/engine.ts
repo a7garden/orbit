@@ -1,3 +1,4 @@
+import { listFolder } from './tree.ts'
 import { cuaReady, type Tools } from './tools.ts'
 import { mkdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
@@ -37,6 +38,15 @@ export class Engine {
     this.#root = root
     this.#changed = changed
     this.mode = preview ? 'preview' : runtime ? (runtime.mode ?? 'roam') : 'offline'
+  }
+  picture(id: string) {
+    return this.#db.picture(id)
+  }
+  progress(id: string) {
+    return this.#runtime?.progress?.(id)
+  }
+  folder(id: string, path: string) {
+    return listFolder(this.#db.project(id).folder, path)
   }
   view(limit?: number, thread?: string) {
     return { ...this.#db.view(this.mode, limit, thread), tools: this.tools }

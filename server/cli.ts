@@ -4,10 +4,16 @@ import { doctor } from './tools.ts'
 import { agentInput } from '../shared/browser.ts'
 import { command } from '../shared/model.ts'
 
+const usage =
+  'orbit [--port PORT] doctor|state|bots|projects|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { port: { type: 'string' }, json: { type: 'string' } },
+  options: { port: { type: 'string' }, json: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
 })
+if (values.help || positionals[0] === 'help') {
+  console.log(usage)
+  process.exit(0)
+}
 const port = Number(values.port ?? process.env.ORBIT_PORT ?? 47821)
 if (!Number.isSafeInteger(port) || port < 1024 || port > 65535) throw Error('Invalid port')
 const [action, target, ...args] = positionals
@@ -53,6 +59,7 @@ async function main() {
       return chatConsole('http://127.0.0.1:' + port, target, call)
     case 'state':
       return call()
+    case 'bots':
     case 'staff':
       return (await call()).threads.filter((t: { kind: string }) => t.kind === 'staff')
     case 'projects':
@@ -73,9 +80,7 @@ async function main() {
     case 'command':
       return call(JSON.parse(values.json ?? ''))
     default:
-      throw Error(
-        'orbit [--port PORT] doctor|state|staff|projects|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON',
-      )
+      throw Error(usage)
   }
 }
 main()

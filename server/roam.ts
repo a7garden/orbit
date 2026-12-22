@@ -10,6 +10,7 @@ const snapshot = z.object({
 
 export interface AgentRuntime {
   readonly mode?: 'pi' | 'roam'
+  progress?(id: string): ReadableStream<Uint8Array> | undefined
   open(name: string, folder: string): Promise<string>
   send(session: string, requestId: string, text: string, folder: string): Promise<void>
   read(session: string): Promise<z.infer<typeof snapshot>>

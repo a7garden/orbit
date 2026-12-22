@@ -1032,6 +1032,17 @@ form {
 form footer {
   margin-top: 4px;
 }
+dialog:has(.mark-editor) {
+  scroll-padding-block: 72px;
+}
+dialog form:has(.mark-editor) footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 0 -8px -12px;
+  padding: 12px 8px;
+  background: var(--bg);
+}
 label,
 legend {
   font-weight: 560;

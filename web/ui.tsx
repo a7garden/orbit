@@ -8,11 +8,13 @@ import {
   type ReactNode,
 } from 'react'
 import { Check, ChevronRight, Folder, History, Inbox, LoaderCircle, Monitor, Plus, X } from 'lucide-react'
+import { Mark, ProjectMark } from './marks.tsx'
 import type { Command, Group, Project, Thread, Automation, Run, View } from '../shared/model.ts'
 
 export type Page = 'setup' | 'inbox' | 'history' | 'automation' | 'thread' | 'project' | 'settings' | 'group'
 export type Sheet =
-  | { kind: 'staff'; staff?: Thread }
+  | { kind: 'staff'; staff?: Thread; project?: string }
+  | { kind: 'rename'; thread: Thread }
   | { kind: 'automation'; automation?: Automation; thread?: string }
   | { kind: 'pack'; pack?: string }
   | { kind: 'group'; group?: Group; parent?: string }
@@ -25,6 +27,7 @@ export type Sheet =
 export const Context = createContext<{
   state: View
   page: Page
+  sheet: Sheet | null
   current?: string
   go: (page: Page, id?: string) => void
   edit: (sheet: Sheet | null) => void
@@ -35,13 +38,17 @@ export const Context = createContext<{
   earlier: () => void
 } | null>(null)
 export const useOrbit = () => useContext(Context)!
-export const initials = (name: string) => Array.from(name)[0]?.toUpperCase()
-export const roleOf = (thread: Thread) => (thread.kind === 'staff' ? '직원' : '프로젝트 대화')
+export const roleOf = (thread: Thread) => (thread.kind === 'staff' ? '봇' : '프로젝트 대화')
 
 export function Avatar({ thread }: { thread: Thread }) {
+  const project = useOrbit().state.projects.find((p) => p.id === thread.project)
   return (
     <span aria-hidden className={'avatar' + (thread.paused ? ' paused' : '')}>
-      {initials(thread.name)}
+      {thread.kind === 'project' && project ? (
+        <ProjectMark project={project} />
+      ) : (
+        <Mark value={thread.icon} seed={thread.name} />
+      )}
     </span>
   )
 }
@@ -105,6 +112,8 @@ export function Dialog({ title, children }: { title: string; children: ReactNode
       ref={ref}
       aria-labelledby="sheet-title"
       onCancel={(e) => {
+        // A cancelled file picker also dispatches a bubbling cancel event.
+        if (e.target !== e.currentTarget) return
         e.preventDefault()
         if (!busy) edit(null)
       }}
@@ -147,8 +156,12 @@ export function Switcher() {
     ...state.threads
       .filter((t) => !t.archived)
       .map((t) => ({ label: t.name, icon: <Avatar thread={t} />, click: () => go('thread', t.id) })),
-    ...state.projects.map((p) => ({ label: p.id, icon: <Folder />, click: () => go('project', p.id) })),
-    { label: '직원 추가', icon: <Plus />, click: () => edit({ kind: 'staff' }) },
+    ...state.projects.map((p) => ({
+      label: p.id,
+      icon: <ProjectMark project={p} />,
+      click: () => go('project', p.id),
+    })),
+    { label: '봇 추가', icon: <Plus />, click: () => edit({ kind: 'staff' }) },
     { label: '프로젝트 추가', icon: <Plus />, click: () => edit({ kind: 'project' }) },
     { label: '자동화 만들기', icon: <Plus />, click: () => edit({ kind: 'automation' }) },
     { label: 'Mac 권한 설정', icon: <Monitor />, click: () => go('settings', 'access') },
@@ -159,7 +172,7 @@ export function Switcher() {
       <input
         data-first
         aria-label="검색"
-        placeholder="직원, 프로젝트, 작업 검색"
+        placeholder="봇, 프로젝트, 작업 검색"
         value={query}
         onChange={(e) => set(e.target.value)}
         onKeyDown={(e) => {

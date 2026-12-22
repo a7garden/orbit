@@ -1,3 +1,4 @@
+import { LiveTurn } from './progress.ts'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { accessSync, constants, existsSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -7,7 +8,7 @@ import type { AgentRuntime } from './roam.ts'
 
 export const piPath = join(homedir(), '.local/bin/pi')
 type Status = Awaited<ReturnType<AgentRuntime['read']>>
-type Turn = { status: Status; abort: () => void; closed: Promise<void> }
+type Turn = { live: LiveTurn; status: Status; abort: () => void; closed: Promise<void> }
 const idle: Status = { state: 'idle', answers: [] }
 const bootError = '이 Mac의 Pi를 시작하지 못했습니다. pi 로그인과 세션 파일을 확인하세요.'
 
@@ -64,7 +65,9 @@ export class LocalPi implements AgentRuntime {
     }
     const failed = (message: string) => ({ ...idle, failure: message })
     const startup = setTimeout(() => finish(failed(bootError)), 45000)
+    const live = new LiveTurn(requestId)
     const turn: Turn = {
+      live,
       status: { state: 'working', answers: [] },
       closed: closed.promise,
       abort: () => {
@@ -79,6 +82,7 @@ export class LocalPi implements AgentRuntime {
       clearTimeout(startup)
       clearTimeout(force)
       turn.status = final ?? (submitted ? idle : failed(bootError))
+      live.close()
       closed.resolve()
     })
     let buffer = ''
@@ -93,6 +97,7 @@ export class LocalPi implements AgentRuntime {
         if (!line) continue
         try {
           const event = JSON.parse(line)
+          if (submitted) live.accept(event)
           if (event.type === 'extension_ui_request') {
             if (['select', 'confirm', 'input', 'editor'].includes(event.method))
               write({ type: 'extension_ui_response', id: event.id, cancelled: true })
@@ -138,6 +143,9 @@ export class LocalPi implements AgentRuntime {
       if (buffer.length > 32_000_000) finish()
     })
     write({ type: 'get_state', id: 'ready' })
+  }
+  progress(id: string) {
+    for (const t of this.#turns.values()) if (t.live.requestId === id) return t.live.stream()
   }
   async read(session: string) {
     const turn = this.#turns.get(session)

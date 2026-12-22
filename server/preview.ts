@@ -82,22 +82,32 @@ export async function makePreview() {
       mkdirSync(project)
       db.addGroup('Game Studio', '실제 조작을 검증하고 실행 전 음소거합니다.')
       db.addGroup('Pixel Art', '픽셀 격자와 기존 팔레트를 유지합니다.', 'Game Studio')
-      db.addProject('Moonlight', project, 'Pixel Art')
+      db.execute({
+        type: 'project.add',
+        id: 'Moonlight',
+        folder: project,
+        group: 'Pixel Art',
+        packs: [],
+        icon: '3:2',
+      })
       const ops = db.execute({
         type: 'staff.add',
         name: '운영실장',
-        role: '각 직원의 진행 상황을 확인하고 승인이 필요한 일을 정리합니다.',
+        icon: 'crew:0',
+        role: '각 봇의 진행 상황을 확인하고 승인이 필요한 일을 정리합니다.',
         project: null,
       })
       const qa = db.execute({
         type: 'staff.add',
         name: '게임 QA',
+        icon: '4:3',
         role: '테스트 결과를 검토하고 재현 순서와 함께 보고합니다.',
         project: 'Moonlight',
       })
       db.execute({
         type: 'staff.add',
         name: '리서처',
+        icon: 'crew:1',
         role: '공개 자료의 근거를 확인해 보고합니다.',
         project: null,
       })

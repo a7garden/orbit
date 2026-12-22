@@ -29,18 +29,33 @@ export function createAPI(
       'Content-Security-Policy',
       "default-src 'self'; connect-src 'self' " +
         socketOrigin +
-        "; img-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "; img-src 'self' blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     )
     c.header('X-Content-Type-Options', 'nosniff')
     c.header('Referrer-Policy', 'no-referrer')
     c.header('Cache-Control', 'no-store')
     await next()
   })
+  app.get('/icons/:id', (c) => {
+    const image = engine.picture(c.req.param('id'))
+    if (!image) return c.notFound()
+    return c.body(new Uint8Array(image), 200, {
+      'Content-Type': 'image/png',
+      'Cache-Control': 'private, max-age=86400, immutable',
+    })
+  })
   app.use('/api/*', async (c, next) => {
     if (c.req.path !== '/api/events' && c.req.header('X-Orbit-Client') !== '1')
       return c.json({ error: '로컬 클라이언트만 접속할 수 있습니다.' }, 403)
     await next()
   })
+  app.get('/api/progress/:id', (c) => {
+    const stream = engine.progress(c.req.param('id'))
+    return stream ? c.body(stream, 200, { 'Content-Type': 'application/x-ndjson' }) : c.body(null, 204)
+  })
+  app.get('/api/folder', async (c) =>
+    c.json(await engine.folder(c.req.query('id') ?? '', c.req.query('path') ?? '')),
+  )
   app.post('/api/tools/refresh', async (c) => {
     engine.tools = await tools()
     events.dispatchEvent(new Event('change'))

@@ -14,6 +14,7 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { active, pending, phaseLabels, formatKST, repeatLabel, type Run } from '../shared/model.ts'
+import { ProjectMark } from './marks.tsx'
 import { Avatar, Dialog, Empty, Icon, Review, Time, useOrbit } from './ui.tsx'
 
 export function Phase({ run: r }: { run: Run }) {
@@ -147,11 +148,10 @@ export function Operations({ history = false }: { history?: boolean }) {
   }
   if (!staff.length && !results.length && !awaiting.length && !state.projects.length) {
     return (
-      <Empty icon={<img src="/axis.svg" alt="" />} title="첫 직원을 추가하세요">
-        <p>직원마다 하나의 대화에서 요청과 보고를 이어갑니다.</p>
+      <Empty icon={<img src="/axis.svg" alt="" />} title="첫 봇을 추가하세요">
+        <p>봇마다 하나의 대화에서 요청과 보고를 이어갑니다.</p>
         <button className="primary" onClick={() => edit({ kind: 'staff' })}>
-          <Plus />
-          직원 추가
+          <Plus />봇 추가
         </button>
         <button className="plain" onClick={() => edit({ kind: 'project' })}>
           폴더부터 연결하기
@@ -220,8 +220,7 @@ export function Operations({ history = false }: { history?: boolean }) {
               <div className="subhead">
                 <h2>대화 이어가기</h2>
                 <button className="plain" onClick={() => edit({ kind: 'staff' })}>
-                  <Plus />
-                  직원 추가
+                  <Plus />봇 추가
                 </button>
               </div>
               {recent.map((t) => {
@@ -251,7 +250,7 @@ export function Operations({ history = false }: { history?: boolean }) {
               </div>
               {state.projects.slice(0, 4).map((p) => (
                 <button key={p.id} className="link-row" onClick={() => go('project', p.id)}>
-                  <Folder />
+                  <ProjectMark project={p} />
                   <span className="truncate">{p.id}</span>
                   <ArrowRight />
                 </button>
@@ -279,12 +278,12 @@ export function Automations() {
       </header>
       {!automations.length ? (
         <Empty icon={<Clock3 />} title="등록된 자동화가 없습니다">
-          <p>정해진 시간에 직원의 기존 대화로 업무를 보낼 수 있습니다.</p>
+          <p>정해진 시간에 봇의 기존 대화로 업무를 보낼 수 있습니다.</p>
         </Empty>
       ) : (
         <>
           <div className="schedule-header">
-            <span>업무와 담당 직원</span>
+            <span>업무와 담당 봇</span>
             <span>일정 · 한국 시간</span>
             <span>관리</span>
           </div>
@@ -307,7 +306,7 @@ export function Automations() {
                   <span>{repeatLabel(a.schedule)}</span>
                   <small>
                     {t.paused
-                      ? '직원 일시 정지'
+                      ? '봇 일시 정지'
                       : a.paused
                         ? '일시 정지'
                         : a.due

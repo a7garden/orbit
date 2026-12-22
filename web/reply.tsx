@@ -1,0 +1,186 @@
+import { Fragment, memo, useEffect, useState, type ReactNode } from 'react'
+import { marked, type Token, type Tokens } from 'marked'
+import { Check, Copy, LoaderCircle } from 'lucide-react'
+import type { Progress, Run } from '../shared/model.ts'
+import { Icon } from './ui.tsx'
+
+export function CopyText({ text, label = '복사' }: { text: string; label?: string }) {
+  const [status, set] = useState('')
+  useEffect(() => {
+    if (!status) return
+    const delay = setTimeout(() => set(''), 1900)
+    return () => clearTimeout(delay)
+  }, [status])
+  return (
+    <span className="copy-action">
+      <Icon
+        label={status || label}
+        onClick={() =>
+          navigator.clipboard.writeText(text).then(
+            () => set('복사됨'),
+            () => set('복사 실패'),
+          )
+        }
+      >
+        {status === '복사됨' ? <Check /> : <Copy />}
+      </Icon>
+      {status && <small role="status">{status}</small>}
+    </span>
+  )
+}
+// Markdown is tokenized, never injected. No remote images, raw HTML or executable URLs.
+function blocks(tokens: Token[], depth = 0): ReactNode {
+  if (depth > 16) return tokens.map((t) => t.raw).join('')
+  function render(t: Token): ReactNode {
+    const inner = () =>
+      'tokens' in t && t.tokens ? blocks(t.tokens, depth + 1) : 'text' in t ? String(t.text) : t.raw
+    switch (t.type) {
+      case 'space':
+        return null
+      case 'text':
+      case 'escape':
+        return inner()
+      case 'paragraph':
+        return <p>{inner()}</p>
+      case 'strong':
+        return <strong>{inner()}</strong>
+      case 'em':
+        return <em>{inner()}</em>
+      case 'del':
+        return <del>{inner()}</del>
+      case 'heading':
+        return t.depth < 3 ? <h2>{inner()}</h2> : <h3>{inner()}</h3>
+      case 'hr':
+        return <hr />
+      case 'br':
+        return <br />
+      case 'codespan':
+        return <code>{t.text}</code>
+      case 'code':
+        return (
+          <div className="codeblock">
+            <div>
+              <span>{t.lang?.split(' ')[0] || '코드'}</span>
+              <CopyText text={t.text} label="코드 복사" />
+            </div>
+            <pre>
+              <code>{t.text}</code>
+            </pre>
+          </div>
+        )
+      case 'blockquote':
+        return <blockquote>{inner()}</blockquote>
+      case 'list': {
+        const items = (t as Tokens.List).items.map((it, i) => (
+          <li key={i}>
+            {it.task ? (it.checked ? '☑ ' : '☐ ') : null}
+            {blocks(it.tokens, depth + 1)}
+          </li>
+        ))
+        return t.ordered ? <ol start={Number(t.start)}>{items}</ol> : <ul>{items}</ul>
+      }
+      case 'table': {
+        const table = t as Tokens.Table
+        return (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  {table.header.map((v, i) => (
+                    <th key={i}>{blocks(v.tokens, depth + 1)}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {table.rows.map((row, i) => (
+                  <tr key={i}>
+                    {row.map((v, j) => (
+                      <td key={j}>{blocks(v.tokens, depth + 1)}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      }
+      case 'link':
+        return (
+          <span className="answer-link" title={t.href}>
+            {inner()}
+            {t.href !== t.text && <CopyText label="링크 복사" text={t.href} />}
+          </span>
+        )
+      default:
+        return t.raw
+    }
+  }
+  return tokens.map((t, i) => <Fragment key={i}>{render(t)}</Fragment>)
+}
+export const Reply = memo(function Reply({ text }: { text: string }) {
+  let result: ReactNode
+  try {
+    result = text.length > 150000 ? text : blocks(marked.lexer(text, { gfm: true, breaks: true }))
+  } catch {
+    result = text
+  }
+  return (
+    <div className="answer">
+      {result}
+      <div className="answer-buttons">
+        <CopyText text={text} label="답변 복사" />
+      </div>
+    </div>
+  )
+})
+export function Working({ run, follow }: { run: Run; follow: () => void }) {
+  const [live, set] = useState<Progress>()
+  const [now, tick] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => tick(Date.now()), 1000)
+    const abort = new AbortController()
+    async function read() {
+      const response = await fetch('/api/progress/' + run.id, {
+        headers: { 'X-Orbit-Client': '1' },
+        signal: abort.signal,
+      })
+      if (!response.ok || !response.body) return
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+      let buffer = ''
+      try {
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) return
+          buffer += value
+          const lines = buffer.split('\n')
+          buffer = lines.pop()!
+          if (lines.length) set(JSON.parse(lines.at(-1)!))
+        }
+      } finally {
+        void reader.cancel().catch(() => {})
+      }
+    }
+    if (run.phase === 'running') void read().catch(() => {})
+    return () => {
+      abort.abort()
+      clearInterval(timer)
+    }
+  }, [run.id, run.phase])
+  useEffect(() => {
+    if (live) follow()
+  }, [live])
+  const seconds = Math.floor(Math.max(0, now - run.created) / 1000)
+  return (
+    <div className="answer streaming">
+      {live?.text && <p className="copy">{live.text}</p>}
+      <div className="working">
+        <LoaderCircle className="spin" />
+        {live?.tool ? live.tool + ' 실행 중' : live?.text ? '답변 작성 중' : '작업 중'}
+        {live?.actions ? ' · 도구 ' + live.actions + '회' : ''}
+        <time>
+          {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+        </time>
+      </div>
+    </div>
+  )
+}

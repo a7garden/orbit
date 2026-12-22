@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, Check, Folder, UserRound } from 'lucide-react'
 import { Access, Appearance, Environment, FolderPicker, preference } from './device.tsx'
+import { MarkPicker, readIcon } from './marks.tsx'
 import { ErrorNote, useOrbit } from './ui.tsx'
 
 const steps = ['작업 환경', 'Mac 권한', '시작하기']
@@ -78,12 +79,19 @@ export function Setup({ connected }: { connected: boolean }) {
       project
         ? {
             type: 'project.add',
+            icon: readIcon(data, true),
             id: String(data.get('name')).trim(),
             folder: String(data.get('folder')).trim(),
             packs: [],
             group: null,
           }
-        : { type: 'staff.add', name: name.trim(), role: role.trim(), project: null },
+        : {
+            type: 'staff.add',
+            name: name.trim(),
+            role: role.trim(),
+            project: null,
+            icon: readIcon(data, false),
+          },
     )
     if (id) finish(project ? 'project' : 'thread', id)
   }
@@ -131,10 +139,10 @@ export function Setup({ connected }: { connected: boolean }) {
           {step === 0 ? (
             <>
               <p>
-                직원과 나눈 대화와 작업 기록은 이 Mac에 저장됩니다.{' '}
+                봇과 나눈 대화와 작업 기록은 이 Mac에 저장됩니다.{' '}
                 {state.serveUrl
                   ? '다른 기기에서도 같은 대화를 이어갈 수 있어요.'
-                  : '직원과 프로젝트별로 대화를 이어갈 수 있어요.'}
+                  : '봇과 프로젝트별로 대화를 이어갈 수 있어요.'}
               </p>
               <Environment />
               <Appearance />
@@ -142,7 +150,7 @@ export function Setup({ connected }: { connected: boolean }) {
           ) : step === 1 ? (
             <>
               <p>
-                직원이 Mac 앱을 보고 조작할 때만 두 권한이 필요해요. 대화와 프로젝트 작업은 권한 없이도 시작할
+                봇이 Mac 앱을 보고 조작할 때만 두 권한이 필요해요. 대화와 프로젝트 작업은 권한 없이도 시작할
                 수 있어요.
               </p>
               <Access />
@@ -152,7 +160,7 @@ export function Setup({ connected }: { connected: boolean }) {
               <p>
                 {project
                   ? '작업할 폴더를 연결하면 그 안에서 여러 대화를 시작할 수 있어요.'
-                  : '직원마다 대화 하나와 전용 작업 폴더를 만듭니다. 역할은 나중에도 바꿀 수 있어요.'}
+                  : '봇마다 대화 하나와 전용 작업 폴더를 만듭니다. 역할은 나중에도 바꿀 수 있어요.'}
               </p>
               <div className="segment kind" role="group" aria-label="시작 방식">
                 <button
@@ -162,8 +170,7 @@ export function Setup({ connected }: { connected: boolean }) {
                     choose(false)
                   }}
                 >
-                  <UserRound />
-                  직원 추가
+                  <UserRound />봇 추가
                 </button>
                 <button
                   aria-pressed={project}
@@ -193,8 +200,12 @@ export function Setup({ connected }: { connected: boolean }) {
                       </button>
                     ))}
                   </div>
+                  <MarkPicker
+                    seed={name}
+                    preset={name === '개발자' ? '12:0' : name === '리서처' ? 'crew:1' : 'crew:0'}
+                  />
                   <label>
-                    직원 이름
+                    봇 이름
                     <input
                       disabled={project}
                       required
@@ -216,6 +227,7 @@ export function Setup({ connected }: { connected: boolean }) {
                   </label>
                 </div>
                 <fieldset hidden={!project} disabled={!project}>
+                  <MarkPicker project preset="0:7" />
                   <ProjectFields />
                 </fieldset>
               </form>
@@ -242,7 +254,7 @@ export function Setup({ connected }: { connected: boolean }) {
                 form="first-task"
                 disabled={!connected || busy || (!project && (!name.trim() || !role.trim()))}
               >
-                {project ? '폴더 연결하기' : '직원 추가하고 대화하기'}
+                {project ? '폴더 연결하기' : '봇 추가하고 대화하기'}
                 <ArrowRight />
               </button>
             ) : (

@@ -16,10 +16,11 @@ import {
 } from 'lucide-react'
 import { useOrbit } from './ui.tsx'
 
-type Action = 'folder' | 'accessibility' | 'screen' | 'driver'
+type Action = 'folder' | 'accessibility' | 'screen' | 'driver' | { grip: [number, number] }
 type Bridge = { postMessage: (action: Action) => Promise<unknown> }
 export const mac = (window as Window & { webkit?: { messageHandlers?: { orbitMac?: Bridge } } }).webkit
   ?.messageHandlers?.orbitMac
+if (mac) document.documentElement.classList.add('native')
 const local =
   location.hostname === '127.0.0.1' && /Macintosh/.test(navigator.userAgent) && !navigator.maxTouchPoints
 

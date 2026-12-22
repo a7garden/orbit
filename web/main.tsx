@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ChevronRight,
   Clock3,
-  Folder,
+  MessageSquare,
   FolderPlus,
   History,
   Inbox,
@@ -16,9 +16,11 @@ import {
   Settings,
   X,
 } from 'lucide-react'
-import { active, type Command, type View } from '../shared/model.ts'
+import { active, type Command, type View, type Project } from '../shared/model.ts'
 import { Avatar, Context, ErrorNote, Icon, useOrbit, type Page, type Sheet } from './ui.tsx'
-import { Chat, ThreadTools } from './chat.tsx'
+import { Chat } from './chat.tsx'
+import { Workbench, WindowTabs } from './workbench.tsx'
+import { ProjectMark } from './marks.tsx'
 import { Operations, Automations } from './operations.tsx'
 import { GroupPage, ProjectPage, Settings as Preferences } from './projects.tsx'
 import { Forms } from './forms.tsx'
@@ -26,6 +28,7 @@ import { Setup } from './setup.tsx'
 import { preference } from './device.tsx'
 import './style.css'
 import './setup.css'
+import './bench.css'
 
 const labels: Record<Page, string> = {
   inbox: '받은함',
@@ -77,6 +80,47 @@ function NavItem({
   )
 }
 
+function ProjectBranch({ project: p }: { project: Project }) {
+  const { state, edit, page, current } = useOrbit()
+  const sessions = state.threads.filter((t) => t.project === p.id && t.kind === 'project' && !t.archived)
+  const [expanded, set] = useState(() => preference('project:' + p.id) !== 'closed')
+  useEffect(() => {
+    if (page === 'thread' && sessions.some((t) => t.id === current)) set(true)
+  }, [page, current])
+  return (
+    <div className="proj-tree">
+      <div className="tree-head">
+        <Icon
+          label={p.id + (expanded ? ' 접기' : ' 펼치기')}
+          aria-expanded={expanded}
+          onClick={() => {
+            preference('project:' + p.id, expanded ? 'closed' : 'open')
+            set(!expanded)
+          }}
+        >
+          <ChevronRight />
+        </Icon>
+        <NavItem page="project" id={p.id} label={p.id} icon={<ProjectMark project={p} />} />
+        <Icon label={p.id + ' 새 대화'} onClick={() => edit({ kind: 'session', project: p.id })}>
+          <Plus />
+        </Icon>
+      </div>
+      {expanded && sessions.length > 0 && (
+        <div className="branch-chats">
+          {sessions.map((t) => (
+            <NavItem key={t.id} page="thread" id={t.id} label={t.name} icon={<MessageSquare />}>
+              {t.paused ? (
+                <Pause />
+              ) : state.runs.some((r) => r.thread === t.id && active(r.phase)) ? (
+                <span className="pulse" />
+              ) : null}
+            </NavItem>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 function Folders({ parent = null }: { parent?: string | null }) {
   const { state } = useOrbit()
   return (
@@ -94,7 +138,7 @@ function Folders({ parent = null }: { parent?: string | null }) {
       {state.projects
         .filter((p) => p.group_id === parent)
         .map((p) => (
-          <NavItem key={p.id} page="project" id={p.id} label={p.id} icon={<Folder />} />
+          <ProjectBranch key={p.id} project={p} />
         ))}
     </>
   )
@@ -123,8 +167,8 @@ function Sidebar({ close }: { close: () => void }) {
         <NavItem label="자동화" icon={<Clock3 />} page="automation" />
         <NavItem label="작업 기록" icon={<History />} page="history" />
         <div className="category">
-          <span>직원</span>
-          <Icon label="직원 추가" onClick={() => edit({ kind: 'staff' })}>
+          <span>봇</span>
+          <Icon label="봇 추가" onClick={() => edit({ kind: 'staff' })}>
             <Plus />
           </Icon>
         </div>
@@ -139,7 +183,7 @@ function Sidebar({ close }: { close: () => void }) {
         ))}
         {!people.length && (
           <button className="nav understated" onClick={() => edit({ kind: 'staff' })}>
-            <Plus />첫 직원 추가
+            <Plus />첫 봇 추가
           </button>
         )}
         <div className="category">
@@ -213,6 +257,7 @@ function App() {
   const [{ page, current }, navigate] = useState(route)
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [busy, setBusy] = useState(false)
+  const [controls, setControls] = useState<HTMLDivElement | null>(null)
   const sending = useRef(false)
   const [error, warn] = useState('')
   const [connected, connect] = useState(true)
@@ -344,6 +389,7 @@ function App() {
       value={{
         state,
         page,
+        sheet,
         current,
         go,
         edit,
@@ -366,37 +412,25 @@ function App() {
             <button aria-label="사이드바 닫기" className="veil" onClick={() => toggle(false)} />
           )}
           <main inert={open && compact}>
-            <header className="topbar">
-              <Icon label="사이드바 전환" onClick={() => toggle(!open)}>
-                <PanelLeft />
-              </Icon>
-              {thread ? (
-                <>
-                  <Avatar thread={thread} />
-                  <b className="truncate">{thread.name}</b>
-                  <div className="tools">
-                    <ThreadTools thread={thread} />
-                  </div>
-                </>
-              ) : (
-                <>
-                  <span>{['group', 'project'].includes(page) ? labels[page] : 'orbit'}</span>
-                  <ChevronRight />
-                  <b className="truncate">
-                    {page === 'settings' ? labels.settings : current || labels[page]}
-                  </b>
-                </>
-              )}
-            </header>
+            <WindowTabs
+              controls={setControls}
+              label={page === 'settings' ? labels.settings : current || labels[page]}
+              toggle={() => toggle(!open)}
+            />
             {!connected && (
               <div className="error" role="status">
                 서버에 다시 연결하는 중입니다.<button onClick={refresh}>새로고침</button>
               </div>
             )}
             {!sheet && <ErrorNote />}
-            <div className="content" key={page === 'settings' ? page : page + '-' + current}>
+            <Workbench
+              controls={controls}
+              key={page === 'settings' ? page : page + '-' + current}
+              thread={thread}
+              project={state.projects.find((p) => p.id === (page === 'project' ? current : thread?.project))}
+            >
               <Body />
-            </div>
+            </Workbench>
           </main>
           {sheet && <Forms sheet={sheet} key={sheet.kind} />}
         </div>

@@ -3,6 +3,7 @@ import { Folder, Plus } from 'lucide-react'
 import { dayNames, type Schedule, type Command } from '../shared/model.ts'
 import { Dialog, Save, type Sheet, useOrbit, Switcher } from './ui.tsx'
 import { Access } from './device.tsx'
+import { MarkPicker, readIcon, ProjectMark } from './marks.tsx'
 import { ProjectFields } from './setup.tsx'
 import { RunDetail } from './operations.tsx'
 
@@ -99,11 +100,12 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
   let save = '저장'
   switch (s.kind) {
     case 'staff':
-      title = s.staff ? '직원 설정' : '직원 추가'
-      if (!s.staff) save = '직원 추가'
+      title = s.staff ? '봇 설정' : '봇 추가'
+      if (!s.staff) save = '봇 추가'
       fields = (
         <>
-          <Name value={s.staff?.name} label="직원 이름" placeholder="예: 운영실장" />
+          <MarkPicker original={s.staff?.icon} seed={s.staff?.name} preset={s.staff ? undefined : 'crew:0'} />
+          <Name value={s.staff?.name} label="봇 이름" placeholder="예: 운영실장" />
           <label>
             어떤 일을 맡길까요?
             <textarea
@@ -134,22 +136,22 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
                 </>
               ) : (
                 <button type="button" className="plain" onClick={() => confirm(true)}>
-                  직원 보관
+                  봇 보관
                 </button>
               )}
             </div>
           ) : null}
           {s.staff ? (
             <p className="hint">
-              작업 위치 · {s.staff.project ?? '직원 전용 폴더'}
+              작업 위치 · {s.staff.project ?? '봇 전용 폴더'}
               <br />
               역할을 바꿔도 대화 기록은 유지됩니다.
             </p>
           ) : (
             <label>
               작업 위치
-              <select name="project">
-                <option value="">직원 전용 폴더</option>
+              <select name="project" defaultValue={s.project ?? ''}>
+                <option value="">봇 전용 폴더</option>
                 {state.projects.map((p) => (
                   <option key={p.id}>{p.id}</option>
                 ))}
@@ -167,6 +169,12 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
       if (!s.project) save = '폴더 추가'
       fields = (
         <>
+          <MarkPicker
+            project
+            original={s.project?.icon}
+            seed={s.project?.id}
+            preset={s.project ? undefined : '0:7'}
+          />
           {s.project ? (
             <>
               <Name value={s.project.id} locked label="프로젝트 이름" />
@@ -218,13 +226,17 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
         </>
       )
       break
+    case 'rename':
+      title = '대화 이름 변경'
+      fields = <Name label="대화 이름" value={s.thread.name} />
+      break
     case 'session':
       title = '프로젝트 대화 시작'
       save = '대화 시작'
       fields = (
         <>
           <span className="line">
-            <Folder />
+            <ProjectMark project={state.projects.find((p) => p.id === s.project) ?? { id: s.project }} />
             {s.project}
           </span>
           <Name label="대화 이름" placeholder="예: 입력 처리 개선" />
@@ -238,19 +250,23 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
     const group = field(data, 'group') || null
     const instructions = field(data, 'instructions')
     const packs = data.getAll('packs').map(String)
+    const icon = readIcon(data, s.kind === 'project')
     let command: Command
     switch (s.kind) {
+      case 'rename':
+        command = { type: 'project.renameChat', id: s.thread.id, name }
+        break
       case 'staff': {
         const role = field(data, 'role')
         command = s.staff
-          ? { type: 'staff.edit', id: s.staff.id, name, role }
-          : { type: 'staff.add', name, role, project: field(data, 'project') || null }
+          ? { type: 'staff.edit', id: s.staff.id, name, role, icon }
+          : { type: 'staff.add', name, role, icon, project: field(data, 'project') || null }
         break
       }
       case 'project':
         command = s.project
-          ? { type: 'project.edit', id: name, group, packs }
-          : { type: 'project.add', id: name, folder: field(data, 'folder'), group, packs }
+          ? { type: 'project.edit', id: name, group, packs, icon }
+          : { type: 'project.add', id: name, folder: field(data, 'folder'), group, packs, icon }
         break
       case 'group':
         command = { type: s.group ? 'group.edit' : 'group.add', id: name, instructions, parent: group }
@@ -267,6 +283,7 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
     const id = await execute(command)
     if (!id) return
     if (s.kind === 'session' || s.kind === 'staff') go('thread', id)
+    else if (s.kind === 'project' && s.project) edit(null)
     else if (s.kind === 'project' || s.kind === 'group') go(s.kind, id)
     else edit(null)
   }
@@ -316,17 +333,16 @@ function AutomationForm({ sheet: s }: { sheet: Extract<Sheet, { kind: 'automatio
     <Dialog title={a ? '자동화 수정' : '자동화 만들기'}>
       {!employees.length ? (
         <>
-          <p>자동화를 담당할 직원을 먼저 추가하세요.</p>
+          <p>자동화를 담당할 봇을 먼저 추가하세요.</p>
           <button className="primary" onClick={() => edit({ kind: 'staff' })}>
-            <Plus />
-            직원 추가
+            <Plus />봇 추가
           </button>
         </>
       ) : (
         <form onSubmit={submit}>
           <Name label="업무 이름" value={a?.name} placeholder="예: 일일 업무 보고" />
           <label>
-            담당 직원
+            담당 봇
             <select name="thread" required defaultValue={a?.thread ?? s.thread}>
               {employees.map((t) => (
                 <option value={t.id} key={t.id}>
@@ -396,7 +412,7 @@ function AutomationForm({ sheet: s }: { sheet: Extract<Sheet, { kind: 'automatio
             <input type="checkbox" checked={approval} onChange={(e) => ask(e.target.checked)} />
             실행 전 받은함에서 승인받기
           </label>
-          {!approval && <small>담당 직원에게 승인 없이 바로 요청을 보냅니다.</small>}
+          {!approval && <small>담당 봇에게 승인 없이 바로 요청을 보냅니다.</small>}
           {a && (
             <small>저장하면 이 자동화의 대기 중인 요청이 취소됩니다. 이미 시작한 작업은 계속됩니다.</small>
           )}

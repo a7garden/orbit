@@ -1,8 +1,10 @@
+import { ProjectMark } from './marks.tsx'
 import { Access, Appearance, Environment, Remote } from './device.tsx'
 import { useState } from 'react'
 import { ChevronRight, Folder, Layers3, MessagesSquare, Pencil, Plus, SlidersHorizontal } from 'lucide-react'
 import { layers, type Group, type Layer, type Project } from '../shared/model.ts'
-import { Avatar, Icon, useOrbit } from './ui.tsx'
+import { CopyText } from './reply.tsx'
+import { Avatar, Icon, Time, useOrbit } from './ui.tsx'
 
 function Layers({ items }: { items: Layer[] }) {
   return items.length ? (
@@ -22,32 +24,90 @@ function Layers({ items }: { items: Layer[] }) {
 export function ProjectPage({ project: p }: { project: Project }) {
   const { state, edit, go } = useOrbit()
   const sessions = state.threads.filter((t) => t.project === p.id && !t.archived)
+  const [query, search] = useState('')
+  const latest = new Map(state.runs.map((r) => [r.thread, r]))
+  const shown = sessions
+    .filter((t) => t.name.toLowerCase().includes(query.toLowerCase().trim()))
+    .sort((a, b) => (latest.get(b.id)?.created ?? 0) - (latest.get(a.id)?.created ?? 0))
   return (
-    <article className="page">
-      <header className="heading">
-        <h1>{p.id}</h1>
+    <article className="page project-page">
+      <header className="project-hero">
+        <button
+          className="plain project-emblem"
+          aria-label="프로젝트 아이콘 편집"
+          onClick={() => edit({ kind: 'project', project: p })}
+        >
+          <ProjectMark project={p} />
+        </button>
+        <div>
+          {p.group_id && (
+            <button className="plain parent-link" onClick={() => go('group', p.group_id!)}>
+              {p.group_id}
+              <ChevronRight />
+            </button>
+          )}
+          <h1>{p.id}</h1>
+        </div>
         <Icon label="프로젝트 설정" onClick={() => edit({ kind: 'project', project: p })}>
           <SlidersHorizontal />
         </Icon>
       </header>
-      <p className="path">{p.folder}</p>
+      <div className="location project-loc">
+        <span>{p.folder}</span>
+        <CopyText label="프로젝트 경로 복사" text={p.folder} />
+      </div>
       <section>
         <div className="subhead">
-          <h2>대화</h2>
-          <button className="primary" onClick={() => edit({ kind: 'session', project: p.id })}>
-            <Plus />새 대화
-          </button>
-        </div>
-        {sessions.length ? (
-          sessions.map((t) => (
-            <button className="link-row" key={t.id} onClick={() => go('thread', t.id)}>
-              {t.kind === 'staff' ? <Avatar thread={t} /> : <MessagesSquare />}
-              <span>{t.name}</span>
-              <ChevronRight />
+          <h2>
+            대화 <small>{sessions.length}</small>
+          </h2>
+          <div className="actions">
+            <button onClick={() => edit({ kind: 'staff', project: p.id })}>봇 추가</button>
+            <button className="primary" onClick={() => edit({ kind: 'session', project: p.id })}>
+              <Plus />새 대화
             </button>
-          ))
+          </div>
+        </div>
+        {sessions.length > 3 && (
+          <input
+            type="search"
+            aria-label="대화 찾기"
+            placeholder="대화 이름 검색"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+        )}
+        {shown.length ? (
+          shown.map((t) => {
+            const run = latest.get(t.id)
+            return (
+              <div className="project-chat" key={t.id}>
+                <button className="link-row" onClick={() => go('thread', t.id)}>
+                  {t.kind === 'staff' ? <Avatar thread={t} /> : <MessagesSquare />}
+                  <span className="row-text">
+                    <b>{t.name}</b>
+                    <small>
+                      {t.paused ? '일시 정지 · ' : ''}
+                      {run?.title || run?.prompt || t.role || '새 대화'}
+                    </small>
+                  </span>
+                  {run && <Time at={run.created} />}
+                </button>
+                <Icon
+                  label={t.name + (t.kind === 'staff' ? ' 봇 설정' : ' 이름 변경')}
+                  onClick={() =>
+                    edit(t.kind === 'staff' ? { kind: 'staff', staff: t } : { kind: 'rename', thread: t })
+                  }
+                >
+                  <Pencil />
+                </Icon>
+              </div>
+            )
+          })
         ) : (
-          <p className="hint">같은 폴더에서 대화를 여러 개 열 수 있습니다.</p>
+          <p className="hint">
+            {query ? '일치하는 대화가 없습니다.' : '새 대화나 이 폴더에서 작업할 봇을 추가하세요.'}
+          </p>
         )}
       </section>
       <section>
@@ -102,7 +162,7 @@ export function GroupPage({ group: g }: { group: Group }) {
           .filter((p) => p.group_id === g.id)
           .map((p) => (
             <button className="link-row" key={p.id} onClick={() => go('project', p.id)}>
-              <Folder />
+              <ProjectMark project={p} />
               <span>{p.id}</span>
               <ChevronRight />
             </button>
@@ -158,7 +218,7 @@ export function Settings() {
         <section>
           <h2>Mac 앱 제어</h2>
           <p className="hint">
-            {state.tools?.cua ? 'Cua Driver ' + state.tools.cua + ' · ' : ''}직원에게 Mac 앱 조작을 맡길 때만
+            {state.tools?.cua ? 'Cua Driver ' + state.tools.cua + ' · ' : ''}봇에게 Mac 앱 조작을 맡길 때만
             필요합니다. 앱을 지정한 요청은 실행 전에 따로 승인합니다.
           </p>
           <Access />
@@ -166,7 +226,7 @@ export function Settings() {
       )}
       {tab === '보관함' && (
         <section>
-          <h2>보관한 직원</h2>
+          <h2>보관한 봇</h2>
           {state.threads
             .filter((t) => t.archived)
             .map((t) => (
@@ -183,15 +243,13 @@ export function Settings() {
                 </button>
               </div>
             ))}
-          <small>
-            {archived ? '복원해도 자동화는 일시 정지 상태로 남습니다.' : '보관한 직원이 없습니다.'}
-          </small>
+          <small>{archived ? '복원해도 자동화는 일시 정지 상태로 남습니다.' : '보관한 봇이 없습니다.'}</small>
         </section>
       )}
       <section hidden={tab !== '지침과 규칙'}>
         <h2>전체 지침</h2>
         <label>
-          <small>모든 직원과 프로젝트의 새 요청에 적용합니다. 도구 권한을 부여하지는 않습니다.</small>
+          <small>모든 봇과 프로젝트의 새 요청에 적용합니다. 도구 권한을 부여하지는 않습니다.</small>
           <textarea
             rows={5}
             maxLength={12000}

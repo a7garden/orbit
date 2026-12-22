@@ -28,7 +28,15 @@ const automation = z.strictObject({
   schedule,
   approval: z.boolean(),
 })
-const membership = { group: nullableName, packs: z.array(name).max(12).default([]) }
+// Presets are stable glyph / palette pairs. Uploaded artwork is normalized in the client.
+const icon = z
+  .string()
+  .max(65536)
+  .regex(/^(?:(?:[0-9]|1[0-7]):[0-9]|data:image\/png;base64,[A-Za-z0-9+/]+={0,2})$/)
+  .nullable()
+  .optional()
+const botIcon = z.union([icon, z.string().regex(/^crew:[0-8]$/)])
+const membership = { group: nullableName, packs: z.array(name).max(12).default([]), icon }
 export const command = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('global.save'), instructions: text }),
   z.strictObject({ type: z.literal('group.add'), id: name, parent: nullableName, instructions: text }),
@@ -41,11 +49,12 @@ export const command = z.discriminatedUnion('type', [
     ...membership,
   }),
   z.strictObject({ type: z.literal('project.edit'), id: name, ...membership }),
-  z.strictObject({ type: z.literal('staff.add'), name, role: prompt, project: nullableName }),
-  z.strictObject({ type: z.literal('staff.edit'), id, name, role: prompt }),
+  z.strictObject({ type: z.literal('staff.add'), name, role: prompt, project: nullableName, icon: botIcon }),
+  z.strictObject({ type: z.literal('staff.edit'), id, name, role: prompt, icon: botIcon }),
   z.strictObject({ type: z.literal('staff.archive'), id, archived: z.boolean() }),
   z.strictObject({ type: z.literal('thread.pause'), id, paused: z.boolean() }),
   z.strictObject({ type: z.literal('project.session'), name, project: name }),
+  z.strictObject({ type: z.literal('project.renameChat'), id, name }),
   z.strictObject({
     type: z.literal('message.send'),
     thread: id,
@@ -69,9 +78,16 @@ export type Command = z.infer<typeof command>
 export type AutomationInput = z.infer<typeof automation>
 export type Group = { id: string; instructions: string; parent: string | null }
 export type Pack = Pick<Group, 'id' | 'instructions'>
-export type Project = { id: string; folder: string; group_id: string | null; packs: string[] }
+export type Project = {
+  icon?: string | null
+  id: string
+  folder: string
+  group_id: string | null
+  packs: string[]
+}
 export type Thread = {
   id: string
+  icon?: string | null
   kind: 'staff' | 'project'
   name: string
   role: string
@@ -114,6 +130,8 @@ export type HostTools = {
   accessibility?: boolean | null
   screen?: boolean | null
 }
+export type Progress = { text: string; tool: string | null; actions: number }
+export type FileListView = { entries: { name: string; folder: boolean }[]; truncated: boolean }
 export type View = {
   mode: 'offline' | 'roam' | 'preview' | 'pi'
   tools?: HostTools

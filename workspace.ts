@@ -36,7 +36,9 @@ function directory(folder: string) {
 type AutomationRow = Omit<Automation, 'schedule'> & { schedule: string }
 type Target = Thread & { session: string | null }
 const asAutomation = (r: AutomationRow): Automation => ({ ...r, schedule: JSON.parse(r.schedule) })
-const threadFields = 'id,kind,name,role,project,paused,archived'
+const threadMark = "(SELECT icon FROM marks WHERE owner='bot:' || threads.id) AS icon"
+const projectFields = "projects.*, (SELECT icon FROM marks WHERE owner='project:' || projects.id) AS icon"
+const threadFields = 'id,kind,name,role,project,paused,archived,' + threadMark
 
 export class Workspace {
   #db: DatabaseSync
@@ -49,6 +51,34 @@ export class Workspace {
     if (!this.#all<{ name: string }>('PRAGMA table_info(threads)').some((c) => c.name === 'archived')) {
       this.#db.exec('ALTER TABLE threads ADD COLUMN archived INTEGER NOT NULL DEFAULT 0')
     }
+  }
+  #mark(owner: string, icon?: string | null) {
+    if (icon === undefined) return
+    if (icon === null) {
+      this.#write('DELETE FROM marks WHERE owner=?', owner)
+      return
+    }
+    let picture: Buffer | null = null
+    if (icon.startsWith('data:')) {
+      picture = Buffer.from(icon.slice(icon.indexOf(',') + 1), 'base64')
+      if (
+        picture.length < 45 ||
+        picture.length > 49152 ||
+        picture.toString('hex', 0, 16) !== '89504e470d0a1a0a0000000d49484452' ||
+        picture.readUInt32BE(16) !== 96 ||
+        picture.readUInt32BE(20) !== 96 ||
+        picture.toString('hex', picture.length - 8) !== '49454e44ae426082'
+      )
+        throw new InputError('아이콘을 읽지 못했습니다. 다른 이미지를 선택하세요.')
+      icon = 'pic:' + randomUUID()
+    }
+    this.#write('INSERT OR REPLACE INTO marks(owner,icon,picture) VALUES(?,?,?)', owner, icon, picture)
+  }
+  picture(id: string) {
+    return this.#all<{ picture: Uint8Array }>(
+      'SELECT picture FROM marks WHERE icon=?',
+      ['pic:', id].join(''),
+    )[0]?.picture
   }
   close() {
     this.#db.close()
@@ -90,7 +120,10 @@ export class Workspace {
     this.#write('INSERT INTO projects VALUES (?, ?, ?)', required(id), directory(folder), group)
   }
   project(id: string) {
-    const project = this.#one<Project>('SELECT * FROM projects WHERE id = ?', required(id))
+    const project = this.#one<Project>(
+      'SELECT ' + projectFields + ' FROM projects WHERE id = ?',
+      required(id),
+    )
     const groups = this.#all<Group>(
       `
       WITH RECURSIVE lineage(id, parent, instructions, depth) AS (
@@ -117,7 +150,7 @@ export class Workspace {
     }
   }
   target(id: string) {
-    return this.#one<Target>('SELECT * FROM threads WHERE id=?', id)
+    return this.#one<Target>('SELECT threads.*,' + threadMark + ' FROM threads WHERE id=?', id)
   }
   run(id: string) {
     return this.#one<Run>('SELECT * FROM runs WHERE id=?', id)
@@ -136,7 +169,7 @@ export class Workspace {
       mode,
       earlier,
       ...this.#rules(),
-      projects: this.#all<Project>('SELECT * FROM projects ORDER BY id').map((p) => ({
+      projects: this.#all<Project>('SELECT ' + projectFields + ' FROM projects ORDER BY id').map((p) => ({
         ...p,
         packs: this.#packs(p.id),
       })),
@@ -156,7 +189,7 @@ export class Workspace {
   #context(thread: Thread, nativeApp?: string | null) {
     const project = thread.project ? this.project(thread.project) : undefined
     const source = layers(this.#rules(), project)
-    if (thread.role) source.unshift({ label: '직원 · ' + thread.name, instructions: thread.role })
+    if (thread.role) source.unshift({ label: '봇 · ' + thread.name, instructions: thread.role })
     if (project) source.push({ label: '프로젝트 · ' + project.id, instructions: project.folder })
     const context = source
       .filter((s) => s.instructions)
@@ -204,6 +237,7 @@ export class Workspace {
             this.#write('UPDATE projects SET group_id=? WHERE id=?', c.group, c.id)
             this.#write('DELETE FROM membership WHERE project=?', c.id)
           }
+          this.#mark('project:' + c.id, c.icon)
           for (const pack of c.packs) this.#write('INSERT INTO membership VALUES (?,?)', c.id, pack)
           return c.id
         case 'staff.add':
@@ -218,19 +252,25 @@ export class Workspace {
             staff ? c.role : '',
             c.project,
           )
+          if (staff) this.#mark('bot:' + id, c.icon)
           return id
         }
+        case 'project.renameChat':
+          if (!this.#write("UPDATE threads SET name=? WHERE id=? AND kind='project'", c.name, c.id))
+            throw new InputError('프로젝트 대화를 찾을 수 없습니다.')
+          return c.id
         case 'staff.edit':
           if (
             !this.#write("UPDATE threads SET name=?,role=? WHERE id=? AND kind='staff'", c.name, c.role, c.id)
           ) {
-            throw new InputError('직원을 찾을 수 없습니다.')
+            throw new InputError('봇을 찾을 수 없습니다.')
           }
+          this.#mark('bot:' + c.id, c.icon)
           return c.id
         case 'staff.archive': {
           const t = this.target(c.id)
           if (t.kind !== 'staff' || !!t.archived === c.archived)
-            throw new InputError('직원 상태를 다시 확인하세요.')
+            throw new InputError('봇 상태를 다시 확인하세요.')
           if (c.archived) {
             const pending = this.#all(
               "SELECT 1 FROM runs WHERE thread=? AND phase IN ('approval','queued','starting','running')",
@@ -248,7 +288,7 @@ export class Workspace {
           return c.id
         }
         case 'thread.pause':
-          if (this.target(c.id).archived) throw new InputError('보관된 직원입니다. 설정에서 복원하세요.')
+          if (this.target(c.id).archived) throw new InputError('보관된 봇입니다. 설정에서 복원하세요.')
           this.#write('UPDATE threads SET paused=? WHERE id=?', Number(c.paused), c.id)
           return c.id
         case 'message.send':
@@ -257,7 +297,7 @@ export class Workspace {
           return this.#saveAutomation(c, now)
         case 'automation.pause': {
           const a = this.#automation(c.id)
-          if (this.target(a.thread).archived) throw new InputError('담당 직원을 먼저 복원하세요.')
+          if (this.target(a.thread).archived) throw new InputError('담당 봇을 먼저 복원하세요.')
           const due = c.paused ? null : nextDue(a.schedule, now)
           if (!c.paused && a.schedule.kind === 'once' && !due)
             throw new InputError('지난 예약입니다. 실행 시각을 수정하세요.')
@@ -276,7 +316,7 @@ export class Workspace {
           if (c.decision === 'reject') this.finish(c.id, 'rejected', null, now)
           else {
             const thread = this.target(run.thread)
-            if (thread.paused) throw new InputError('직원을 재개한 뒤 승인하세요.')
+            if (thread.paused) throw new InputError('봇을 재개한 뒤 승인하세요.')
             if (this.#context(thread, run.native_app) !== run.context)
               throw new InputError('지침이 바뀌었습니다. 반려 후 다시 실행하세요.')
             this.#write("UPDATE runs SET phase='queued',unread=0 WHERE id=?", c.id)
@@ -304,7 +344,7 @@ export class Workspace {
 
   #saveAutomation(c: AutomationInput, now: number) {
     if (this.target(c.thread).archived || this.target(c.thread).kind !== 'staff')
-      throw new InputError('담당 직원을 선택하세요.')
+      throw new InputError('담당 봇을 선택하세요.')
     const id = c.id ?? randomUUID()
     const current = c.id ? this.#automation(id) : null
     const due = nextDue(c.schedule, now)

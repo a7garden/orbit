@@ -1,10 +1,30 @@
 import AppKit
 import WebKit
+import UniformTypeIdentifiers
+
+// Keep native window buttons, full-screen and the system window manager. Only the
+// free section of the title strip accepts a window drag, never a tab or editor.
+@MainActor
+private final class OrbitWindow: NSWindow {
+    var grip: ClosedRange<CGFloat>?
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, attachedSheet == nil,
+           let grip, let contentView {
+            let point = contentView.convert(event.locationInWindow, from: nil)
+            if point.y >= contentView.bounds.height - 47, grip.contains(point.x) {
+                if event.clickCount == 2 { performZoom(nil) }
+                else { performDrag(with: event) }
+                return
+            }
+        }
+        super.sendEvent(event)
+    }
+}
 
 @main
 @MainActor
-final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandlerWithReply {
-    private var window: NSWindow!
+final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
+    private var window: OrbitWindow!
     private var webView: WKWebView!
     private var address: URL!
     private var reconnect: NSStackView!
@@ -54,11 +74,15 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScri
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "orbitMac")
         webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         let size = NSRect(x: 0, y: 0, width: 1180, height: 780)
-        window = NSWindow(contentRect: size, styleMask: [.titled, .closable, .miniaturizable, .resizable],
+        window = OrbitWindow(contentRect: size, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
         window.title = "orbit"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
         window.minSize = NSSize(width: 580, height: 460)
         window.isReleasedWhenClosed = false
         window.center()
@@ -79,7 +103,7 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScri
         notice = NSTextField(wrappingLabelWithString: port != 47821
             ? "포트 \(port)의 서버를 확인한 뒤 다시 연결하세요."
             : installed ? "기존 설정과 대화를 유지한 채 호스트를 시작합니다."
-              : "직원과 대화를 관리할 호스트를 설치하고 로그인할 때 자동으로 시작합니다. 이 Mac에 Pi가 설치되어 있어야 합니다.")
+              : "봇과 대화를 관리할 호스트를 설치하고 로그인할 때 자동으로 시작합니다. 이 Mac에 Pi가 설치되어 있어야 합니다.")
         notice.widthAnchor.constraint(equalToConstant: 380).isActive = true
         notice.alignment = .center
         notice.textColor = .secondaryLabelColor
@@ -108,8 +132,13 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScri
                                replyHandler reply: @escaping @MainActor (Any?, String?) -> Void) {
         let origin = message.frameInfo.securityOrigin
         guard message.webView === webView, message.frameInfo.isMainFrame, origin.protocol == "http",
-              origin.host == "127.0.0.1", origin.port == address.port,
-              let action = message.body as? String else { reply(nil, "Invalid origin"); return }
+              origin.host == "127.0.0.1", origin.port == address.port else { reply(nil, "Invalid origin"); return }
+        if let data = message.body as? [String: Any], let rect = data["grip"] as? [Double], rect.count == 2 {
+            window.grip = rect[0] >= 80 && rect[1] > rect[0] ? CGFloat(rect[0])...CGFloat(rect[1]) : nil
+            reply(true, nil)
+            return
+        }
+        guard let action = message.body as? String else { reply(nil, "Invalid request"); return }
         // No URLs, paths, or commands from JavaScript. Only the owner can select a folder or grant access.
         switch action {
         case "folder":
@@ -136,6 +165,20 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScri
         default: reply(nil, "Unknown action")
         }
     }
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor ([URL]?) -> Void) {
+        let origin = frame.securityOrigin
+        guard webView === self.webView, frame.isMainFrame, origin.protocol == "http",
+              origin.host == "127.0.0.1", origin.port == address.port, window.attachedSheet == nil
+        else { completionHandler(nil); return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .jpeg, .webP]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.prompt = "이미지 선택"
+        panel.beginSheetModal(for: window) { result in completionHandler(result == .OK ? panel.urls : nil) }
+    }
+
     // This runs only from the native recovery view, never through a web message.
     @objc private func startHost() {
         guard address.port == 47821, installer == nil,
