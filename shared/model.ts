@@ -179,6 +179,7 @@ export type HostTools = {
 export type Progress = { text: string; tool: string | null; actions: number }
 export type FileListView = { entries: { name: string; folder: boolean }[]; truncated: boolean }
 export type View = {
+  release?: { version: string; revision: string }
   autoContinue?: boolean
   intelligence?: boolean
   usage?: Record<string, SessionUsage>

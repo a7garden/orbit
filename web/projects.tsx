@@ -245,6 +245,11 @@ export function Settings() {
           </section>
           <section>
             <h2>실행 환경</h2>
+            {state.release && (
+              <small>
+                orbit {state.release.version} · {state.release.revision.slice(0, 8)}
+              </small>
+            )}
             <Environment />
           </section>
           <Remote />

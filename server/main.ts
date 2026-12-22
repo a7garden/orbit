@@ -7,6 +7,7 @@ import { attachPanels } from './panels.ts'
 import { serve } from '@hono/node-server'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, existsSync, realpathSync } from 'node:fs'
+import { Deployment } from './deployment.ts'
 import { homedir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -51,6 +52,8 @@ try {
 
 const db = new Workspace(join(root, 'orbit.sqlite'))
 const events = new EventTarget()
+const deployment = new Deployment(root, dist)
+const monitor = deployment.listen(root, events)
 const data = join(realpathSync(root), 'pi')
 if (values.pi || values.roam) db.requireRuntime(values.pi ? 'pi' : 'roam')
 const local = values.pi ? new LocalPi(join(root, 'sessions')) : undefined
@@ -67,6 +70,7 @@ const engine = new Engine(
   () => events.dispatchEvent(new Event('change')),
   preview,
   (id) => browser.instruction(id, port),
+  deployment,
 )
 engine.tools = await tools()
 const api = createAPI(engine, host + ':' + port, events, dist, browser, tailnet)
@@ -74,6 +78,7 @@ let closing = false
 async function close(code: number) {
   if (closing) return
   closing = true
+  monitor.close()
   closePanels()
   server.close()
   if ('closeAllConnections' in server) server.closeAllConnections()
@@ -102,7 +107,7 @@ const server = serve({ fetch: api.fetch, hostname: host, port }, async () => {
   }
 })
 if (!(server instanceof Server)) throw new Error('HTTP 서버를 시작할 수 없습니다.')
-const closePanels = attachPanels(server, db, port, browser, tailnet)
+const closePanels = attachPanels(server, db, port, browser, tailnet, deployment)
 server.on('error', () => {
   console.error('서버 포트를 열 수 없습니다.')
   void close(1)

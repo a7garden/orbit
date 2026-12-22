@@ -64,6 +64,7 @@ export function createAPI(
     events.dispatchEvent(new Event('change'))
     return c.json(engine.tools)
   })
+  app.get('/api/deployment', (c) => c.json(engine.rollout()))
   app.get('/api/state', (c) => {
     const count = Number(c.req.query('limit') ?? 100)
     const thread = c.req.query('thread')

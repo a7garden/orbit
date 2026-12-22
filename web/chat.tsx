@@ -23,6 +23,11 @@ import { Phase } from './operations.tsx'
 // Drafts never leave this window.
 type Draft = { text: string; nativeApp: string | null; request: ReturnType<typeof crypto.randomUUID> }
 const drafts = new Map<string, Draft>()
+export const hasDrafts = () => drafts.size > 0
+export function subscribeDrafts(notify: () => void) {
+  window.addEventListener('orbit-drafts', notify)
+  return () => window.removeEventListener('orbit-drafts', notify)
+}
 
 export function Chat({ thread: t }: { thread: Thread }) {
   const { state, execute, edit, busy, go, earlier } = useOrbit()
@@ -34,6 +39,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
   useLayoutEffect(() => {
     if (draft || nativeApp !== null) drafts.set(t.id, { text: draft, nativeApp, request: request.current })
     else drafts.delete(t.id)
+    window.dispatchEvent(new Event('orbit-drafts'))
   }, [t.id, draft, nativeApp])
   const scroll = useRef<HTMLDivElement>(null)
   const sticky = useRef(true)
@@ -96,7 +102,10 @@ export function Chat({ thread: t }: { thread: Thread }) {
       nativeApp: nativeApp?.trim(),
     })
     if (id) {
-      if (drafts.get(t.id)?.request === sent) drafts.delete(t.id)
+      if (drafts.get(t.id)?.request === sent) {
+        drafts.delete(t.id)
+        window.dispatchEvent(new Event('orbit-drafts'))
+      }
       if (request.current !== sent || !input.current?.isConnected) return
       if (nativeApp) {
         setNative(null)

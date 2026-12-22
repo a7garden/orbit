@@ -1511,6 +1511,13 @@ input[type='checkbox'] {
   align-items: center;
   gap: 4px;
 }
+.update-notice {
+  padding: 9px 18px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
 .error {
   color: var(--red);
   background: var(--rail);

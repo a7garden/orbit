@@ -3,6 +3,14 @@ set -eu
 host="$HOME/.local/share/orbit/host"
 case "${1:-}" in
   ""|open) exec /usr/bin/open /Applications/orbit.app ;;
+  updates|update)
+    agent="$HOME/.local/share/orbit/updates/agent.py"
+    if [ ! -f "$agent" ]; then echo "자동 배포가 설치되지 않았습니다." >&2; exit 1; fi
+    if [ "$1" = update ]; then
+      /usr/bin/touch "$HOME/.local/share/orbit/updates/retry"
+      exec /bin/launchctl kickstart "gui/$(id -u)/local.orbit.update"
+    fi
+    exec /usr/bin/python3 "$agent" status ;;
   url)
     echo 'http://127.0.0.1:47821/'
     if remote=$(/usr/bin/plutil -extract EnvironmentVariables.ORBIT_SERVE_HOST raw -o - "$HOME/Library/LaunchAgents/local.orbit.host.plist" 2>/dev/null); then

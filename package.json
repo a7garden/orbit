@@ -1,7 +1,7 @@
 {
   "name": "orbit",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "engines": {
     "node": ">=26.15.0"
@@ -18,6 +18,7 @@
     "preview": "node server/main.ts --preview",
     "test:mac": "npm run test:drop && bash test/host-install.sh",
     "test:drop": "mkdir -p .build && xcrun swiftc -parse-as-library -framework AppKit -framework Security mac/PermissionDrop.swift test/permission-drop.swift -o .build/test-drop && .build/test-drop",
+    "test:update": "python3 -B -m unittest discover -s test -p 'test_deploy.py' && mkdir -p .build && xcrun swiftc -parse-as-library -framework AppKit mac/AppUpdate.swift test/update.swift -o .build/test-update && .build/test-update",
     "test:pi": "node --test test/local-pi.integration.ts",
     "test:roam": "node --test test/roam.integration.ts",
     "cli": "node server/cli.ts"

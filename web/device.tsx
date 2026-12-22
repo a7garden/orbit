@@ -15,7 +15,8 @@ import {
 } from 'lucide-react'
 import { useOrbit } from './ui.tsx'
 
-type Action = 'folder' | 'accessibility' | 'screen' | 'driver' | { grip: [number, number] }
+type Action =
+  'revision' | 'apply-update' | 'folder' | 'accessibility' | 'screen' | 'driver' | { grip: [number, number] }
 type Bridge = { postMessage: (action: Action) => Promise<unknown> }
 export const mac = (window as Window & { webkit?: { messageHandlers?: { orbitMac?: Bridge } } }).webkit
   ?.messageHandlers?.orbitMac

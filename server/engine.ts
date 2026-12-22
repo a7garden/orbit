@@ -24,6 +24,16 @@ export class Engine {
   #closed = false
   readonly mode: View['mode']
   readonly instance = randomUUID()
+  readonly deployment?: import('./deployment.ts').Deployment
+  rollout() {
+    return {
+      mode: this.mode,
+      release: this.deployment?.release,
+      held: !!this.deployment?.held,
+      panels: this.deployment?.panels ?? 0,
+      working: this.#db.inFlight().length > 0 || this.#checking.size > 0 || this.#stopping.size > 0,
+    }
+  }
 
   constructor(
     db: Workspace,
@@ -32,7 +42,9 @@ export class Engine {
     changed: () => void = () => {},
     preview = false,
     browser?: (id: string) => Promise<string>,
+    deployment?: import('./deployment.ts').Deployment,
   ) {
+    this.deployment = deployment
     this.#browser = browser
     this.#db = db
     this.#runtime = runtime
@@ -54,7 +66,11 @@ export class Engine {
     return listFolder(this.#db.project(id).folder, path)
   }
   view(limit?: number, thread?: string) {
-    return { ...this.#db.view(this.mode, limit, thread), tools: this.tools }
+    return {
+      ...this.#db.view(this.mode, limit, thread),
+      tools: this.tools,
+      release: this.deployment?.held ? undefined : this.deployment?.release,
+    }
   }
 
   start() {
@@ -100,6 +116,9 @@ export class Engine {
     ) {
       throw new InputError('Pi를 연결한 뒤 실행하세요.')
     }
+    // Recheck after any awaited model or permission lookup, before the write.
+    if (this.#closed || this.deployment?.held)
+      throw new InputError('업데이트 중입니다. 잠시 뒤 다시 시도하세요.')
     if (command.type === 'run.cancel' && this.#db.run(command.id).phase === 'running') {
       await this.#stop(this.#db.run(command.id))
       return command.id
@@ -115,7 +134,7 @@ export class Engine {
   }
 
   tick(now = Date.now()) {
-    if (!this.#runtime || this.#closed) return
+    if (!this.#runtime || this.#closed || this.deployment?.held) return
     if (this.#db.expireWaits(now)) this.#changed()
     if (this.#db.schedule(now).length) this.#changed()
     const rows = this.#db.inFlight()

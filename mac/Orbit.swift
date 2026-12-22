@@ -32,6 +32,8 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
     private var setupButton: NSButton!
     private var installer: Process?
     private var permissionDrop: PermissionDrop?
+    private let update = AppUpdate()
+    private var reopening = false
 
     static func main() {
         let app = NSApplication.shared
@@ -49,6 +51,10 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
             port = value
         }
         address = URL(string: "http://127.0.0.1:\(port)/")!
+        if port == 47821, let i = args.firstIndex(of: "--resume-thread"), i + 1 < args.count,
+           let id = UUID(uuidString: args[i + 1]) {
+            address = URL(string: "#thread/" + id.uuidString.lowercased(), relativeTo: address)!.absoluteURL
+        }
         let menu = NSMenu()
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "설정…", action: #selector(settings), keyEquivalent: ",").target = self
@@ -142,6 +148,20 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         guard let action = message.body as? String else { reply(nil, "Invalid request"); return }
         // No URLs, paths, or commands from JavaScript. Only the owner can select a folder or grant access.
         switch action {
+        case "revision":
+            reply(update.installed && address.port == 47821 ? update.revision : nil, nil)
+        case "apply-update":
+            guard address.port == 47821, !reopening, window.attachedSheet == nil,
+                  !window.isMiniaturized, window.isVisible else { reply(false, nil); return }
+            reopening = true
+            let prefix = "thread/"
+            let fragment = webView.url?.fragment ?? ""
+            let id = fragment.hasPrefix(prefix) ? String(fragment.dropFirst(prefix.count)) : nil
+            update.reopen(thread: id) { [weak self] opened in
+                self?.reopening = false
+                reply(opened, nil)
+                if opened { NSApp.terminate(nil) }
+            }
         case "folder":
             guard window.attachedSheet == nil else { reply(nil, "Busy"); return }
             let picker = NSOpenPanel()

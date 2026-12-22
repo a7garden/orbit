@@ -5,7 +5,7 @@ import { agentInput } from '../shared/browser.ts'
 import { command } from '../shared/model.ts'
 
 const usage =
-  'orbit [--port PORT] doctor|state|bots|rooms|room NAME BOT_ID BOT_ID ...|offers|accept ID|dismiss ID|projects|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
+  'orbit [--port PORT] doctor|state|updates|update|bots|rooms|room NAME BOT_ID BOT_ID ...|offers|accept ID|dismiss ID|projects|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { port: { type: 'string' }, json: { type: 'string' }, help: { type: 'boolean', short: 'h' } },

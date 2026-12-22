@@ -4,6 +4,8 @@ Mac에서 실행되는 개인용 Pi 워크스페이스다. 봇은 한 대화를 
 
 ## 설치된 Mac에서 사용
 
+자동 배포를 등록하면 이 Mac과 개인 Gitea의 `main`이 일치할 때 웹·호스트·Mac 앱·CLI를 함께 갱신한다. 작업 중이거나 브라우저·터미널이 연결돼 있으면 기다린다. 초안이 남은 창은 메시지를 보내거나 지운 뒤 갱신한다. 설치 버전은 **설정 → 일반 → 실행 환경**, 최근 점검 결과는 `orbit updates`, 지금 다시 확인하려면 `orbit update`를 사용한다. [등록과 복구](docs/host.md#자동-배포와-앱-업데이트)
+
 `orbit`을 실행하거나 응용 프로그램에서 orbit을 연다. `orbit url`은 이 Mac과 Tailscale용 주소를 표시한다. `orbit doctor`는 로컬 설치 및 Cua 권한을, `orbit state`는 호스트 연결을 확인한다. 이미 로그인한 Mac의 Pi를 쓰는 `pi` 모드에서는 별도 모델 설정이 필요 없다. 봇마다 대화가 분리되지만 같은 계정의 사용량을 쓴다.
 
 새 작업 공간에는 메인 봇 **오빗**이 있다. 시작 안내에서 화면 모드를 고르고, 메인 봇과 대화하거나 기존 폴더를 연결한다. Mac 앱에서 폴더를 직접 선택할 수 있으며, 웹에서는 호스트 Mac의 경로를 입력한다. 일반 대화에 손쉬운 사용과 화면 기록 권한은 필요하지 않다. **설정 → Mac 권한**에서 나중에 연결해도 된다.
@@ -87,6 +89,7 @@ npm run --silent cli -- command --json '{"type":"group.add","id":"Game Studio","
 npm run check
 npm test
 npm run test:roam
+npm run test:update
 node_modules/.bin/node node_modules/.bin/pi-roam plugin check ./roam --json
 npm run build
 npm run build:mac

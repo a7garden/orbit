@@ -17,6 +17,7 @@ import {
 import { active, type Command, type Group, type View, type Project } from '../shared/model.ts'
 import { Avatar, Context, ErrorNote, Icon, useOrbit, type Page, type Sheet } from './ui.tsx'
 import { Chat } from './chat.tsx'
+import { UpdateNotice } from './update.tsx'
 import { Workbench, WindowTabs } from './workbench.tsx'
 import { ProjectMark } from './marks.tsx'
 import { Operations, Automations } from './operations.tsx'
@@ -583,6 +584,7 @@ function App() {
                 서버에 다시 연결하는 중입니다.<button onClick={refresh}>새로고침</button>
               </div>
             )}
+            <UpdateNotice />
             {!sheet && <ErrorNote />}
             <Workbench
               controls={controls}

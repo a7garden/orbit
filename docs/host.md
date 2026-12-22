@@ -32,9 +32,24 @@ Pi가 보고한 세션 ID와 기존 대화 유무를 확인한 뒤 요청을 전
 - 앱: `/Applications/orbit.app`, 명령: `~/.local/bin/orbit`, 운영 코드: `~/.local/share/orbit/host`. 코드는 빌드 시점의 복사본이다. 저장소의 소스 변경, 브랜치 전환 및 npm 재설치는 실행 중인 호스트에 반영되지 않는다.
 - 자동 시작: `~/Library/LaunchAgents/local.orbit.host.plist`. 사용자 로그인 시 시작된다. 로그아웃 및 Mac의 잠자기 중에는 가용성을 보장하지 않는다. `launchctl print gui/$(id -u)/local.orbit.host`로 확인한다. 로그는 `~/.orbit/logs`에 있다. plist와 진단 출력에는 개인 접속 정보가 있으므로 공유하지 않는다.
 - 중지: 진행 중인 업무를 먼저 확인한 뒤 `launchctl bootout gui/$(id -u)/local.orbit.host`. 재등록: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.orbit.host.plist`. 일반적인 프로세스 종료만으로는 KeepAlive 때문에 재시작한다.
-- 설치본 갱신: `npm run build`, `npm run build:mac`, `npm run test:mac` 순서로 검증한다. 앱의 `Contents/Resources/host.tgz`를 새 임시 폴더에 풀고, 진행 중인 업무가 없을 때 호스트를 중지한 뒤 기존 설치본을 보존하고 앱과 호스트 폴더를 교체한다. 기존 LaunchAgent, `~/.orbit`과 Pi 설정은 그대로 둔다. 재등록 후 `orbit state`와 원격 연결을 확인한다. 앱 파일만 교체해도 기존 호스트는 자동으로 바뀌지 않는다.
+- 자동 배포 미등록 시 수동 갱신: `npm run build`, `npm run build:mac`, `npm run test:mac` 순서로 검증한다. 앱의 `Contents/Resources/host.tgz`를 새 임시 폴더에 풀고, 진행 중인 업무가 없을 때 호스트를 중지한 뒤 기존 설치본을 보존하고 앱과 호스트 폴더를 교체한다. 기존 LaunchAgent, `~/.orbit`과 Pi 설정은 그대로 둔다. 재등록 후 `orbit state`와 원격 연결을 확인한다. 앱 파일만 교체해도 기존 호스트는 자동으로 바뀌지 않는다.
 - Tailscale Serve 전용 HTTPS 포트는 8447이다. `orbit url`로 주소를 확인한다. 원격 연결만 끄려면 해당 포트가 여전히 orbit 전용임을 확인하고 `tailscale serve --https=8447 off`를 실행한다. 다른 서비스를 지우는 reset 명령은 사용하지 않는다.
 - Cua: **설정 → Mac 권한** 또는 채팅 입력란의 모니터 버튼에서 손쉬운 사용과 화면 기록을 따로 확인한다. 공식 `/Applications/CuaDriver.app`과 CLI를 사용한다. Mac 앱의 **설정 열기**를 누르면 해당 설정 옆에 Cua Driver 아이콘이 뜬다. 이미 목록에 있으면 스위치를 켠다. 없다면 아이콘을 목록에 끌어 놓고 macOS에서 직접 승인한다. 안내가 없거나 드롭이 안 되면 +로 `CuaDriver.app`을 추가한다. 안내 창은 공식 서명을 확인한 고정 경로의 앱만 전달하고, 다른 앱으로 전환하면 닫힌다. 앱에 돌아올 때 상태를 다시 읽으며 **권한 다시 확인**으로도 갱신할 수 있다. 두 권한을 모두 확인해야 조작 요청을 지정할 수 있고, 승인 후 전송 직전에도 재검사한다. 다른 기기에서 Mac의 설정 창을 열거나 권한을 대신 허용할 수 없다.
+
+## 자동 배포와 앱 업데이트
+
+이 Mac 한 대에 설치한 로컬 Pi 호스트용이다. 다른 Mac에 설치된 앱을 배포 서버에서 내려받는 방식이 아니다. Tailscale의 웹 주소와 인증 정책도 바꾸지 않는다.
+
+1. **최초 등록**: 기존 0.5.0 설치에서 앱을 닫고 브라우저·터미널과 작업을 마친다. 미전송 글은 먼저 보관한다. 기존 서버는 배포 잠금을 모르므로 이때만 웹도 사용하지 않는다. 검증을 마친 깨끗한 로컬 `main`에서 개인 Forgejo의 `garden/orbit.git`을 단일 `origin`으로 설정하고 `/usr/bin/python3 -B mac/deploy.py enroll`을 실행한다. 최초에는 이 커밋을 직접 빌드해 0.6 호스트와 앱을 설치하고 자동 배포를 등록한다. 기존 웹 탭은 이때 한 번 새로고침한다.
+2. **이후 배포**: 검증한 변경을 `main`에 통합하고 `git checked-push origin main`으로 전송한다. 별도 사용자 LaunchAgent `local.orbit.update`가 로그인 시와 약 2분 간격으로 Git 인증을 써서 원격 `main`을 확인한다. 로그인·네트워크가 필요하다. 다른 기기에서 전송한 커밋은 이 Mac의 로컬 `main`에도 같은 커밋을 통합해야 배포된다. 배포기가 로컬 브랜치를 바꾸거나 미커밋 파일을 빌드하지 않는다. 앱과 호스트가 신뢰하는 소스이므로 두 저장소의 쓰기 권한을 제한한다.
+3. **검증**: 현재 설치본을 포함한 fast-forward만 허용한다. 별도 Git 저장소의 해당 커밋을 임시 경로에 풀고 잠금 파일 설치, 타입 검사, 단위·업데이트·Roam 시험, 웹 및 Mac 빌드, 오프라인 설치와 패키지 비교를 거친다. 실계정 Pi 요청은 자동 실행하지 않는다. 새 배포 직전에 양쪽 커밋을 다시 확인한다. 빌드에는 Node, npm, Xcode, 여유 공간 5 GiB 이상이 필요하다.
+4. **적용**: 실행 중인 봇, 연결된 내장 브라우저나 터미널이 있으면 다음 점검으로 미룬다. 전환 중 명령·새 실행·패널 연결을 막고 기존 호스트를 정상 종료한 뒤 DB와 설치본을 보존한다. 웹 파일, 호스트 응답, 앱과 CLI, DB 상태를 확인한 후 잠금을 해제한다. 초안·열린 편집창·설정 화면이 있으면 클라이언트 갱신을 미룬다. 웹은 같은 주소를 다시 읽고 실행 중인 설치 앱은 새 앱을 열고 종료한다. 최소화 상태나 재실행 실패 시 앱을 다시 열면 된다. 배포 때 앱이 닫혀 있으면 다음 실행부터 새 버전이다.
+
+`orbit updates`는 마지막 결과와 설치·대상 SHA를 표시한다. `current`는 동일, `deployed`는 교체 성공, `waiting-for-idle`은 작업 대기, `waiting-for-local-main`은 로컬 통합 대기, `gitea-unavailable`은 원격·권한 확인 필요다. 실패한 빌드는 같은 SHA로 자동 반복하지 않는다. 원인 수정 후 새 커밋을 올리거나 `orbit update`로 다시 확인한다. 이 명령은 비동기다.
+
+- 상태와 최근 빌드 로그는 `~/.local/share/orbit/updates/{status.json,build.log}`에 있다. 로그는 로컬에서만 확인한다. 설치에 성공한 직전 두 세대의 앱·호스트·CLI·SQLite 사본은 `backups/rollout-*/`에 보존한다. Pi 세션 등 전체 홈 백업을 대체하지 않는다.
+- 교체 중 검사 실패 시 직전 세대를 복구한다. 중간에 중단되면 다음 점검에서 원격 조회보다 먼저 `~/.orbit/.deploying`의 단계에 따라 복구한다. 이 파일을 임의로 지우지 않는다. 수동 복구 명령은 `/usr/bin/python3 -B ~/.local/share/orbit/updates/agent.py recover`다. 이미 사용을 재개한 버전을 되돌리려면 기존 이력을 되감지 말고 변경을 되돌리는 새 커밋을 전송한다.
+- 배포기 자체는 자동 교체하지 않는다. 배포기 변경을 검토한 후 깨끗한 `main`에서 등록 명령을 다시 실행한다. 자동 점검 중지는 전환이 끝난 뒤 `launchctl bootout gui/$(id -u)/local.orbit.update`로 한다. 다음 로그인에도 중지하려면 `~/Library/LaunchAgents/local.orbit.update.plist`를 LaunchAgents 밖에 보관한다. 기존 `local.orbit.host`는 그대로 둔다.
 
 ## 전용 Pi 설정 (선택 사항)
 
