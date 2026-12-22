@@ -1,0 +1,42 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
+export type Tools = { cua: string | null; chrome: boolean }
+export async function tools(): Promise<Tools> {
+  const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
+  try {
+    const { stdout } = await promisify(execFile)('cua-driver', ['--version'], {
+      timeout: 3000,
+      maxBuffer: 8192,
+    })
+    const version = stdout.match(/[0-9]+\.[0-9]+(?:\.[0-9]+)?/)?.[0]
+    return { cua: version ?? '설치됨', chrome }
+  } catch {
+    return { cua: null, chrome }
+  }
+}
+
+export function nativeToolNote(app: string) {
+  return [
+    '[Computer Use · 이번 요청에 한함]',
+    '대상 앱: ' + app,
+    '네이티브 화면이 꼭 필요한 경우에만 이 앱을 cua-driver CLI로 조작합니다. 다른 앱과 데스크톱 전체를 제어하지 않습니다.',
+    '먼저 cua-driver permissions status로 확인합니다. macOS 권한 또는 사용자 로그인이 필요하면 멈추고 보고하세요.',
+    'cua-driver describe <tool>로 형식을 확인한 뒤 cua-driver call을 사용합니다. list_windows로 대상 pid와 window_id를 확인하고, 동일 창에만 입력하고 다시 확인합니다.',
+    '창이 모호하거나 사용자 조작이 감지되면 중지합니다. 승인 없는 외부 발송, 게시, 구매, 삭제를 실행하지 않습니다.',
+  ].join('\n')
+}
+
+export async function doctor() {
+  const installed = await tools()
+  return {
+    node: process.versions.node,
+    roam: existsSync(join(import.meta.dirname, '../node_modules/@earendil-works/pi-roam/dist/pi-roam.js')),
+    localModelConfig: existsSync(join(homedir(), '.orbit/pi/models.json')),
+    ...installed,
+    desktop: existsSync(join(import.meta.dirname, '../.build/orbit.app/Contents/MacOS/orbit')),
+  }
+}

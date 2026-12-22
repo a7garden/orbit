@@ -1,0 +1,100 @@
+import { tools } from './tools.ts'
+import { tailnetFrom } from './access.ts'
+import { BrowserManager } from './browser.ts'
+import { Server } from 'node:http'
+import { execFile } from 'node:child_process'
+import { attachPanels } from './panels.ts'
+import { serve } from '@hono/node-server'
+import { DatabaseSync } from 'node:sqlite'
+import { mkdirSync, existsSync, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { resolve, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+import { Workspace } from '../workspace.ts'
+import { Engine } from './engine.ts'
+import { createAPI } from './api.ts'
+import { launchRoam } from './launch.ts'
+
+const { values } = parseArgs({
+  options: {
+    desktop: { type: 'boolean' },
+    roam: { type: 'boolean' },
+    preview: { type: 'boolean' },
+    port: { type: 'string' },
+    data: { type: 'string' },
+  },
+})
+const port = Number(values.port ?? process.env.ORBIT_PORT ?? 47821)
+if (!Number.isSafeInteger(port) || port < 1024 || port > 65535) throw Error('올바른 포트 번호를 지정하세요.')
+const host = '127.0.0.1'
+const dist = fileURLToPath(new URL('../dist', import.meta.url))
+if (!existsSync(join(dist, 'index.html'))) throw Error('먼저 npm run build 명령을 실행하세요.')
+process.umask(0o077)
+const preview = !!values.preview
+const tailnet = preview ? undefined : tailnetFrom(process.env)
+if (preview && (values.roam || values.data)) throw Error('미리보기는 별도의 임시 환경을 사용합니다.')
+const { makePreview } = preview ? await import('./preview.ts') : { makePreview: null }
+const demo = makePreview ? await makePreview() : undefined
+const root = demo?.dir ?? resolve(values.data ?? join(homedir(), '.orbit'))
+mkdirSync(root, { recursive: true, mode: 0o700 })
+const lock = new DatabaseSync(join(root, 'host.lock'))
+try {
+  lock.exec('BEGIN EXCLUSIVE')
+} catch {
+  throw Error('이 데이터 폴더의 orbit이 이미 실행 중입니다.')
+}
+
+const db = new Workspace(join(root, 'orbit.sqlite'))
+const events = new EventTarget()
+const data = join(realpathSync(root), 'pi')
+const running = preview || values.roam ? await launchRoam(data, demo?.env) : undefined
+const browser = new BrowserManager(join(root, 'spaces'))
+const engine = new Engine(
+  db,
+  join(root, 'staff'),
+  running?.api,
+  () => events.dispatchEvent(new Event('change')),
+  preview,
+  (id) => browser.instruction(id, port),
+)
+engine.tools = await tools()
+const api = createAPI(engine, host + ':' + port, events, dist, browser, tailnet)
+let closing = false
+async function close(code: number) {
+  if (closing) return
+  closing = true
+  closePanels()
+  server.close()
+  if ('closeAllConnections' in server) server.closeAllConnections()
+  await browser.close()
+  await engine.close()
+  await running?.close()
+  db.close()
+  lock.close()
+  demo?.close()
+  process.exit(code)
+}
+const server = serve({ fetch: api.fetch, hostname: host, port }, async () => {
+  try {
+    if (demo) demo.seed(db)
+    engine.start()
+    console.log('orbit · ' + engine.mode + ' · http://' + host + ':' + port)
+    if (values.desktop) {
+      const app = fileURLToPath(new URL('../.build/orbit.app', import.meta.url))
+      execFile('/usr/bin/open', ['-n', app, '--args', '--port', String(port)], (err) => {
+        if (err) console.error('Mac 앱을 열지 못했습니다. npm run build:mac 실행 여부를 확인하세요.')
+      })
+    }
+  } catch {
+    await close(1)
+  }
+})
+if (!(server instanceof Server)) throw new Error('HTTP 서버를 시작할 수 없습니다.')
+const closePanels = attachPanels(server, db, port, browser, tailnet)
+server.on('error', () => {
+  console.error('서버 포트를 열 수 없습니다.')
+  void close(1)
+})
+process.on('SIGTERM', () => void close(0))
+process.on('SIGINT', () => void close(0))

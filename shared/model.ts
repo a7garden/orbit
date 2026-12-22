@@ -1,0 +1,196 @@
+import { z } from 'zod'
+
+const name = z
+  .string()
+  .trim()
+  .min(1)
+  .max(72)
+  .regex(/^[^\p{Cc}]+$/u)
+const id = z.string().uuid()
+const nullableName = name.nullable()
+const text = z.string().trim().max(12000)
+const prompt = text.min(1)
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+export const schedule = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('manual') }),
+  z.strictObject({ kind: z.literal('once'), at: z.number().int().positive().max(8640000000000000) }),
+  z.strictObject({ kind: z.literal('daily'), at: time }),
+  z.strictObject({ kind: z.literal('weekdays'), at: time }),
+  z.strictObject({ kind: z.literal('weekly'), at: time, day: z.number().int().min(0).max(6) }),
+])
+export type Schedule = z.infer<typeof schedule>
+const automation = z.strictObject({
+  type: z.literal('automation.save'),
+  id: id.optional(),
+  name,
+  thread: id,
+  prompt,
+  schedule,
+  approval: z.boolean(),
+})
+const membership = { group: nullableName, packs: z.array(name).max(12).default([]) }
+export const command = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('global.save'), instructions: text }),
+  z.strictObject({ type: z.literal('group.add'), id: name, parent: nullableName, instructions: text }),
+  z.strictObject({ type: z.literal('group.edit'), id: name, instructions: text, parent: nullableName }),
+  z.strictObject({ type: z.literal('pack.save'), id: name, instructions: prompt }),
+  z.strictObject({
+    type: z.literal('project.add'),
+    id: name,
+    folder: z.string().trim().min(1).max(4096),
+    ...membership,
+  }),
+  z.strictObject({ type: z.literal('project.edit'), id: name, ...membership }),
+  z.strictObject({ type: z.literal('staff.add'), name, role: prompt, project: nullableName }),
+  z.strictObject({ type: z.literal('staff.edit'), id, name, role: prompt }),
+  z.strictObject({ type: z.literal('staff.archive'), id, archived: z.boolean() }),
+  z.strictObject({ type: z.literal('thread.pause'), id, paused: z.boolean() }),
+  z.strictObject({ type: z.literal('project.session'), name, project: name }),
+  z.strictObject({
+    type: z.literal('message.send'),
+    thread: id,
+    prompt,
+    request: id,
+    nativeApp: name.max(60).optional(),
+  }),
+  automation,
+  z.strictObject({ type: z.literal('automation.pause'), id, paused: z.boolean() }),
+  z.strictObject({ type: z.literal('automation.run'), id, request: id }),
+  z.strictObject({
+    type: z.literal('run.review'),
+    id,
+    decision: z.enum(['approve', 'reject']),
+    revision: id,
+  }),
+  z.strictObject({ type: z.literal('run.cancel'), id }),
+  z.strictObject({ type: z.literal('run.read'), id }),
+])
+export type Command = z.infer<typeof command>
+export type AutomationInput = z.infer<typeof automation>
+export type Group = { id: string; instructions: string; parent: string | null }
+export type Pack = Pick<Group, 'id' | 'instructions'>
+export type Project = { id: string; folder: string; group_id: string | null; packs: string[] }
+export type Thread = {
+  id: string
+  kind: 'staff' | 'project'
+  name: string
+  role: string
+  project: string | null
+  paused: number
+  archived: number
+}
+export type Automation = {
+  id: string
+  thread: string
+  name: string
+  prompt: string
+  schedule: Schedule
+  approval: number
+  paused: number
+  due: number | null
+}
+export type Phase =
+  'approval' | 'queued' | 'starting' | 'running' | 'done' | 'failed' | 'cancelled' | 'rejected' | 'uncertain'
+export type Run = {
+  id: string
+  thread: string
+  automation: string | null
+  title: string | null
+  native_app: string | null
+  created: number
+  finished: number | null
+  phase: Phase
+  prompt: string
+  result: string | null
+  unread: number
+  revision: string
+  context: string
+}
+export type Layer = { label: string; instructions: string }
+export type View = {
+  mode: 'offline' | 'roam' | 'preview'
+  tools?: { cua: string | null; chrome: boolean }
+  earlier: boolean
+  global: string
+  groups: Group[]
+  packs: Pack[]
+  projects: Project[]
+  threads: Thread[]
+  automations: Automation[]
+  runs: Run[]
+}
+export function layers(state: Pick<View, 'groups' | 'global' | 'packs'>, project?: Project): Layer[] {
+  const result: Layer[] = []
+  const seen = new Set<string>()
+  let group = project?.group_id
+  while (group) {
+    const match = state.groups.find((row) => row.id === group)
+    if (!match || seen.has(group)) throw new Error('그룹 연결을 확인하세요.')
+    seen.add(group)
+    result.unshift({ label: match.id, instructions: match.instructions })
+    group = match.parent
+  }
+  if (state.global) result.unshift({ label: '전체', instructions: state.global })
+  for (const pack of project?.packs ?? []) {
+    const match = state.packs.find((row) => row.id === pack)
+    if (!match) throw new Error('공유 규칙을 찾을 수 없습니다.')
+    result.push({ label: '규칙 · ' + pack, instructions: match.instructions })
+  }
+  return result
+}
+
+export const dayNames = ['일', '월', '화', '수', '목', '금', '토']
+export const formatKST = (timestamp: number) =>
+  new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(timestamp)
+
+export function repeatLabel(s: Schedule) {
+  switch (s.kind) {
+    case 'manual':
+      return '수동'
+    case 'once':
+      return formatKST(s.at) + ' 한 번'
+    case 'weekdays':
+      return '평일 ' + s.at
+    case 'daily':
+      return '매일 ' + s.at
+    case 'weekly':
+      return '매주 ' + dayNames[s.day] + '요일 ' + s.at
+  }
+}
+
+// Orbit's schedule clock is KST, independent of the browser and host time zones.
+export function nextDue(s: Schedule, now: number): number | null {
+  if (s.kind === 'manual') return null
+  if (s.kind === 'once') return s.at > now ? s.at : null
+  const offset = 9 * 3600_000
+  const local = new Date(now + offset)
+  const [hour, minute] = s.at.split(':').map(Number)
+  local.setUTCHours(hour, minute, 0, 0)
+  if (local.getTime() - offset <= now) local.setUTCDate(local.getUTCDate() + 1)
+  if (s.kind === 'weekly') local.setUTCDate(local.getUTCDate() + ((s.day - local.getUTCDay() + 7) % 7))
+  if (s.kind === 'weekdays' && [0, 6].includes(local.getUTCDay())) {
+    local.setUTCDate(local.getUTCDate() + (local.getUTCDay() === 6 ? 2 : 1))
+  }
+  return local.getTime() - offset
+}
+
+export const phaseLabels: Record<Phase, string> = {
+  approval: '승인 요청',
+  queued: '순서 대기',
+  starting: '연결 중',
+  running: '실행 중',
+  done: '완료',
+  failed: '실패',
+  cancelled: '취소',
+  rejected: '반려',
+  uncertain: '결과 확인 필요',
+}
+export const active = (phase: Phase) => phase === 'starting' || phase === 'running'
+export const pending = (phase: Phase) => phase === 'approval' || phase === 'queued' || active(phase)

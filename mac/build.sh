@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+app=.build/orbit.app/Contents
+icons=.build/Axis.iconset
+mkdir -p "$app"/{MacOS,Resources} "$icons"
+plutil -lint mac/Info.plist
+cp mac/Info.plist "$app/Info.plist"
+for n in 16 32 128 256 512; do
+  sips -z "$n" "$n" public/axis.png --out "$icons/icon_${n}x${n}.png" >/dev/null
+  sips -z "$((n*2))" "$((n*2))" public/axis.png --out "$icons/icon_${n}x${n}@2x.png" >/dev/null
+done
+iconutil -c icns "$icons" -o "$app/Resources/Axis.icns"
+xcrun swiftc -parse-as-library -O -framework AppKit -framework WebKit mac/Orbit.swift -o "$app/MacOS/orbit"
+test -s "$app/Resources/Axis.icns"
+test -x "$app/MacOS/orbit"
+echo "Built .build/orbit.app"

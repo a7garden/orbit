@@ -1,0 +1,198 @@
+import type { Tools } from './tools.ts'
+import { mkdirSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { InputError, type Workspace } from '../workspace.ts'
+import type { Command, Run, View } from '../shared/model.ts'
+import type { AgentRuntime } from './roam.ts'
+
+const unknown =
+  '전송 또는 결과를 확인하지 못했습니다. 중복 실행을 막기 위해 재전송하지 않았습니다. Pi Roam의 작업 상태를 확인하세요.'
+
+export class Engine {
+  #db: Workspace
+  #runtime: AgentRuntime | undefined
+  #root: string
+  #changed: () => void
+  tools?: Tools
+  #browser?: (id: string) => Promise<string>
+  #timer?: NodeJS.Timeout
+  #checking = new Map<string, Promise<void>>()
+  #idle = new Set<string>()
+  #stopping = new Set<string>()
+  #closed = false
+  readonly mode: View['mode']
+  readonly instance = randomUUID()
+
+  constructor(
+    db: Workspace,
+    root: string,
+    runtime?: AgentRuntime,
+    changed: () => void = () => {},
+    preview = false,
+    browser?: (id: string) => Promise<string>,
+  ) {
+    this.#browser = browser
+    this.#db = db
+    this.#runtime = runtime
+    this.#root = root
+    this.#changed = changed
+    this.mode = preview ? 'preview' : runtime ? 'roam' : 'offline'
+  }
+  view(limit?: number, thread?: string) {
+    return { ...this.#db.view(this.mode, limit, thread), tools: this.tools }
+  }
+
+  start() {
+    if (!this.#runtime || this.#timer) return
+    // A shutdown between the durable send and its acknowledgement is ambiguous.
+    // Do not start a second copy. A confirmed running turn is observed, not replayed.
+    for (const row of this.#db.inFlight()) {
+      if (row.phase === 'starting') {
+        this.#db.finish(row.id, 'uncertain', unknown)
+        this.#db.execute({ type: 'thread.pause', id: row.thread, paused: true })
+      }
+    }
+    this.tick()
+    this.#timer = setInterval(() => this.tick(), 1000)
+  }
+
+  async execute(command: Command) {
+    if (this.#closed) throw new InputError('서버가 종료 중입니다.')
+    const nativeApp =
+      command.type === 'message.send'
+        ? command.nativeApp
+        : command.type === 'run.review' && command.decision === 'approve'
+          ? this.#db.run(command.id).native_app
+          : null
+    if (nativeApp && (!this.tools?.cua || this.mode !== 'roam')) {
+      throw new InputError('이 서버에서 Cua Driver를 사용할 수 없습니다.')
+    }
+    if (
+      !this.#runtime &&
+      (command.type === 'message.send' ||
+        command.type === 'automation.run' ||
+        (command.type === 'run.review' && command.decision === 'approve'))
+    ) {
+      throw new InputError('Pi Roam을 연결한 뒤 실행하세요.')
+    }
+    if (command.type === 'run.cancel' && this.#db.run(command.id).phase === 'running') {
+      await this.#stop(this.#db.run(command.id))
+      return command.id
+    }
+    const id = this.#db.execute(command)
+    this.#changed()
+    if (this.#timer) this.tick()
+    return id
+  }
+
+  tick(now = Date.now()) {
+    if (!this.#runtime || this.#closed) return
+    if (this.#db.schedule(now).length) this.#changed()
+    const rows = this.#db.inFlight()
+    for (const row of rows) {
+      if (row.phase === 'running' && !this.#checking.has(row.id) && !this.#stopping.has(row.id)) {
+        this.#track(row, this.#observe(row))
+      }
+    }
+    for (let slots = 3 - rows.length; slots > 0; slots--) {
+      const row = this.#db.claim()
+      if (!row) break
+      this.#changed()
+      this.#track(row, this.#dispatch(row))
+    }
+  }
+
+  #track(row: Run, task: Promise<void>) {
+    this.#checking.set(
+      row.id,
+      task.finally(() => this.#checking.delete(row.id)),
+    )
+  }
+
+  async #dispatch(row: Run) {
+    const runtime = this.#runtime!
+    let sending = false
+    try {
+      if (row.native_app && !this.tools?.cua) throw new InputError('Cua Driver 설치 상태를 확인하세요.')
+      const thread = this.#db.target(row.thread)
+      const folder = this.#db.workdir(thread, this.#root)
+      if (!thread.project) mkdirSync(folder, { recursive: true, mode: 0o700 })
+      let session = thread.session
+      if (!session) {
+        session = await runtime.open(thread.name, folder)
+        this.#db.bind(thread.id, session)
+      }
+      const extra = row.automation || row.native_app ? '' : await this.#browser?.(thread.id)
+      const context = [row.context, extra].filter(Boolean).join('\n\n')
+      const text = context ? context + '\n\n[요청]\n' + row.prompt : row.prompt
+      sending = true
+      await runtime.send(session, row.id, text)
+      this.#db.running(row.id)
+    } catch (error) {
+      if (sending) this.#uncertain(row)
+      else
+        this.#db.finish(
+          row.id,
+          'failed',
+          error instanceof InputError
+            ? error.message
+            : 'Pi Roam 세션을 열 수 없습니다. 모델과 작업 폴더를 확인하세요.',
+        )
+    }
+    this.#changed()
+  }
+
+  #uncertain(row: Run) {
+    if (this.#db.finish(row.id, 'uncertain', unknown)) {
+      this.#db.execute({ type: 'thread.pause', id: row.thread, paused: true })
+    }
+  }
+
+  async #observe(row: Run) {
+    try {
+      const session = this.#db.target(row.thread).session
+      if (!session) throw new Error('Missing session')
+      const { state, answers } = await this.#runtime!.read(session)
+      const answer = answers.findLast((a) => a.requestId === row.id)
+      if (state === 'working') {
+        this.#idle.delete(row.id)
+        return
+      }
+      if (answer) this.#db.finish(row.id, 'done', answer.text)
+      else if (!this.#idle.has(row.id)) {
+        this.#idle.add(row.id)
+        return
+      } else this.#uncertain(row)
+    } catch {
+      this.#uncertain(row)
+    }
+    this.#idle.delete(row.id)
+    this.#changed()
+  }
+
+  async #stop(row: Run) {
+    if (this.#stopping.has(row.id) || !this.#runtime) throw new InputError('중단 요청을 확인할 수 없습니다.')
+    this.#stopping.add(row.id)
+    try {
+      await this.#checking.get(row.id)
+      if (this.#db.run(row.id).phase !== 'running') return
+      const session = this.#db.target(row.thread).session
+      if (!session || !(await this.#runtime.stop(session)))
+        throw new InputError('중단 여부를 확인할 수 없습니다.')
+      this.#db.finish(row.id, 'cancelled', null)
+      this.#idle.delete(row.id)
+      this.#changed()
+    } finally {
+      this.#stopping.delete(row.id)
+    }
+  }
+
+  async settle() {
+    await Promise.all(this.#checking.values())
+  }
+  async close() {
+    this.#closed = true
+    clearInterval(this.#timer)
+    await this.settle()
+  }
+}

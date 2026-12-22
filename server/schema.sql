@@ -1,0 +1,65 @@
+PRAGMA foreign_keys=ON;
+PRAGMA busy_timeout=5000;
+PRAGMA journal_mode=WAL;
+
+CREATE TABLE IF NOT EXISTS groups_tree (
+  id TEXT PRIMARY KEY,
+  parent TEXT REFERENCES groups_tree(id),
+  instructions TEXT NOT NULL,
+  CHECK (parent IS NULL OR parent <> id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS projects (
+  id TEXT PRIMARY KEY,
+  folder TEXT UNIQUE NOT NULL,
+  group_id TEXT REFERENCES groups_tree(id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS settings (id TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS packs (id TEXT PRIMARY KEY, instructions TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS membership (
+  project TEXT NOT NULL REFERENCES projects(id),
+  pack TEXT NOT NULL REFERENCES packs(id),
+  PRIMARY KEY(project, pack)
+) STRICT;
+CREATE TABLE IF NOT EXISTS threads (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK(kind IN ('staff','project')),
+  name TEXT NOT NULL,
+  role TEXT NOT NULL,
+  project TEXT REFERENCES projects(id),
+  paused INTEGER NOT NULL DEFAULT 0,
+  archived INTEGER NOT NULL DEFAULT 0,
+  session TEXT UNIQUE
+) STRICT;
+CREATE UNIQUE INDEX IF NOT EXISTS staff_name ON threads(name) WHERE kind='staff';
+CREATE TABLE IF NOT EXISTS automations (
+  id TEXT PRIMARY KEY,
+  thread TEXT NOT NULL REFERENCES threads(id),
+  name TEXT NOT NULL,
+  prompt TEXT NOT NULL,
+  schedule TEXT NOT NULL,
+  approval INTEGER NOT NULL,
+  paused INTEGER NOT NULL DEFAULT 0,
+  due INTEGER
+) STRICT;
+CREATE INDEX IF NOT EXISTS due_at ON automations(due) WHERE paused=0;
+CREATE TABLE IF NOT EXISTS runs (
+  id TEXT PRIMARY KEY,
+  thread TEXT NOT NULL REFERENCES threads(id),
+  automation TEXT REFERENCES automations(id),
+  title TEXT,
+  native_app TEXT,
+  prompt TEXT NOT NULL,
+  context TEXT NOT NULL,
+  created INTEGER NOT NULL,
+  phase TEXT NOT NULL CHECK(phase IN ('approval','queued','starting','running','done','failed','cancelled','rejected','uncertain')),
+  revision TEXT NOT NULL,
+  result TEXT,
+  unread INTEGER NOT NULL DEFAULT 0,
+  finished INTEGER
+) STRICT;
+CREATE UNIQUE INDEX IF NOT EXISTS single_writer ON runs(thread) WHERE phase IN ('starting','running');
+CREATE INDEX IF NOT EXISTS queue ON runs(phase,thread);
+CREATE INDEX IF NOT EXISTS latest_automation ON runs(automation) WHERE automation IS NOT NULL;
+CREATE INDEX IF NOT EXISTS unread_runs ON runs(unread) WHERE unread=1;
+CREATE INDEX IF NOT EXISTS conversation_runs ON runs(thread);
+CREATE INDEX IF NOT EXISTS thread_runs ON runs(thread,created);

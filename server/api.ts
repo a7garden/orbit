@@ -1,0 +1,96 @@
+import { allowOrigin, type Tailnet } from './access.ts'
+import { Hono } from 'hono'
+import { serveStatic } from '@hono/node-server/serve-static'
+import { bodyLimit } from 'hono/body-limit'
+import { streamSSE } from 'hono/streaming'
+import type { BrowserManager } from './browser.ts'
+import { agentInput } from '../shared/browser.ts'
+import { command } from '../shared/model.ts'
+import { InputError } from '../workspace.ts'
+import type { Engine } from './engine.ts'
+
+export function createAPI(
+  engine: Engine,
+  authority: string,
+  events: EventTarget,
+  dist: string,
+  browser?: BrowserManager,
+  tailnet?: Tailnet,
+) {
+  const app = new Hono()
+  // Loopback by default. Tailscale Serve is a separately enabled, trusted proxy.
+  app.use('*', async (c, next) => {
+    const socketOrigin = allowOrigin(authority, c.req.raw.headers, tailnet)
+    if (!socketOrigin) {
+      return c.text('Forbidden', 403)
+    }
+    c.header(
+      'Content-Security-Policy',
+      "default-src 'self'; connect-src 'self' " +
+        socketOrigin +
+        "; img-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    )
+    c.header('X-Content-Type-Options', 'nosniff')
+    c.header('Referrer-Policy', 'no-referrer')
+    c.header('Cache-Control', 'no-store')
+    await next()
+  })
+  app.use('/api/*', async (c, next) => {
+    if (c.req.path !== '/api/events' && c.req.header('X-Orbit-Client') !== '1')
+      return c.json({ error: '로컬 클라이언트만 접속할 수 있습니다.' }, 403)
+    await next()
+  })
+  app.get('/api/state', (c) => {
+    const count = Number(c.req.query('limit') ?? 100)
+    const thread = c.req.query('thread')
+    if (!Number.isSafeInteger(count) || count < 1 || count > 1000000 || (thread && thread.length > 64))
+      return c.json({ error: '잘못된 조회 범위입니다.' }, 400)
+    return c.json(engine.view(count, thread))
+  })
+  // EventSource is only a change signal. Content is loaded through the same-origin API.
+  app.get('/api/events', (c) =>
+    streamSSE(c, async (stream) => {
+      const signal = () => {
+        void stream.writeSSE({ data: 'change' }).catch(() => {})
+      }
+      const closed = new Promise<void>((resolve) => stream.onAbort(resolve))
+      events.addEventListener('change', signal)
+      try {
+        await stream.writeSSE({ data: engine.instance })
+        await closed
+      } finally {
+        events.removeEventListener('change', signal)
+      }
+    }),
+  )
+  app.post(
+    '/api/commands',
+    bodyLimit({
+      maxSize: 256 * 1024,
+      onError: (c) => c.json({ error: '요청 크기를 줄여 주세요.' }, 413),
+    }),
+    async (c) => {
+      if (c.req.header('Content-Type')?.split(';')[0] !== 'application/json')
+        return c.json({ error: 'JSON 요청이 필요합니다.' }, 415)
+      const data = command.safeParse(await c.req.json().catch(() => null))
+      if (!data.success) return c.json({ error: '입력한 내용과 길이를 확인하세요.' }, 400)
+      return c.json({ id: await engine.execute(data.data) })
+    },
+  )
+  app.post('/api/browser/:id', bodyLimit({ maxSize: 4096 }), async (c) => {
+    if (!browser) return c.json({ error: '브라우저를 사용할 수 없습니다.' }, 404)
+    const input = agentInput.safeParse(await c.req.json().catch(() => null))
+    if (!input.success) return c.json({ error: '지원하지 않는 브라우저 명령입니다.' }, 400)
+    return c.json(await browser.agent(c.req.param('id'), input.data))
+  })
+  app.onError((error, c) => {
+    if (error instanceof InputError) return c.json({ error: error.message }, 409)
+    if (error.message.includes('UNIQUE constraint failed'))
+      return c.json({ error: '이미 사용 중인 이름 또는 폴더입니다.' }, 409)
+    if (error.message.includes('FOREIGN KEY constraint failed'))
+      return c.json({ error: '연결할 항목을 찾을 수 없습니다.' }, 409)
+    return c.json({ error: '요청을 완료하지 못했습니다. 상태를 확인한 후 다시 시도하세요.' }, 500)
+  })
+  app.get('*', serveStatic({ root: dist }))
+  return app
+}

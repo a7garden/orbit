@@ -1,0 +1,389 @@
+import { useState, type FormEvent } from 'react'
+import { Folder, Plus } from 'lucide-react'
+import { dayNames, type Schedule, type Command } from '../shared/model.ts'
+import { Dialog, Save, type Sheet, useOrbit, Switcher } from './ui.tsx'
+import { RunDetail } from './operations.tsx'
+
+function field(data: FormData, key: string) {
+  return String(data.get(key) ?? '').trim()
+}
+function Name({
+  value,
+  placeholder,
+  label = '이름',
+  locked = false,
+}: {
+  value?: string
+  placeholder?: string
+  label?: string
+  locked?: boolean
+}) {
+  return (
+    <label>
+      {label}
+      <input
+        data-first={!locked || undefined}
+        required
+        name="name"
+        maxLength={72}
+        readOnly={locked}
+        defaultValue={value}
+        placeholder={placeholder}
+      />
+    </label>
+  )
+}
+function Instructions({
+  value = '',
+  label = '지침',
+  required = false,
+}: {
+  value?: string
+  label?: string
+  required?: boolean
+}) {
+  return (
+    <label>
+      {label}
+      <textarea required={required} rows={5} name="instructions" defaultValue={value} maxLength={12000} />
+    </label>
+  )
+}
+
+export function Forms({ sheet: s }: { sheet: Sheet }) {
+  const { state, edit, go, execute } = useOrbit()
+  const [confirmArchive, confirm] = useState(false)
+  if (s.kind === 'switch') return <Switcher />
+  if (s.kind === 'run') return <RunDetail id={s.id} />
+  if (s.kind === 'automation') return <AutomationForm sheet={s} />
+  const groupOptions = state.groups.map((g) => (
+    <option key={g.id} value={g.id} disabled={s.kind === 'group' && s.group?.id === g.id}>
+      {g.id}
+    </option>
+  ))
+  const groupSelect = (parent?: string | null) => (
+    <label>
+      {s.kind === 'group' ? '상위 그룹' : '프로젝트 그룹'}
+      <select name="group" defaultValue={parent ?? ''}>
+        <option value="">없음</option>
+        {groupOptions}
+      </select>
+    </label>
+  )
+  let fields, title: string
+  let save = '저장'
+  switch (s.kind) {
+    case 'staff':
+      title = s.staff ? '직원 설정' : '직원 추가'
+      if (!s.staff) save = '직원 추가'
+      fields = (
+        <>
+          <Name value={s.staff?.name} label="직원 이름" placeholder="예: 운영실장" />
+          <label>
+            어떤 일을 맡길까요?
+            <textarea
+              required
+              rows={5}
+              name="role"
+              maxLength={12000}
+              defaultValue={s.staff?.role}
+              placeholder="맡길 일과 보고 방식, 지켜야 할 기준을 적어 주세요."
+            />
+          </label>
+          {s.staff && !s.staff.archived ? (
+            <div className="archive-action">
+              {confirmArchive ? (
+                <>
+                  <small>
+                    대화 기록은 유지되고 담당 자동화는 일시 정지됩니다. 복원 후 자동화는 직접 재개하세요.
+                  </small>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (await execute({ type: 'staff.archive', id: s.staff!.id, archived: true }))
+                        go('inbox')
+                    }}
+                  >
+                    보관하고 자동화 정지
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="plain" onClick={() => confirm(true)}>
+                  직원 보관
+                </button>
+              )}
+            </div>
+          ) : null}
+          {s.staff ? (
+            <p className="hint">
+              작업 위치 · {s.staff.project ?? '직원 전용 폴더'}
+              <br />
+              역할을 바꿔도 대화 기록은 유지됩니다.
+            </p>
+          ) : (
+            <label>
+              작업 위치
+              <select name="project">
+                <option value="">직원 전용 폴더</option>
+                {state.projects.map((p) => (
+                  <option key={p.id}>{p.id}</option>
+                ))}
+              </select>
+              <small>
+                프로젝트를 선택하면 해당 폴더에서 그룹 지침을 따릅니다. 생성 후에는 작업 위치가 고정됩니다.
+              </small>
+            </label>
+          )}
+        </>
+      )
+      break
+    case 'project':
+      title = s.project ? '프로젝트 설정' : '프로젝트 추가'
+      if (!s.project) save = '폴더 추가'
+      fields = (
+        <>
+          <Name
+            value={s.project?.id}
+            locked={!!s.project}
+            label="프로젝트 이름"
+            placeholder="예: Moonlight"
+          />
+          <label>
+            Mac의 폴더 경로
+            <input
+              name="folder"
+              required
+              readOnly={!!s.project}
+              defaultValue={s.project?.folder}
+              placeholder="/Users/…"
+            />
+            <small>기존 폴더를 그대로 연결합니다. Git 저장소는 필요하지 않습니다.</small>
+          </label>
+          {groupSelect(s.project?.group_id ?? s.parent)}
+          {state.packs.length > 0 && (
+            <fieldset>
+              <legend>공유 규칙</legend>
+              {state.packs.map((p) => (
+                <label className="check" key={p.id}>
+                  <input
+                    type="checkbox"
+                    name="packs"
+                    value={p.id}
+                    defaultChecked={s.project?.packs.includes(p.id)}
+                  />
+                  {p.id}
+                </label>
+              ))}
+            </fieldset>
+          )}
+        </>
+      )
+      break
+    case 'group':
+      title = s.group ? '그룹 설정' : '그룹 추가'
+      if (!s.group) save = '그룹 추가'
+      fields = (
+        <>
+          <Name value={s.group?.id} locked={!!s.group} label="그룹 이름" placeholder="예: Game Studio" />
+          {groupSelect(s.group?.parent ?? s.parent)}
+          <Instructions value={s.group?.instructions} label="하위 프로젝트에 적용할 지침" />
+        </>
+      )
+      break
+    case 'pack':
+      title = s.pack ? '공유 규칙 수정' : '공유 규칙 추가'
+      fields = (
+        <>
+          <Name value={s.pack} locked={!!s.pack} label="규칙 이름" placeholder="예: 배포 전 점검" />
+          <Instructions required value={state.packs.find((p) => p.id === s.pack)?.instructions} />
+        </>
+      )
+      break
+    case 'session':
+      title = '프로젝트 대화 시작'
+      save = '대화 시작'
+      fields = (
+        <>
+          <span className="line">
+            <Folder />
+            {s.project}
+          </span>
+          <Name label="대화 이름" placeholder="예: 입력 처리 개선" />
+        </>
+      )
+  }
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const data = new FormData(e.currentTarget)
+    const name = field(data, 'name')
+    const group = field(data, 'group') || null
+    const instructions = field(data, 'instructions')
+    const packs = data.getAll('packs').map(String)
+    let command: Command
+    switch (s.kind) {
+      case 'staff': {
+        const role = field(data, 'role')
+        command = s.staff
+          ? { type: 'staff.edit', id: s.staff.id, name, role }
+          : { type: 'staff.add', name, role, project: field(data, 'project') || null }
+        break
+      }
+      case 'project':
+        command = s.project
+          ? { type: 'project.edit', id: name, group, packs }
+          : { type: 'project.add', id: name, folder: field(data, 'folder'), group, packs }
+        break
+      case 'group':
+        command = { type: s.group ? 'group.edit' : 'group.add', id: name, instructions, parent: group }
+        break
+      case 'pack':
+        command = { type: 'pack.save', id: name, instructions }
+        break
+      case 'session':
+        command = { type: 'project.session', name, project: s.project }
+        break
+      default:
+        return
+    }
+    const id = await execute(command)
+    if (!id) return
+    if (s.kind === 'session' || s.kind === 'staff') go('thread', id)
+    else if (s.kind === 'project' || s.kind === 'group') go(s.kind, id)
+    else edit(null)
+  }
+  return (
+    <Dialog title={title}>
+      <form onSubmit={submit}>
+        {fields}
+        <Save label={save} />
+      </form>
+    </Dialog>
+  )
+}
+
+function AutomationForm({ sheet: s }: { sheet: Extract<Sheet, { kind: 'automation' }> }) {
+  const { state, go, execute, edit } = useOrbit()
+  const employees = state.threads.filter((t) => t.kind === 'staff' && !t.archived)
+  const a = s.automation
+  const when = a?.schedule
+  const [kind, set] = useState<Schedule['kind']>(when?.kind ?? 'weekdays')
+  const [approval, ask] = useState(a ? !!a.approval : true)
+  const time = when && when.kind !== 'once' && when.kind !== 'manual' ? when.at : '09:00'
+  const date = when?.kind === 'once' ? new Date(when.at + 32400000).toISOString().slice(0, 16) : ''
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const data = new FormData(e.currentTarget)
+    const at = field(data, 'at')
+    const schedule: Schedule =
+      kind === 'manual'
+        ? { kind }
+        : kind === 'once'
+          ? { kind, at: Date.parse(at + ':00+09:00') }
+          : kind === 'weekly'
+            ? { kind, at, day: Number(data.get('day')) }
+            : { kind, at }
+    const id = await execute({
+      type: 'automation.save',
+      id: a?.id,
+      name: field(data, 'name'),
+      thread: field(data, 'thread'),
+      prompt: field(data, 'prompt'),
+      schedule,
+      approval,
+    })
+    if (id) go('automation')
+  }
+  return (
+    <Dialog title={a ? '자동화 수정' : '자동화 만들기'}>
+      {!employees.length ? (
+        <>
+          <p>자동화를 담당할 직원을 먼저 추가하세요.</p>
+          <button className="primary" onClick={() => edit({ kind: 'staff' })}>
+            <Plus />
+            직원 추가
+          </button>
+        </>
+      ) : (
+        <form onSubmit={submit}>
+          <Name label="업무 이름" value={a?.name} placeholder="예: 일일 업무 보고" />
+          <label>
+            담당 직원
+            <select name="thread" required defaultValue={a?.thread ?? s.thread}>
+              {employees.map((t) => (
+                <option value={t.id} key={t.id}>
+                  {t.name}
+                  {t.paused ? ' · 일시 정지' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            업무 지시
+            <textarea
+              rows={4}
+              name="prompt"
+              required
+              maxLength={12000}
+              defaultValue={a?.prompt}
+              placeholder="기존 대화에 보낼 요청을 적어 주세요."
+            />
+          </label>
+          <fieldset>
+            <legend>실행 일정 · 한국 시간</legend>
+            <div className="controls">
+              <select
+                aria-label="반복"
+                value={kind}
+                onChange={(e) => set(e.target.value as Schedule['kind'])}
+              >
+                <option value="daily">매일</option>
+                <option value="weekdays">평일</option>
+                <option value="weekly">매주</option>
+                <option value="once">한 번</option>
+                <option value="manual">수동</option>
+              </select>
+              {kind === 'weekly' && (
+                <select name="day" aria-label="요일" defaultValue={when?.kind === 'weekly' ? when.day : 1}>
+                  {dayNames.map((n, i) => (
+                    <option key={n} value={i}>
+                      {n}요일
+                    </option>
+                  ))}
+                </select>
+              )}
+              {kind !== 'manual' &&
+                (kind === 'once' ? (
+                  <input
+                    key="date"
+                    required
+                    name="at"
+                    type="datetime-local"
+                    aria-label="날짜와 시간"
+                    defaultValue={date}
+                  />
+                ) : (
+                  <input
+                    key="time"
+                    required
+                    type="time"
+                    aria-label="실행 시각"
+                    name="at"
+                    defaultValue={time}
+                  />
+                ))}
+            </div>
+          </fieldset>
+          <label className="check">
+            <input type="checkbox" checked={approval} onChange={(e) => ask(e.target.checked)} />
+            실행 전 받은함에서 승인받기
+          </label>
+          {!approval && <small>담당 직원에게 승인 없이 바로 요청을 보냅니다.</small>}
+          {a && (
+            <small>저장하면 이 자동화의 대기 중인 요청이 취소됩니다. 이미 시작한 작업은 계속됩니다.</small>
+          )}
+          <Save label={a ? '변경 저장' : '자동화 만들기'} />
+        </form>
+      )}
+    </Dialog>
+  )
+}
