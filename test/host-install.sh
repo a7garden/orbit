@@ -48,4 +48,12 @@ node=node_modules/.bin/node
 [[ "$("$node" --version)" = v26.15.1 ]]
 "$node" --test test/sdk.integration.ts
 "$node" --input-type=module -e 'await Promise.all(["api","browser","local-pi","agent-host","tools","panels"].map(name=>import("./server/"+name+".ts")))'
+"$node" --input-type=module -e 'import {Workspace} from "./workspace.ts"; new Workspace(process.env.HOME+"/.orbit/orbit.sqlite").close()'
+cli="$HOME/.local/bin/orbit"
+"$cli" backup create "$box/snapshot" > "$box/summary"
+"$cli" backup verify "$box/snapshot" > "$box/check"
+cmp "$box/summary" "$box/check"
+digest="$("$node" -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).digest' < "$box/check")"
+"$cli" backup restore "$box/snapshot" --data "$box/restored" --approve "$digest" >/dev/null
+test -s "$box/restored/orbit.sqlite"
 echo "Packaged host verified: without Pi CLI, existing data, local install, restart, runtime imports."

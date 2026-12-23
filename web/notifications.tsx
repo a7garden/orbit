@@ -31,7 +31,11 @@ function blocked(kind: AlertKind, t?: Thread) {
     !prefs.alerts ||
     prefs.events[kind] === false ||
     (prefs.quiet && duringQuietHours(clock, prefs.quietFrom, prefs.quietTo)) ||
-    (t && (prefs.muted['thread:' + t.id] || (t.project && prefs.muted['project:' + t.project])))
+    (t &&
+      (prefs.muted['thread:' + t.id] ||
+        (t.project &&
+          (prefs.muted['project:' + t.project] ||
+            (prefs.muteHidden && prefs.hidden['project:' + t.project])))))
   )
 }
 export function Notifications({ connected }: { connected: boolean }) {
@@ -40,6 +44,41 @@ export function Notifications({ connected }: { connected: boolean }) {
   const [notice, set] = useState<Notice>()
   const before = useRef<Set<string> | null>(null)
   const live = useRef(connected)
+  const background =
+    mac && state.release && state.mode === 'pi' && location.port === '47821'
+      ? d.alerts && d.backgroundAlerts
+        ? JSON.stringify({
+            sound: d.sound,
+            quiet: d.quiet,
+            quietFrom: d.quietFrom,
+            quietTo: d.quietTo,
+            events: d.events,
+            muted: {
+              ...d.muted,
+              ...(d.muteHidden
+                ? Object.fromEntries(
+                    Object.entries(d.hidden).filter(([key, hidden]) => key.startsWith('project:') && hidden),
+                  )
+                : {}),
+            },
+          })
+        : ''
+      : null
+  useEffect(() => {
+    if (!mac || background === null) return
+    void mac
+      .postMessage({ backgroundAlerts: background })
+      .then((ok) => {
+        if (!ok) throw Error()
+      })
+      .catch(() => {
+        window.dispatchEvent(
+          new CustomEvent('orbit-warning', {
+            detail: 'Mac 백그라운드 알림 설정을 저장하지 못했습니다. 앱 버전을 확인하세요.',
+          }),
+        )
+      })
+  }, [background])
   const count = state.runs.filter((r) => r.unread || r.phase === 'approval').length
   useEffect(() => {
     if (mac) void mac.postMessage({ badge: d.badge ? count : 0 }).catch(() => {})

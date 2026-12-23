@@ -80,7 +80,23 @@ const engine = new Engine(
 )
 engine.tools = await tools()
 const storage = new Storage(root, engine)
-const api = createAPI(engine, host + ':' + port, events, dist, browser, tailnet, storage)
+const installed =
+  process.platform === 'darwin' &&
+  port === 47821 &&
+  values.pi &&
+  !preview &&
+  root === join(homedir(), '.orbit') &&
+  deployment.release
+const api = createAPI(
+  engine,
+  host + ':' + port,
+  events,
+  dist,
+  browser,
+  tailnet,
+  storage,
+  installed ? { root, feed: () => db.alertFeed() } : undefined,
+)
 let closing = false
 async function close(code: number) {
   if (closing) return

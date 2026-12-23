@@ -51,7 +51,7 @@ export type Sheet =
   | { kind: 'pack'; pack?: string }
   | { kind: 'group'; group?: Group; parent?: string }
   | { kind: 'project'; project?: Project; parent?: string }
-  | { kind: 'session'; project?: string }
+  | { kind: 'session'; project?: string; surface?: 'terminal' | 'chat' }
   | { kind: 'permissions'; enable: () => void }
   | { kind: 'search'; thread?: string; query?: string }
   | { kind: 'delegate'; run: Run }

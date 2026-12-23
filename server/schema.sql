@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS runs (
   round_id TEXT,
   speaker TEXT REFERENCES threads(id),
   speaker_name TEXT,
+  connector INTEGER NOT NULL DEFAULT 0,
   parent_run TEXT REFERENCES runs(id),
   depth INTEGER NOT NULL DEFAULT 0,
   prompt TEXT NOT NULL,

@@ -27,8 +27,8 @@ export function UsagePage() {
         </select>
       </div>
       <p className="hint">
-        Pi가 마지막으로 보고한 세션별 수치입니다. 모델을 바꾼 경우 마지막 모델에 합산되며 청구 내역과 다를 수
-        있습니다.
+        Pi가 보고한 모델별 누적 토큰입니다. 세부 내역이 없는 이전 통계만 마지막 모델에 표시하며 청구 내역과
+        다를 수 있습니다.
       </p>
       {rows.length ? (
         <div className="table-scroll">

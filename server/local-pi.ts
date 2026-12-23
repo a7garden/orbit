@@ -28,6 +28,7 @@ export type Job =
       attempt: number
       recover: boolean
       pageTools?: PageBridge['tools']
+      connector?: boolean
       tools?: import('../shared/model.ts').CodingTool[]
     }
 export type Reply =
@@ -141,6 +142,7 @@ export class LocalPi implements AgentRuntime {
       recover,
       tools,
       pageTools: bridge?.tools,
+      connector: !!bridge?.connector,
     }
     const live = new LiveTurn(requestId)
     const closed = Promise.withResolvers<void>()
@@ -164,6 +166,32 @@ export class LocalPi implements AgentRuntime {
       if (reply.token !== token) return
       if (reply.type === 'page-tool') {
         const response: PageReply = { type: 'page-result', task: reply.task }
+        if (reply.tool === 'orbit_mcp') {
+          if (
+            !bridge?.connector ||
+            force ||
+            !reply.args ||
+            typeof reply.args !== 'object' ||
+            Object.keys(reply.args).length
+          ) {
+            if (child.connected) child.send({ ...response, token, error: 'MCP 권한이 없습니다.' })
+            return
+          }
+          void bridge
+            .connector()
+            .then(
+              (result) => {
+                response.result = result
+              },
+              () => {
+                response.error = 'MCP 조회를 완료하지 못했습니다.'
+              },
+            )
+            .finally(() => {
+              if (child.connected && !force) child.send({ ...response, token })
+            })
+          return
+        }
         try {
           if (!bridge || force || !bridge.tools.includes(reply.tool))
             throw new InputError('작업 페이지 권한이 없습니다.')

@@ -235,7 +235,7 @@ export function Workbench({
     }
     function open(e: Event) {
       const id = (e as CustomEvent).detail
-      if (available.some((a) => 'slash' in a && a.id === id)) select(id)
+      if (available.some((a) => ('slash' in a || id === 'files') && a.id === id)) select(id)
     }
     function reveal() {
       expand(false)

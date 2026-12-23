@@ -32,6 +32,16 @@
   max-width: 1230px;
   margin: auto;
 }
+.category-scroll button.setting-result {
+  white-space: normal;
+  line-height: 1.5;
+  padding: 4px 8px 4px 32px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.category-scroll button.setting-result:hover {
+  color: var(--ink);
+}
 .setting-hit {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
@@ -409,6 +419,15 @@
   padding: 18px;
   border-radius: 9px;
   margin: 14px 0;
+}
+:root[data-ui-font='mono'] {
+  font-family: ui-monospace, Menlo, monospace;
+}
+:root[data-ui-font='serif'] {
+  font-family: ui-serif, Georgia, serif;
+}
+[data-orbit-font='system'] {
+  --reading-font: system-ui, sans-serif;
 }
 [data-orbit-font='mono'] {
   --reading-font: ui-monospace, Menlo, monospace;

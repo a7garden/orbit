@@ -1,3 +1,4 @@
+import { BackgroundAlerts } from './background.ts'
 import { hostname, homedir } from 'node:os'
 import { join } from 'node:path'
 import { readFile, realpath, lstat } from 'node:fs/promises'
@@ -13,7 +14,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { streamSSE } from 'hono/streaming'
 import type { BrowserManager } from './browser.ts'
 import { agentInput } from '../shared/browser.ts'
-import { changeConnector, connectors, inspectConnector } from './connections.ts'
+import { mcpRequest, changeConnector, connectors, inspectConnector } from './connections.ts'
 import { searchQuery } from '../shared/preferences.ts'
 import { command } from '../shared/model.ts'
 import { InputError } from '../workspace.ts'
@@ -27,10 +28,20 @@ export function createAPI(
   browser?: BrowserManager,
   tailnet?: Tailnet,
   storage?: import('./storage.ts').Storage,
+  background?: { root: string; feed: () => import('./background.ts').BackgroundEvent[] },
 ) {
   const app = new Hono()
   // In-memory event streams, not a device fingerprint or a list of authorized accounts.
   const clients = new Set<{ kind: string; remote: boolean; since: number }>()
+  if (background) {
+    const alerts = new BackgroundAlerts(background.root, background.feed())
+    events.addEventListener('change', () =>
+      alerts.change(
+        background.feed(),
+        [...clients].some((c) => !c.remote && c.kind === 'Mac 앱'),
+      ),
+    )
+  }
   // Loopback by default. Tailscale Serve is a separately enabled, trusted proxy.
   app.use('*', async (c, next) => {
     const socketOrigin = allowOrigin(authority, c.req.raw.headers, tailnet)
@@ -131,6 +142,12 @@ export function createAPI(
     app.get('/api/storage/health', async (c) => c.json(await storage.health()))
     app.get('/api/storage', async (c) => c.json(await storage.info()))
     app.post('/api/storage/backup', async (c) => c.json({ id: await storage.create() }))
+    app.post('/api/storage/prune/:id', async (c) => {
+      const id = c.req.param('id')
+      if (c.req.header('Host') !== authority || c.req.header('X-Orbit-Confirm') !== id)
+        return c.json({ error: '호스트에서 삭제 대상을 확인하세요.' }, 403)
+      return c.json({ id: await storage.remove(id) })
+    })
     app.post('/api/storage/restore/:id', async (c) =>
       c.json({ folder: await storage.restore(c.req.param('id')) }),
     )
@@ -151,6 +168,21 @@ export function createAPI(
       await c.req.json().catch(() => null),
     )
     return c.json({ ok: true })
+  })
+  app.post('/api/connectors/:name/ask', bodyLimit({ maxSize: 16384 }), async (c) => {
+    if (c.req.header('Host') !== authority) return c.json({ error: '호스트에서만 요청할 수 있습니다.' }, 403)
+    if (c.req.header('Content-Type')?.split(';')[0] !== 'application/json')
+      return c.json({ error: 'JSON 요청이 필요합니다.' }, 415)
+    const input = mcpRequest.safeParse(await c.req.json().catch(() => null))
+    if (!input.success) return c.json({ error: '조회할 봇과 입력값을 확인하세요.' }, 400)
+    return c.json({
+      id: await engine.askConnector(
+        c.req.query('project') ?? '',
+        c.req.param('name'),
+        c.req.header('X-Orbit-Confirm') ?? '',
+        input.data,
+      ),
+    })
   })
   app.post('/api/connectors/:name/check', async (c) => {
     if (c.req.header('Host') !== authority)

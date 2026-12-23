@@ -285,7 +285,7 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
           />
           <label>
             열기 방식
-            <select name="surface" defaultValue="">
+            <select name="surface" defaultValue={s.surface ?? ''}>
               <option value="">설정 따르기</option>
               <option value="chat">채팅으로 열기</option>
               <option value="terminal">터미널로 열기</option>

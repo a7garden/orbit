@@ -87,6 +87,7 @@ export class Workspace {
       'round_id TEXT',
       'speaker TEXT REFERENCES threads(id)',
       'speaker_name TEXT',
+      'connector INTEGER NOT NULL DEFAULT 0',
       'parent_run TEXT REFERENCES runs(id)',
       'depth INTEGER NOT NULL DEFAULT 0',
     ]) {
@@ -141,6 +142,19 @@ export class Workspace {
   #save(key: string, value: string) {
     this.#write('INSERT OR REPLACE INTO settings (id,value) VALUES (?,?)', key, value)
   }
+  historySizes() {
+    return this.#all<{ id: string; count: number; bytes: number }>(
+      `SELECT thread AS id,count(*) AS count,sum(length(CAST(prompt AS BLOB))+coalesce(length(CAST(result AS BLOB)),0)) AS bytes
+      FROM runs GROUP BY thread ORDER BY bytes DESC LIMIT 10`,
+    )
+  }
+  alertFeed() {
+    return this.#all<import('./server/background.ts').BackgroundEvent>(
+      `SELECT r.id,r.thread,r.phase,r.automation,r.resume_at,t.project FROM runs r JOIN threads t ON r.thread=t.id
+      WHERE r.phase='approval' OR (r.phase='queued' AND r.resume_at IS NOT NULL)
+      OR r.id IN (SELECT id FROM runs WHERE finished IS NOT NULL AND phase IN ('done','failed','uncertain') ORDER BY finished DESC,rowid DESC LIMIT 40)`,
+    )
+  }
   recordUsage(thread: string, stats?: SessionUsage, quota?: AccountUsage) {
     if (stats) this.#save('usage:' + thread, JSON.stringify(stats))
     if (quota) this.#save('quota', JSON.stringify(quota))
@@ -192,7 +206,7 @@ export class Workspace {
       return false
     return !!this.#write(
       `UPDATE runs SET phase='queued',resume_at=?,attempts=attempts+1,model=COALESCE(model,?)
-       WHERE id=? AND phase='running' AND attempts<3 AND automation IS NULL AND native_app IS NULL`,
+       WHERE id=? AND phase='running' AND attempts<3 AND connector=0 AND automation IS NULL AND native_app IS NULL`,
       reset,
       actualModel ?? null,
       id,
@@ -363,6 +377,7 @@ export class Workspace {
             !this.effective(current).pages ||
             current.kind === 'room' ||
             !Number.isSafeInteger(call.task) ||
+            call.tool === 'orbit_mcp' ||
             !tools.includes(call.tool) ||
             !pageTools(this.pageAccess(project)).includes(call.tool)
           )
@@ -507,7 +522,7 @@ export class Workspace {
     return [context, nativeApp ? nativeToolNote(nativeApp) : ''].filter(Boolean).join('\n\n')
   }
 
-  execute(c: Command, now = Date.now()): string {
+  execute(c: Command, now = Date.now(), connector = false): string {
     return this.#transaction(() => {
       switch (c.type) {
         case 'preferences.host':
@@ -710,7 +725,10 @@ export class Workspace {
           const target = this.target(c.thread)
           if (target.kind === 'room') return this.#rooms.send(target, c, now)
           if (c.recipients || c.roomRevision) throw new InputError('단체방을 확인하세요.')
-          return this.#enqueue(c.request, c.thread, c.prompt, now, undefined, c.nativeApp)
+          const id = this.#enqueue(c.request, c.thread, c.prompt, now, undefined, c.nativeApp)
+          // Persist only that this request requires a volatile grant, never the grant itself.
+          if (connector) this.#write('UPDATE runs SET connector=1 WHERE id=?', id)
+          return id
         }
         case 'automation.save':
           return this.#saveAutomation(c, now)

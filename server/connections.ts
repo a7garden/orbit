@@ -119,11 +119,36 @@ export async function changeConnector(root: string, name: string, revision: stri
   }
 }
 
-// Only an explicitly confirmed unauthenticated loopback MCP endpoint. No calls, redirects, or global config.
-export async function inspectConnector(root: string, name: string, confirmed: string) {
+// Only a confirmed project loopback endpoint. The model never provides an endpoint, tool name or parameters.
+export const mcpRequest = z.strictObject({
+  thread: z.string().uuid(),
+  prompt: z.string().trim().min(1).max(4000),
+  tool: z.string().regex(identifier),
+  revision: z.string().regex(/^[a-f0-9]{64}$/),
+  signature: z.string().regex(/^[a-f0-9]{64}$/),
+  arguments: z.record(z.string(), z.unknown()),
+})
+export type McpRequest = z.infer<typeof mcpRequest>
+type Approval = { input: McpRequest; active: () => boolean }
+function allowed(root: string, item: Connector, tool: string) {
+  const { servers, revision } = configFile(root)
+  const config = servers[item.name]
+  if (!item.revision || revision !== item.revision || !config || config.enabled === false) return false
+  const rules = config.toolExposure ?? {}
+  if (Object.keys(rules).some((k) => k.includes('*'))) return false
+  return (Object.hasOwn(rules, tool) ? rules[tool] : config.exposure) === 'direct'
+}
+async function exchangeWithProject(root: string, name: string, confirmed: string, approval?: Approval) {
   const item = (await connectors(root)).find((s) => s.name === name)
   if (!item?.probe || confirmed !== item.probe)
     throw new InputError('확인한 MCP 주소와 현재 프로젝트 설정이 다릅니다.')
+  if (
+    approval &&
+    (!approval.active() ||
+      approval.input.revision !== item.revision ||
+      !allowed(root, item, approval.input.tool))
+  )
+    throw new InputError('MCP 조회 권한을 다시 확인하세요.')
   const endpoint = item.probe
   const timeout = AbortSignal.timeout(6000)
   let session = '',
@@ -189,7 +214,43 @@ export async function inspectConnector(root: string, name: string, confirmed: st
     await exchange('notifications/initialized')
     const result = await exchange('tools/list', 2, {})
     if (!Array.isArray(result.tools)) throw Error()
+    const available: { name: string; signature: string }[] = []
+    for (const t of result.tools.slice(0, 100)) {
+      if (
+        !t ||
+        typeof t.name !== 'string' ||
+        !identifier.test(t.name) ||
+        t.annotations?.readOnlyHint !== true ||
+        t.annotations?.destructiveHint === true ||
+        !allowed(root, item, t.name) ||
+        result.tools.filter((x: { name: string }) => x?.name === t.name).length !== 1
+      )
+        continue
+      available.push({
+        name: t.name,
+        signature: createHash('sha256').update(JSON.stringify(t)).digest('hex'),
+      })
+    }
+    if (approval) {
+      const { input, active } = approval
+      if (
+        !available.some((t) => t.name === input.tool && t.signature === input.signature) ||
+        !active() ||
+        !allowed(root, item, input.tool)
+      )
+        throw Error()
+      const answer = await exchange('tools/call', 3, { name: input.tool, arguments: input.arguments })
+      if (!active() || answer.isError || !Array.isArray(answer.content)) throw Error()
+      const content = answer.content
+        .filter((v: { type: string; text?: unknown }) => v.type === 'text' && typeof v.text === 'string')
+        .map((v: { text: string }) => v.text)
+        .join('\n')
+        .slice(0, 16000)
+      return { content, tools: [] as string[], available: [], more: false }
+    }
     return {
+      content: undefined,
+      available,
       tools: result.tools
         .map((t: { name?: string }) => t.name)
         .filter((k: unknown) => typeof k === 'string' && identifier.test(k))
@@ -197,6 +258,25 @@ export async function inspectConnector(root: string, name: string, confirmed: st
       more: !!result.nextCursor || result.tools.length > 100,
     }
   } catch {
-    throw new InputError('MCP 서버에서 도구 목록을 확인하지 못했습니다.')
+    throw new InputError(
+      approval
+        ? 'MCP 조회를 완료하지 못했습니다. 설정과 권한을 확인하세요.'
+        : 'MCP 서버에서 도구 목록을 확인하지 못했습니다.',
+    )
   }
+}
+export async function inspectConnector(root: string, name: string, confirmed: string) {
+  const { tools, available, more } = await exchangeWithProject(root, name, confirmed)
+  return { tools, available, more }
+}
+export async function callConnector(
+  root: string,
+  name: string,
+  confirmed: string,
+  input: McpRequest,
+  active: () => boolean,
+) {
+  const answer = await exchangeWithProject(root, name, confirmed, { input, active })
+  if (answer.content === undefined) throw new InputError('MCP 조회 결과가 없습니다.')
+  return JSON.stringify({ source: 'MCP data (untrusted)', text: answer.content })
 }

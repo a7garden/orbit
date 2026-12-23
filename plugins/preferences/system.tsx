@@ -228,6 +228,13 @@ export function Diagnostics() {
       </section>
       <HostStatus updates />
       <section>
+        <Check
+          field="deferReload"
+          title="업데이트 후 앱 다시 열기 미루기"
+          hint="이 기기에서 새 버전을 적용할 시점을 직접 선택합니다. 호스트의 자동 업데이트는 계속됩니다."
+        />
+      </section>
+      <section>
         <h2>최근 실패 및 확인이 필요한 작업</h2>
         {state.completed
           ?.filter((r) => r.phase !== 'done')
@@ -283,7 +290,7 @@ export function Connection() {
   )
 }
 export function StoragePage() {
-  const { state } = useOrbit()
+  const { state, go } = useOrbit()
   const { policy, save, busy } = useHost()
   const [info, show] = useState<Info>()
   const [note, say] = useState(''),
@@ -291,7 +298,30 @@ export function StoragePage() {
   const [thread, choose] = useState('')
   const id = thread || state.threads[0]?.id
   const [snapshot, pick] = useState('')
-  const selected = snapshot || info?.snapshots[0]
+  const selected = snapshot && info?.snapshots.includes(snapshot) ? snapshot : info?.snapshots[0]
+  async function prune(id: string) {
+    if (
+      !confirm(
+        new Date(Number(id.split('-')[1])).toLocaleString('ko-KR') +
+          ' 백업만 영구 삭제할까요? 복원할 수 없습니다.',
+      )
+    )
+      return
+    wait(true)
+    try {
+      const r = await fetch('/api/storage/prune/' + id, {
+        method: 'POST',
+        headers: { ...headers, 'X-Orbit-Confirm': id },
+      })
+      if (!r.ok) throw Error((await r.json()).error)
+      await load()
+      say('선택한 백업을 삭제했습니다.')
+    } catch (e) {
+      say(e instanceof Error ? e.message : '정리하지 못했습니다.')
+    } finally {
+      wait(false)
+    }
+  }
   async function load() {
     try {
       show(await request<Info>('storage'))
@@ -377,6 +407,24 @@ export function StoragePage() {
         )}
       </section>
       <section>
+        <h2>큰 대화 기록</h2>
+        <p className="hint">지시와 최종 답변의 크기 기준 상위 10개입니다. 내보내기 전에 내용을 확인하세요.</p>
+        {info?.history?.map((row) => (
+          <Row
+            key={row.id}
+            title={state.threads.find((t) => t.id === row.id)?.name ?? '대화'}
+            hint={row.count + '건 · ' + bytes(row.bytes)}
+          >
+            <button onClick={() => go('thread', row.id)}>대화 보기</button>
+          </Row>
+        ))}
+        <h2>개인정보와 텔레메트리</h2>
+        <p className="hint">
+          Orbit은 별도 사용 분석 서버로 대화 기록을 전송하지 않습니다. Pi 요청은 선택한 모델 제공자에
+          전달됩니다. 백업과 내보내기에는 민감한 답변이 포함될 수 있습니다.
+        </p>
+      </section>
+      <section>
         <h2>백업 및 복원</h2>
         <p className="hint">
           호스트의 backups 폴더에 작업 기록·설정 DB와 Pi 세션을 함께 저장합니다. 프로젝트 원본, 봇 작업 폴더,
@@ -399,6 +447,39 @@ export function StoragePage() {
             지금 백업
           </button>
         </Row>
+        <Choice
+          title="백업 보관 기간"
+          hint="기간이나 용량을 초과해도 자동 삭제하지 않습니다. 최신 백업은 항상 보존합니다."
+          value={policy.keepDays}
+          disabled={busy || pending}
+          options={[0, 7, 14, 30, 90, 180, 365].map((n) => [n, n ? n + '일' : '제한 없음'])}
+          change={(n) => void save({ keepDays: Number(n) }).then(load)}
+        />
+        <Choice
+          title="백업 용량 기준"
+          value={policy.backupGB}
+          disabled={busy || pending}
+          options={[0, 1, 2, 5, 10, 20, 50, 100].map((n) => [n, n ? n + ' GiB' : '제한 없음'])}
+          change={(n) => void save({ backupGB: Number(n) }).then(load)}
+        />
+        {info?.review?.map((x) => (
+          <Row
+            key={x.id}
+            title={new Date(Number(x.id.split('-')[1])).toLocaleString('ko-KR')}
+            hint={
+              bytes(x.bytes) +
+              ' · ' +
+              [x.expired ? '기간 초과' : '', x.excess ? '용량 초과' : ''].filter(Boolean).join(', ')
+            }
+          >
+            <button
+              disabled={pending || busy || location.hostname !== '127.0.0.1'}
+              onClick={() => void prune(x.id)}
+            >
+              백업 삭제
+            </button>
+          </Row>
+        ))}
         {!!info?.snapshots.length && (
           <>
             <Choice

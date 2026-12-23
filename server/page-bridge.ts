@@ -2,9 +2,13 @@ import { z } from 'zod'
 import type { PageTool } from '../shared/plugins.ts'
 
 // The worker never supplies a project, run, session or permission.
-export type PageCall = { type: 'page-tool'; task: number; tool: PageTool; args: unknown }
+export type PageCall = { type: 'page-tool'; task: number; tool: PageTool | 'orbit_mcp'; args: unknown }
 export type PageReply = { type: 'page-result'; task: number; result?: string; error?: string }
-export type PageBridge = { tools: PageTool[]; invoke: (call: PageCall) => string }
+export type PageBridge = {
+  connector?: () => Promise<string>
+  tools: PageTool[]
+  invoke: (call: PageCall) => string
+}
 
 const uuid = z.string().uuid()
 const name = z

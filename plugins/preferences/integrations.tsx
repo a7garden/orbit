@@ -6,6 +6,9 @@ import { SelectProject } from './system.tsx'
 import type { Connector } from '../../server/connections.ts'
 
 function Inventory({ id }: { id: string }) {
+  const { state, go } = useOrbit()
+  const bots = state.threads.filter((t) => t.project === id && t.kind === 'staff' && !t.paused && !t.archived)
+  const [available, setAvailable] = useState<Record<string, { name: string; signature: string }[]>>({})
   const [items, show] = useState<Connector[]>()
   const [note, say] = useState('')
   const [found, setFound] = useState<Record<string, string[]>>({})
@@ -18,6 +21,7 @@ function Inventory({ id }: { id: string }) {
     say('')
     mark({})
     setFound({})
+    setAvailable({})
     try {
       const r = await fetch('/api/connectors' + query, { headers })
       if (!r.ok) throw Error()
@@ -42,7 +46,10 @@ function Inventory({ id }: { id: string }) {
         headers: { ...headers, 'X-Orbit-Confirm': item.probe },
       })
       const data = await r.json()
-      if (r.ok) setFound((v) => ({ ...v, [item.name]: data.tools }))
+      if (r.ok) {
+        setFound((v) => ({ ...v, [item.name]: data.tools }))
+        setAvailable((v) => ({ ...v, [item.name]: data.available }))
+      }
       mark((m) => ({
         ...m,
         [item.name]: r.ok
@@ -51,6 +58,51 @@ function Inventory({ id }: { id: string }) {
       }))
     } catch {
       say('호스트에 연결하지 못했습니다.')
+    } finally {
+      wait(false)
+    }
+  }
+  async function ask(item: Connector, form: HTMLFormElement) {
+    if (!item.probe || !item.revision) return
+    const data = new FormData(form)
+    const tool = String(data.get('tool')),
+      thread = String(data.get('thread')),
+      prompt = String(data.get('prompt')).trim()
+    const signature = available[item.name]?.find((t) => t.name === tool)?.signature
+    const bot = bots.find((t) => t.id === thread)
+    if (!bot || !signature || !prompt) return
+    let args
+    try {
+      args = JSON.parse(String(data.get('args')))
+    } catch {
+      return say('입력값은 JSON 객체여야 합니다.')
+    }
+    if (
+      !confirm(
+        bot.name +
+          ' 봇에 ' +
+          item.name +
+          '/' +
+          tool +
+          ' 조회를 한 번 허용할까요?\n' +
+          item.probe +
+          '\n' +
+          JSON.stringify(args) +
+          '\n결과는 모델에 전달됩니다. 읽기 전용 표시는 서버가 제공하므로 신뢰하는 서버만 허용하세요.',
+      )
+    )
+      return
+    wait(true)
+    try {
+      const r = await fetch('/api/connectors/' + encodeURIComponent(item.name) + '/ask' + query, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json', 'X-Orbit-Confirm': item.probe },
+        body: JSON.stringify({ thread, prompt, tool, revision: item.revision, signature, arguments: args }),
+      })
+      if (!r.ok) return say((await r.json()).error)
+      go('thread', thread)
+    } catch {
+      say('요청 결과를 확인하지 못했습니다. 다시 보내기 전에 대화를 확인하세요.')
     } finally {
       wait(false)
     }
@@ -140,6 +192,48 @@ function Inventory({ id }: { id: string }) {
             ) : (
               <small>연결은 Pi에서 확인하세요.</small>
             )}
+            {state.mode === 'pi' &&
+              local &&
+              Object.hasOwn(available, item.name) &&
+              available[item.name].length > 0 &&
+              (bots.length ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    void ask(item, e.currentTarget)
+                  }}
+                >
+                  <label>
+                    조회할 봇
+                    <select name="thread">
+                      {bots.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    읽기 전용 도구
+                    <select name="tool">
+                      {available[item.name].map((t) => (
+                        <option key={t.name}>{t.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    조회 인수 (JSON)
+                    <textarea name="args" defaultValue="{}" required maxLength={4096} />
+                  </label>
+                  <label>
+                    봇에게 보낼 요청
+                    <textarea name="prompt" required maxLength={4000} />
+                  </label>
+                  <button disabled={busy}>한 번 조회 요청</button>
+                </form>
+              ) : (
+                <p>이 프로젝트에 봇을 먼저 추가하세요.</p>
+              ))}
           </details>
         )
       })}
@@ -156,7 +250,8 @@ function Inventory({ id }: { id: string }) {
       <p className="hint">
         새 서버는 해당 폴더에서 pi mcp add --local로 등록하세요. 호스트 Mac에서 프로젝트의 서버와 도구 노출을
         변경할 수 있습니다. 현재 실행 중인 세션에는 반영되지 않습니다. 인증이 없는 로컬 HTTP 서버만
-        점검합니다. Orbit 봇에게 별도로 도구를 부여하지 않습니다.
+        점검합니다. 직접 노출된 읽기 전용 도구는 연결 확인 후 Durable 봇에 한 번만 허용할 수 있습니다. 15분이
+        지나거나 호스트가 재시작되면 권한은 사라집니다.
       </p>
     </>
   )

@@ -17,6 +17,7 @@ import { useOrbit } from './ui.tsx'
 
 type Action =
   | { confirmClose: boolean }
+  | { backgroundAlerts: string }
   | { badge: number }
   | {
       notify: {

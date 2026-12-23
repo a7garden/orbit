@@ -1,3 +1,4 @@
+import { projectLink } from '../shared/links.ts'
 import { ExternalLink } from 'lucide-react'
 import { useOrbit } from './ui.tsx'
 import { useDevice } from './preferences.ts'
@@ -9,10 +10,35 @@ export function takeLink(id: string) {
   waiting.delete(id)
   return url
 }
+const files = new Map<string, string[]>()
+export function takeFile(project: string) {
+  const file = files.get(project)
+  files.delete(project)
+  return file
+}
 export function WebLink({ href, children }: { href: string; children: ReactNode }) {
   const { current, page, state } = useOrbit()
   const { links } = useDevice()
   const [choose, ask] = useState(false)
+  const project =
+    page === 'thread'
+      ? state.projects.find((p) => p.id === state.threads.find((t) => t.id === current)?.project)
+      : undefined
+  const path = project && projectLink(project.folder, href)
+  if (project && path)
+    return (
+      <button
+        className="plain inline-link"
+        title={'프로젝트에서 보기 · ' + path.join('/')}
+        onClick={() => {
+          files.set(project.id, path)
+          window.dispatchEvent(new CustomEvent('orbit-panel', { detail: 'files' }))
+          window.dispatchEvent(new CustomEvent('orbit-file', { detail: project.id }))
+        }}
+      >
+        {children}
+      </button>
+    )
   let url: URL
   try {
     url = new URL(href)

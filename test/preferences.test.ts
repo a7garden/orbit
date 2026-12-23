@@ -17,6 +17,11 @@ import { Storage, makeSnapshot, restoreSnapshot } from '../server/storage.ts'
 import { changeConnector, connectors, inspectConnector } from '../server/connections.ts'
 import { address } from '../shared/browser.ts'
 import { terminalCopy } from '../shared/terminal-style.ts'
+import { modelUsage } from '../server/pi-catalog.ts'
+import { backupCommand } from '../server/snapshot-cli.ts'
+import { BackgroundAlerts, type BackgroundEvent } from '../server/background.ts'
+import { matchFields } from '../plugins/preferences/search.ts'
+import { projectLink } from '../shared/links.ts'
 import { summarizeUsage } from '../shared/usage.ts'
 
 function setup(t: TestContext) {
@@ -449,6 +454,14 @@ test('query and backup endpoints have the same origin and client-header requirem
     403,
   )
   assert.equal((await app.request('/api/storage/backup', { method: 'POST', headers })).status, 200)
+  const data = await (await app.request('/api/storage', { headers })).json()
+  assert.equal(data.history[0].count, 1)
+  assert.ok(data.history[0].bytes > 2)
+  assert.equal(
+    (await app.request('/api/storage/prune/' + data.snapshots[0], { method: 'POST', headers })).status,
+    403,
+  )
+  assert.equal((await app.request('/api/connectors/local/ask', { method: 'POST', headers })).status, 415)
 })
 test('MCP metadata hides secrets, refuses symlinks, never launches commands, and only probes the confirmed loopback endpoint', async (t) => {
   const { folder } = setup(t)
@@ -519,6 +532,190 @@ test('MCP metadata hides secrets, refuses symlinks, never launches commands, and
   rmSync(path)
   symlinkSync('/dev/null', path)
   await assert.rejects(connectors(folder))
+})
+test('MCP approval does not turn into an ordinary tool-enabled request after restart', async (t) => {
+  const { db, root, a, b } = setup(t)
+  const ask = (thread: string) =>
+    db.execute({ type: 'message.send', thread, prompt: 'query', request: randomUUID() }, Date.now(), true)
+  const active = ask(a)
+  db.claim()
+  db.bind(a, 'pi:durable:' + randomUUID())
+  db.running(active)
+  const queued = ask(b)
+  let launched = 0
+  const engine = new Engine(
+    db,
+    root,
+    {
+      open: async () => {
+        launched++
+        return randomUUID()
+      },
+      send: async () => {
+        launched++
+      },
+      read: async () => ({ state: 'idle', answers: [] }),
+      stop: async () => true,
+    },
+    () => {},
+    true,
+  )
+  try {
+    engine.start()
+    await engine.settle()
+    assert.equal(launched, 0)
+    assert.equal(db.run(active).phase, 'uncertain')
+    assert.equal(db.target(a).paused, 1)
+    assert.equal(db.run(queued).phase, 'failed')
+    assert.match(db.run(queued).result!, /MCP/)
+  } finally {
+    await engine.close()
+  }
+})
+test('Durable and legacy SDK model totals preserve cache tokens across switches', (t) => {
+  const { db, a } = setup(t)
+  const models = modelUsage([
+    ['p/a', { input: 4, output: 2, totalTokens: 8 }],
+    ['p/b', { input: 3, output: 5, totalTokens: 10 }],
+  ])
+  assert.deepEqual(
+    modelUsage(
+      [
+        ['p/a', { input: 4, output: 1, cacheRead: 2 }],
+        ['p/a', { output: 1 }],
+      ],
+      true,
+    )['p/a'],
+    models['p/a'],
+  )
+  assert.deepEqual(
+    modelUsage(
+      [
+        ['unknown', { input: 1, cacheWrite: 2 }],
+        ['p/a', { input: 3, cacheRead: 2 }],
+      ],
+      true,
+    ).unknown,
+    { input: 1, output: 0, total: 3 },
+  )
+  const stats = { model: 'p/b', input: 7, output: 7, total: 18, at: 1, context: null, capacity: 100, models }
+  db.recordUsage(a, stats)
+  db.recordUsage(a, stats)
+  assert.deepEqual(
+    summarizeUsage(db.view('pi'), 'model').map((x) => [x.key, x.total]),
+    [
+      ['p/b', 10],
+      ['p/a', 8],
+    ],
+  )
+  assert.equal(summarizeUsage(db.view('pi'), 'thread')[0].total, 18)
+  const snapshot = db.view('pi')
+  assert.equal(
+    summarizeUsage({ ...snapshot, usage: { [a]: { ...stats, models: undefined } } }, 'model')[0].key,
+    'p/b',
+  )
+})
+test('backup CLI and host share snapshots, digests, paused restores and protected review-only retention', async (t) => {
+  const { root, db, a } = setup(t)
+  const engine = new Engine(db, root),
+    storage = new Storage(root, engine)
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'orbit-cli-backup-')))
+  t.after(() => rmSync(base, { recursive: true, force: true }))
+  db.execute({
+    type: 'automation.save',
+    thread: a,
+    schedule: { kind: 'manual' },
+    name: 'Test',
+    prompt: 'Hi',
+    approval: true,
+  })
+  const dest = join(base, 'backup')
+  const result = await backupCommand('create', dest, { data: root })
+  assert.deepEqual(await backupCommand('verify', dest, {}), result)
+  const copy = join(base, 'copy')
+  await assert.rejects(backupCommand('restore', dest, { data: copy, approve: 'stale' }), /digest/)
+  await backupCommand('restore', dest, { data: copy, approve: result.digest })
+  const restored = new Workspace(join(copy, 'orbit.sqlite'))
+  try {
+    assert.equal(restored.view('offline').automations[0].paused, 1)
+  } finally {
+    restored.close()
+  }
+  await assert.rejects(backupCommand('restore', dest, { data: copy, approve: result.digest }))
+  await assert.rejects(backupCommand('create', join(root, 'nested'), { data: root }))
+  const old = 'snapshot-' + (Date.now() - 10 * 86400000) + '-' + randomUUID()
+  mkdirSync(join(root, 'backups'))
+  const { writeSnapshot } = await import('../server/storage.ts')
+  await writeSnapshot(root, join(root, 'backups', old), Number(old.split('-')[1]))
+  const current = await storage.create()
+  await backupCommand('verify', join(root, 'backups', current), {})
+  assert.deepEqual(await storage.retention(), [])
+  db.execute({ type: 'preferences.host', patch: { keepDays: 7 } })
+  assert.deepEqual(
+    (await storage.retention()).map((x) => x.id),
+    [old],
+  )
+  await assert.rejects(storage.remove(current))
+  assert.equal(await storage.remove(old), old)
+  assert.deepEqual(await storage.list(), [current])
+  assert.equal((await storage.info()).history.length, 0)
+  await storage.close()
+  await engine.close()
+})
+test('host notifications require opt-in, honor quiet time and mute rules, and do not duplicate live Mac alerts', (t) => {
+  const { root, a } = setup(t)
+  const sent: unknown[] = []
+  const event = (phase: BackgroundEvent['phase']): BackgroundEvent => ({
+    id: randomUUID(),
+    thread: a,
+    project: 'P',
+    phase,
+    automation: null,
+    resume_at: null,
+  })
+  const old = event('done')
+  const alerts = new BackgroundAlerts(root, [old], (n) => sent.push(n))
+  alerts.change([old, event('done')], false)
+  const save = (muted = {}, quiet = false) =>
+    writeFileSync(
+      join(root, 'mac-alerts.json'),
+      JSON.stringify({
+        sound: false,
+        quiet,
+        quietFrom: '22:00',
+        quietTo: '08:00',
+        events: { done: false },
+        muted,
+      }),
+    )
+  save({ 'project:P': true })
+  alerts.change([event('approval')], false)
+  save({}, true)
+  alerts.change([event('approval')], false, new Date(2026, 2, 1, 23))
+  save()
+  const e = event('approval')
+  alerts.change([e], true)
+  alerts.change([e], false)
+  const failure = event('failed')
+  alerts.change([failure, event('done')], false)
+  alerts.change([failure], false)
+  assert.deepEqual(sent, [{ kind: 'failed', thread: a, run: failure.id, sound: false }])
+})
+test('settings search handles aliases, whitespace and safe project file links', () => {
+  assert.deepEqual(matchFields('terminal', '터미널', '스크롤백'), ['기록 줄 수'])
+  assert.deepEqual(matchFields('storage', '데이터 및 백업', '보관기간'), ['백업 보관 기간'])
+  assert.ok(matchFields('sessions', '세션 및 실행 방식', '매번 선택').includes('기존 세션 다시 열기'))
+  assert.deepEqual(projectLink('/tmp/p', 'file:///tmp/p/src/main.ts#L1'), ['src', 'main.ts'])
+  for (const s of [
+    '../secret',
+    '.env',
+    'file:///tmp/pp/test',
+    'x/%2e%2e/foo',
+    'javascript:alert(1)',
+    '//bad',
+    '/private/file',
+  ])
+    assert.equal(projectLink('/tmp/p', s), undefined)
 })
 test('terminal copy strips only a shared indentation, without changing source by default', () => {
   const lines = '  one\n    two\n\n  three'

@@ -251,17 +251,32 @@ function Activity({ thread, project }: Target) {
     </div>
   )
 }
+import { takeFile } from '../../web/links.tsx'
 function Files({ project }: { project: Project }) {
   const [path, set] = useState<string[]>([])
   const [list, load] = useState<FileListView>()
   const [rev, reload] = useState(0)
   const [error, fail] = useState(false)
   const [filter, setFilter] = useState('')
+  const [wanted, selectFile] = useState('')
+  useEffect(() => {
+    const open = () => {
+      const file = takeFile(project.id)
+      if (file) {
+        set(file.slice(0, -1))
+        selectFile(file.at(-1) ?? '')
+      }
+    }
+    open()
+    window.addEventListener('orbit-file', open)
+    return () => window.removeEventListener('orbit-file', open)
+  }, [project.id])
   useEffect(() => {
     const abort = new AbortController()
     load(undefined)
     fail(false)
-    setFilter('')
+    setFilter(wanted)
+    selectFile('')
     const query = new URLSearchParams({ id: project.id, path: path.join('/') })
     void fetch('/api/folder?' + query, { headers: { 'X-Orbit-Client': '1' }, signal: abort.signal })
       .then(async (r) => {
@@ -309,7 +324,7 @@ function Files({ project }: { project: Project }) {
           <RefreshCw />
         </Icon>
       </header>
-      {list && list.entries.length > 8 && (
+      {list && (filter || list.entries.length > 8) && (
         <div className="folder-search">
           <Search aria-hidden />
           <input

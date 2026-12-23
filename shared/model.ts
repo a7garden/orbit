@@ -224,6 +224,7 @@ export type Phase =
 export type AlertRun = Pick<Run, 'id' | 'thread' | 'title' | 'prompt' | 'phase' | 'automation' | 'resume_at'>
 export type ThreadPreview = Pick<Run, 'thread' | 'created' | 'phase' | 'prompt' | 'title'>
 export type Run = {
+  connector?: number
   parent_run?: string | null
   depth?: number
   round_id?: string | null

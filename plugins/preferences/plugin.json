@@ -4,6 +4,7 @@
   "order": 60,
   "requires": [],
   "contributes": [
+    { "slot": "tool", "id": "orbit_mcp", "access": "mcp" },
     {
       "slot": "page",
       "id": "usage",

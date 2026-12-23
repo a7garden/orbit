@@ -16,7 +16,7 @@ export function availablePanels(project: boolean, liveThread: boolean) {
 }
 export function pageTools(access: PageAccess) {
   return contributions('tool')
-    .filter((t) => 'access' in t)
+    .filter((t) => 'access' in t && t.access !== 'mcp')
     .filter((t) => access === 'edit' || access === t.access)
     .map((t) => t.id)
 }

@@ -45,6 +45,8 @@ import {
 } from './system.tsx'
 import { Integrations } from './integrations.tsx'
 
+import { matchFields, normalize } from './search.ts'
+import { commands, eventNames } from '../../web/preferences.ts'
 const items = [
   ['일반', 'general', '일반', SlidersHorizontal, General, '시작 안내 실행 환경 전체 검색 사용량'],
   [
@@ -172,11 +174,18 @@ export function Settings() {
   const detail = useRef<HTMLElement>(null)
   const [highlight, highlightTerm] = useState('')
   useLayoutEffect(() => {
+    if (detail.current) detail.current.scrollTop = 0
+    menu(!current)
+  }, [current])
+  useLayoutEffect(() => {
     if (!highlight || mobileMenu || !detail.current) return
-    const terms = highlight.toLowerCase().split(/\s+/)
-    const row = [...detail.current.querySelectorAll<HTMLElement>('.option-row,h2,summary')].find((el) =>
-      terms.every((t) => el.innerText.toLowerCase().includes(t)),
-    )
+    const rows = [
+      ...detail.current.querySelectorAll<HTMLElement>('.option-row,h2,summary,label,button'),
+    ].filter((el) => !!el.getClientRects().length)
+    const q = normalize(highlight)
+    const row =
+      rows.find((el) => normalize(el.querySelector('b')?.innerText ?? el.innerText) === q) ??
+      rows.find((el) => normalize(el.innerText).includes(q))
     if (!row) return
     row.scrollIntoView({ block: 'center' })
     row.classList.add('setting-hit')
@@ -187,10 +196,6 @@ export function Settings() {
     }
   }, [highlight, current, mobileMenu])
   useLayoutEffect(() => {
-    if (detail.current) detail.current.scrollTop = 0
-    menu(!current)
-  }, [current])
-  useLayoutEffect(() => {
     function focus() {
       menu(true)
       requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#settings-query')?.focus())
@@ -199,11 +204,30 @@ export function Settings() {
     return () => window.removeEventListener('orbit-search-settings', focus)
   }, [])
   const words = query.trim().toLowerCase().split(/\s+/)
-  const filtered = items.filter(([g, k, t, , , hints]) =>
-    words.every((q) => (g + ' ' + k + ' ' + t + ' ' + hints).toLowerCase().includes(q)),
+  const hits = new Map(
+    items.map(([, key, title]) => [
+      key,
+      matchFields(
+        key,
+        title,
+        query,
+        key === 'keyboard'
+          ? Object.values(commands).map((x) => x[0])
+          : key === 'notifications'
+            ? Object.values(eventNames)
+            : [],
+      ),
+    ]),
   )
-  function select(id: string) {
-    highlightTerm(query.trim())
+  const filtered = items
+    .filter(
+      ([g, k, t, , , hints]) =>
+        hits.get(k)?.length ||
+        words.every((q) => normalize([g, k, t, hints].join(' ')).includes(normalize(q))),
+    )
+    .sort((a, b) => Number(!!hits.get(b[1])?.length) - Number(!!hits.get(a[1])?.length))
+  function select(id: (typeof items)[number][1], field?: string) {
+    highlightTerm(field ?? hits.get(id)?.[0] ?? query.trim())
     search('')
     menu(false)
     go('settings', id)
@@ -240,7 +264,12 @@ export function Settings() {
                 <Icon />
                 {title}
               </button>
-              {query && <small>{hints}</small>}
+              {query &&
+                hits.get(key)?.map((field) => (
+                  <button className="plain setting-result" key={field} onClick={() => select(key, field)}>
+                    {field}
+                  </button>
+                ))}
             </div>
           ))}
           {!filtered.length && <p className="hint">일치하는 설정이 없습니다.</p>}

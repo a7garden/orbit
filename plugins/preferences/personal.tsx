@@ -36,12 +36,23 @@ export function Display() {
     <>
       <section>
         <Appearance />
+        <Choice
+          title="인터페이스 글꼴"
+          value={d.uiFont}
+          options={[
+            ['system', '시스템'],
+            ['serif', '명조'],
+            ['mono', '고정폭'],
+          ]}
+          change={(v) => configure({ uiFont: v as Device['uiFont'] })}
+        />
         <Range title="화면 확대·축소" field="zoom" unit="%" min={0.8} max={1.3} step={0.05} />
         <Check field="contrast" title="텍스트 대비 높이기" />
         <Check field="reduce" title="애니메이션 줄이기" />
       </section>
       <section>
         <h2>사이드바</h2>
+        {visibility('projectPages', '프로젝트의 작업 페이지 표시')}
         <Check field="dense" title="간격 좁게 표시" />
         {sections.map((item) => visibility('section:' + item.id, item.title))}
         {navigation()
@@ -205,6 +216,26 @@ export function NotificationsPage() {
           change={enable}
           disabled={working}
           hint="이 기기에서 Orbit이 열려 있는 동안 알림을 받습니다."
+        />
+        {mac && state.release && state.mode === 'pi' && location.port === '47821' && (
+          <Toggle
+            title="Mac 앱 종료 후에도 작업 알림 받기"
+            hint="이 Mac의 호스트가 실행 중일 때만 동작합니다. 대화 내용은 표시하지 않습니다."
+            disabled={!d.alerts || working}
+            value={d.alerts && d.backgroundAlerts}
+            change={async (enabled) => {
+              if (enabled && !(await requestNotifications().catch(() => false))) {
+                say('Mac 시스템 설정에서 Orbit 알림을 허용하세요.')
+                return
+              }
+              configure({ backgroundAlerts: enabled })
+            }}
+          />
+        )}
+        <Check
+          field="muteHidden"
+          title="숨긴 프로젝트 알림 끄기"
+          hint="사이드바에서 숨긴 프로젝트에만 적용합니다."
         />
         <Check field="focusMute" title="현재 보고 있는 대화 알림 끄기" />
         <Check field="sound" title="알림음" />

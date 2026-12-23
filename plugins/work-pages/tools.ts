@@ -2,7 +2,7 @@ import { defineTool } from '@earendil-works/pi-durable'
 import type { PageTool } from '../../shared/plugins.ts'
 import type { PageCall, PageReply } from '../../server/page-bridge.ts'
 
-function request(call: PageCall, send: (call: PageCall) => void, token: string) {
+export function request(call: PageCall, send: (call: PageCall) => void, token: string) {
   return new Promise<string>((resolve, reject) => {
     function done(reply: PageReply & { token: string }) {
       if (reply.token !== token || reply.type !== 'page-result' || reply.task !== call.task) return

@@ -1,5 +1,5 @@
 import { forThread } from '../shared/preferences.ts'
-import { useDevice } from './preferences.ts'
+import { useDevice, matches } from './preferences.ts'
 import { chatCommands } from '../shared/plugins.ts'
 import { navigationCommands } from './navigation.tsx'
 import { useEffect, useState, type KeyboardEvent } from 'react'
@@ -245,12 +245,27 @@ export function AgentPreferences() {
 
 type Command = { key: string; title: string; run: () => void }
 export function useComposer(thread: Thread, draft: string, replace: (s: string) => void, disabled: boolean) {
-  const { state, edit, go, execute, showThreads } = useOrbit()
+  const { state, edit, go, execute, showThreads, sheet } = useOrbit()
   const { data } = usePi()
   const pi = state.mode === 'pi'
   const [index, move] = useState(0)
   const [closed, hide] = useState('')
   const slash = draft.startsWith('/') && !/\s/.test(draft) && draft !== closed && !disabled
+  useEffect(() => {
+    if (disabled || sheet || (draft && draft !== '/')) return
+    function quick(e: globalThis.KeyboardEvent) {
+      if (
+        !matches(e, 'quick') ||
+        (e.target instanceof Element && e.target.closest('input,[contenteditable],.browser-panel,.xterm'))
+      )
+        return
+      e.preventDefault()
+      hide('')
+      replace(slash ? '' : '/')
+    }
+    window.addEventListener('keydown', quick)
+    return () => window.removeEventListener('keydown', quick)
+  }, [disabled, sheet, draft, slash, replace])
   const query = draft.slice(1).toLowerCase()
   const running =
     state.runs.find(

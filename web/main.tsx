@@ -265,10 +265,17 @@ function App() {
         edit({ kind: 'search', thread: matches(e, 'find') && page === 'thread' ? current : undefined })
         return
       }
-      if (!sheet && matches(e, 'session')) {
+      if (!sheet && matches(e, 'dashboard')) {
+        e.preventDefault()
+        location.hash = 'settings/execution'
+        return
+      }
+      const newTerminal = matches(e, 'newTerminal')
+      if (!sheet && (matches(e, 'session') || newTerminal)) {
         e.preventDefault()
         edit({
           kind: 'session',
+          surface: newTerminal ? 'terminal' : undefined,
           project:
             page === 'project'
               ? current
@@ -300,6 +307,7 @@ function App() {
   useEffect(() => {
     const root = document.documentElement
     root.style.zoom = String(device.zoom)
+    root.dataset.uiFont = device.uiFont
     root.dataset.orbitFont = device.font
     for (const [k, v] of Object.entries({
       size: device.size + 'px',

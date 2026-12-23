@@ -1,3 +1,4 @@
+import { backupCommand } from './snapshot-cli.ts'
 import { agentCatalog, launchAgent } from './coding-agents.ts'
 import { parseArgs } from 'node:util'
 import { chatConsole } from './console.ts'
@@ -6,11 +7,12 @@ import { agentInput } from '../shared/browser.ts'
 import { command } from '../shared/model.ts'
 
 const usage =
-  'orbit [--port PORT] doctor|state|updates|update|bots|rooms|room NAME BOT_ID BOT_ID ...|offers|accept ID|dismiss ID|projects|plugins|plugin init ID FILE|plugin schema|plugin check FILE|plugin preview FILE [--json SAMPLE]|plugin list PROJECT|plugin show PROJECT ID VERSION|plugin install PROJECT FILE [--current VERSION] --approve DIGEST|plugin disable PROJECT ID --current VERSION|plugin restore PROJECT ID VERSION --current VERSION --approve DIGEST|things PROJECT [QUERY] [OFFSET]|thing get ID|thing actions ID|thing create PROJECT APP ACTION NAME|thing apply ID REVISION OPERATION --json INPUT|apps PROJECT|app install PROJECT --json JSON|app remove PROJECT APP|app view PROJECT APP ACTION|app inspect PROJECT APP ACTION|app run PROJECT APP ACTION THREAD [INPUT]|agents|code PROJECT [durable [THREAD]|pi|claude|codex]|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
+  'orbit [--port PORT] backup create|verify|restore DIRECTORY [--data ROOT] [--approve DIGEST] | doctor|state|updates|update|bots|rooms|room NAME BOT_ID BOT_ID ...|offers|accept ID|dismiss ID|projects|plugins|plugin init ID FILE|plugin schema|plugin check FILE|plugin preview FILE [--json SAMPLE]|plugin list PROJECT|plugin show PROJECT ID VERSION|plugin install PROJECT FILE [--current VERSION] --approve DIGEST|plugin disable PROJECT ID --current VERSION|plugin restore PROJECT ID VERSION --current VERSION --approve DIGEST|things PROJECT [QUERY] [OFFSET]|thing get ID|thing actions ID|thing create PROJECT APP ACTION NAME|thing apply ID REVISION OPERATION --json INPUT|apps PROJECT|app install PROJECT --json JSON|app remove PROJECT APP|app view PROJECT APP ACTION|app inspect PROJECT APP ACTION|app run PROJECT APP ACTION THREAD [INPUT]|agents|code PROJECT [durable [THREAD]|pi|claude|codex]|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     approve: { type: 'string' },
+    data: { type: 'string' },
     current: { type: 'string' },
     port: { type: 'string' },
     json: { type: 'string' },
@@ -43,6 +45,9 @@ async function call(body?: unknown, path?: string) {
 
 async function main() {
   switch (action) {
+    case 'backup':
+      if (args.length !== 1) throw Error('orbit backup create|verify|restore DIRECTORY')
+      return backupCommand(target, args[0], values)
     case 'doctor':
       return doctor()
     case 'browser': {

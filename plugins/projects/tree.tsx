@@ -54,7 +54,9 @@ function useExpansion(key: string) {
 }
 function ProjectBranch({ project: p }: { project: Project }) {
   const { state, edit, page, current } = useOrbit()
-  const pages = state.pages?.filter((item) => item.project === p.id) ?? []
+  const pages = useDevice().hidden['projectPages']
+    ? []
+    : (state.pages?.filter((item) => item.project === p.id) ?? [])
   const [expanded, set] = useExpansion('project:' + p.id)
   useEffect(() => {
     if (page === 'page' && pages.some((t) => t.id === current)) set(true)

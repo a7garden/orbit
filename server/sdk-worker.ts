@@ -8,7 +8,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { durableTurn } from './durable.ts'
 import type { Job, Reply } from './local-pi.ts'
-import { catalogFrom, sessionStats, usageReset } from './pi-catalog.ts'
+import { catalogFrom, modelUsage, sessionStats, usageReset } from './pi-catalog.ts'
 import meter from './pi-meter.ts'
 import { quotaInfo, type AccountUsage } from '../shared/pi.ts'
 
@@ -144,7 +144,16 @@ async function run(job: Job, preview: boolean, token: string): Promise<Reply> {
     })
     if (handled) return failed('Pi가 요청을 받지 않았습니다. Pi 설정과 확장 기능을 확인하세요.')
     await session.waitForIdle()
-    const stats = sessionStats(model, session.getSessionStats())
+    const entries = session.sessionManager.getEntries()
+    const charges: [string, import('./pi-catalog.ts').Counts][] = []
+    for (const entry of entries) {
+      const item = entry.type === 'message' ? entry.message : entry
+      if ('usage' in item && item.usage) {
+        const key = 'provider' in item && 'model' in item ? item.provider + '/' + item.model : 'unknown'
+        charges.push([key, item.usage])
+      }
+    }
+    const stats = sessionStats(model, session.getSessionStats(), modelUsage(charges, true))
     if (!settled) return { type: 'result', value: { state: 'idle', answers: [] } }
     if (error || aborted) {
       const failure =

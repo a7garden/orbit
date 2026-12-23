@@ -20,6 +20,8 @@ export const hostPolicy = z.strictObject({
   delegation: z.int().min(0).max(4),
   awake: z.boolean(),
   idleSeconds: z.int().min(0).max(600),
+  keepDays: z.int().min(0).max(3650),
+  backupGB: z.int().min(0).max(1024),
   backupDays: z.union([z.literal(0), z.literal(1), z.literal(7)]),
   requireApproval: z.boolean(),
   autoTitle: z.boolean(),
@@ -36,6 +38,8 @@ export const defaults = hostPolicy.parse({
   awake: false,
   idleSeconds: 60,
   backupDays: 0,
+  keepDays: 0,
+  backupGB: 0,
   requireApproval: false,
   autoTitle: false,
 })

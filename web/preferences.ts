@@ -3,6 +3,9 @@ import { z } from 'zod'
 import type { Surface } from '../shared/preferences.ts'
 
 export const commands = {
+  quick: ['빠른 명령 메뉴 전환', 'Mod+Shift+P'],
+  dashboard: ['봇 실행 현황', 'Mod+Shift+D'],
+  newTerminal: ['새 터미널 세션', 'Mod+Shift+Y'],
   sidebar: ['사이드바 전환', 'Mod+Shift+S'],
   switch: ['빠른 이동', 'Mod+K'],
   settings: ['설정 열기', 'Mod+,'],
@@ -40,9 +43,11 @@ const http = z
 const preferenceSchema = z.object({
   quotaMode: z.enum(['left', 'used', 'hidden']).default('left'),
   shortTokens: z.boolean().default(false),
+  deferReload: z.boolean().default(false),
   restore: z.boolean().default(true),
   confirmClose: z.boolean().default(true),
   zoom: z.number().min(0.8).max(1.3).default(1),
+  uiFont: z.enum(['system', 'serif', 'mono']).default('system'),
   font: z.enum(['system', 'serif', 'mono']).default('system'),
   size: z.int().min(12).max(24).default(15),
   codeSize: z.int().min(11).max(22).default(13),
@@ -59,6 +64,8 @@ const preferenceSchema = z.object({
   tools: z.boolean().default(true),
   folder: z.boolean().default(true),
   alerts: z.boolean().default(false),
+  backgroundAlerts: z.boolean().default(false),
+  muteHidden: z.boolean().default(false),
   focusMute: z.boolean().default(true),
   quiet: z.boolean().default(false),
   quietFrom: time.default('22:00'),

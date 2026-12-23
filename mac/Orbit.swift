@@ -39,6 +39,27 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
 
     static func main() {
         let app = NSApplication.shared
+        if let action = CommandLine.arguments.dropFirst().first,
+           ["--background-alert", "--notification-status"].contains(action) {
+            app.setActivationPolicy(.prohibited)
+            Task { @MainActor in
+                let center = UNUserNotificationCenter.current()
+                let permission = await center.notificationSettings().authorizationStatus
+                if action == "--notification-status" {
+                    print(permission == .authorized ? "authorized" : permission == .notDetermined ? "not-requested" : "unavailable")
+                    exit(0)
+                }
+                guard permission == .authorized else { exit(2) }
+                guard let data = try? FileHandle.standardInput.read(upToCount: 2048),
+                      let request = Notices.request(data) else { exit(3) }
+                do {
+                    try await center.add(request)
+                    exit(0)
+                } catch { exit(4) }
+            }
+            app.run()
+            return
+        }
         let delegate = Orbit()
         app.delegate = delegate
         app.setActivationPolicy(.regular)
@@ -150,13 +171,27 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
             return
         }
         if let data = message.body as? [String: Any] {
+            if let settings = data["backgroundAlerts"] as? String {
+                guard address.port == 47821, update.installed, settings.utf8.count <= 131072 else { reply(false, nil); return }
+                let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".orbit/mac-alerts.json")
+                do {
+                    if settings.isEmpty {
+                        if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+                    } else {
+                        try Data(settings.utf8).write(to: file, options: .atomic)
+                        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+                    }
+                    reply(true, nil)
+                } catch { reply(false, nil) }
+                return
+            }
             if let protect = data["confirmClose"] as? Bool {
                 confirmClose = protect
                 reply(true, nil)
                 return
             }
             if let count = data["badge"] as? Int, count >= 0 {
-                NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil
+                Notices.badge(count, on: NSApp.dockTile)
                 reply(true, nil)
                 return
             }
@@ -343,6 +378,13 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
             self.window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             if let thread, let run {
+                if self.webView.isLoading || self.webView.url == nil {
+                    let path = approval ? "#inbox" : "#thread/\(thread)/\(run)"
+                    if let url = URL(string: path, relativeTo: self.address) {
+                        self.webView.load(URLRequest(url: url.absoluteURL))
+                    }
+                    return
+                }
                 let js = approval
                     ? "window.dispatchEvent(new CustomEvent('orbit-approval',{detail:'\(run)'}))"
                     : "location.hash='thread/\(thread)/\(run)'"

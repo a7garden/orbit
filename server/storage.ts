@@ -1,5 +1,6 @@
 import { DatabaseSync, backup } from 'node:sqlite'
 import {
+  realpath,
   lstat,
   readdir,
   mkdir,
@@ -12,7 +13,7 @@ import {
   statfs,
   chmod,
 } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { dirname, basename, join, resolve } from 'node:path'
 import { InputError } from './input-error.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
@@ -152,44 +153,79 @@ async function validate(root: string, manifest: Awaited<ReturnType<typeof descri
     }
   }
 }
-export async function makeSnapshot(root: string) {
-  const base = join(root, 'backups')
-  await ensureDir(base)
-  const created = Date.now(),
-    id = 'snapshot-' + created + '-' + randomUUID()
-  const temp = await mkdtemp(join(base, '.partial-'))
+export async function writeSnapshot(root: string, target: string, created = Date.now()) {
+  if (await metadata(target)) throw new InputError('새 폴더를 지정하세요.')
+  const temp = await mkdtemp(join(dirname(target), '.partial-'))
   try {
     await copySet(root, temp, true)
     const manifest = await describe(temp, created)
     await validate(temp, manifest)
-    await writeFile(join(temp, 'manifest.json'), JSON.stringify(manifest), { mode: 0o600 })
-    await rename(temp, join(base, id))
-    return id
+    const raw = JSON.stringify(manifest)
+    if (Buffer.byteLength(raw) > 16 * 1024 * 1024) throw invalid()
+    await writeFile(join(temp, 'manifest.json'), raw, { mode: 0o600 })
+    if (await metadata(target)) throw new InputError('새 폴더를 지정하세요.')
+    await rename(temp, target)
+    return summary(manifest, raw)
   } catch (err) {
     await rm(temp, { recursive: true, force: true })
     throw err
   }
 }
-// Copy into a fresh protected folder and verify the copied bytes before opening any database.
-export async function restoreSnapshot(source: string, destination: string) {
-  const from = resolve(source),
-    to = resolve(destination)
-  const id = from.split('/').at(-1)!
-  if (
-    !name.test(id) ||
-    to.startsWith(from + '/') ||
-    (await names(from)).join('|') !== 'manifest.json|orbit.sqlite|sessions'
-  )
-    throw invalid()
+function summary(manifest: Awaited<ReturnType<typeof describe>>, raw: string) {
+  return {
+    format: manifest.format,
+    created: manifest.created,
+    files: manifest.files.length,
+    sessions: manifest.sessions.length,
+    bytes: manifest.files.reduce((sum, f) => sum + f.bytes, 0),
+    digest: createHash('sha256').update(raw).digest('hex'),
+  }
+}
+async function header(from: string) {
+  if ((await names(from)).join('|') !== 'manifest.json|orbit.sqlite|sessions') throw invalid()
   const file = join(from, 'manifest.json')
   if ((await regular(file)).size > 16 * 1024 * 1024) throw invalid()
-  const expected = await readFile(file, 'utf8')
+  const raw = await readFile(file, 'utf8')
+  const created = JSON.parse(raw).created
+  if (!Number.isSafeInteger(created) || created <= 0) throw invalid()
+  return { created, raw }
+}
+export async function verifySnapshot(from: string) {
+  const { created, raw } = await header(from)
+  const manifest = await describe(from, created)
+  if (JSON.stringify(manifest) !== raw) throw invalid()
+  await validate(from, manifest)
+  return summary(manifest, raw)
+}
+export async function newFolder(source: string, destination: string) {
+  const parent = await realpath(dirname(resolve(destination)))
+  const target = join(parent, basename(resolve(destination)))
+  const root = await realpath(source)
+  if (target === root || target.startsWith(root + '/') || (await metadata(target)))
+    throw new InputError('원본 밖의 새 폴더를 지정하세요.')
+  return target
+}
+export async function makeSnapshot(root: string) {
+  const base = join(root, 'backups')
+  await ensureDir(base)
+  const created = Date.now(),
+    id = 'snapshot-' + created + '-' + randomUUID()
+  await writeSnapshot(root, join(base, id), created)
+  return id
+}
+// Copy into a fresh protected folder and verify the copied bytes before opening any database.
+export async function restoreSnapshot(source: string, destination: string, approve?: string) {
+  const from = resolve(source),
+    to = await newFolder(from, destination)
+  const { created, raw: expected } = await header(from)
+  if (approve !== undefined && approve !== createHash('sha256').update(expected).digest('hex'))
+    throw new InputError('검토한 digest와 다릅니다.')
   await mkdir(to, { mode: 0o700 })
   const lock = new DatabaseSync(join(to, 'host.lock'))
   try {
     lock.exec('BEGIN EXCLUSIVE')
     await copySet(from, to, false)
-    const manifest = await describe(to, Number(id.split('-')[1]))
+    const manifest = await describe(to, created)
     if (JSON.stringify(manifest) !== expected) throw invalid()
     await validate(to, manifest)
     const db = new DatabaseSync(join(to, 'orbit.sqlite'))
@@ -231,6 +267,33 @@ export class Storage {
     const disk = await statfs(this.root)
     return { free: disk.bavail * disk.bsize, error: this.#error }
   }
+  async retention() {
+    const list = await this.list()
+    const policy = this.engine.backupPolicy()
+    let total = 0
+    const review = []
+    for (const id of list) {
+      const bytes = await size(join(this.root, 'backups', id))
+      total += bytes
+      const expired = !!policy.keepDays && Number(id.split('-')[1]) < Date.now() - policy.keepDays * 86400000
+      const excess = !!policy.backupGB && total > policy.backupGB * 1024 ** 3
+      if (id !== list[0] && (expired || excess)) review.push({ id, bytes, expired, excess })
+    }
+    return review
+  }
+  remove(id: string) {
+    return this.#exclusive(async () => {
+      if (!name.test(id) || !(await this.retention()).some((x) => x.id === id))
+        throw new InputError('정리 대상 백업을 다시 확인하세요.')
+      const base = join(this.root, 'backups')
+      const current = await this.list()
+      if (!current[0] || id === current[0]) throw invalid()
+      await verifySnapshot(join(base, current[0]))
+      await verifySnapshot(join(base, id))
+      await rm(join(base, id), { recursive: true })
+      return id
+    })
+  }
   async info() {
     const disk = await statfs(this.root)
     const [database, wal, transcripts, profiles, staff, backups] = await Promise.all(
@@ -247,6 +310,8 @@ export class Storage {
       staff,
       backups,
       snapshots: await this.list(),
+      review: await this.retention(),
+      history: this.engine.historySizes(),
       error: this.#error,
       busy: !!this.#task,
     }
