@@ -102,6 +102,7 @@ export class Engine {
                 row.attempts,
                 true,
                 this.#db.codingTools(this.#db.target(row.thread).project),
+                this.mode === 'pi' ? this.#db.pageBridge(row, session, this.#changed) : undefined,
               )
               .catch(() => this.#uncertain(row)),
           )
@@ -235,6 +236,7 @@ export class Engine {
         row.attempts,
         false,
         this.#db.codingTools(thread.project),
+        this.mode === 'pi' ? this.#db.pageBridge(row, session, this.#changed) : undefined,
       )
       this.#db.running(row.id)
     } catch (error) {

@@ -139,6 +139,29 @@ export function ProjectTools({ project }: { project: Project }) {
         ))}
       </div>
       <p className="hint">다음 Durable 요청부터 적용됩니다. bash로도 파일을 읽고 쓸 수 있습니다.</p>
+      <h2>작업 페이지 권한</h2>
+      <select
+        className="page-access"
+        aria-label="작업 페이지 권한"
+        value={project.pageAccess ?? 'off'}
+        disabled={busy}
+        onChange={(e) =>
+          void execute({
+            type: 'project.pageAccess',
+            project: project.id,
+            access: e.target.value as NonNullable<Project['pageAccess']>,
+          })
+        }
+      >
+        <option value="off">허용 안 함</option>
+        <option value="read">조회만</option>
+        <option value="edit">조회 및 편집</option>
+      </select>
+      <p className="hint">
+        이 프로젝트의 Durable 대화와 봇에 적용됩니다. 조회를 허용하면 페이지 정보와 보드 내용이 모델에 전달될
+        수 있습니다. 편집은 별도 승인 없이 보드 앱과 페이지를 만들고 페이지 이름과 보드 항목을 바꿀 수
+        있습니다. 단체방과 자동화는 제외됩니다.
+      </p>
     </section>
   )
 }

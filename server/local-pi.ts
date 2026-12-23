@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import type { PiCatalog } from '../shared/pi.ts'
 import { LiveTurn } from './progress.ts'
 import type { AgentRuntime } from './runtime.ts'
+import { InputError } from './input-error.ts'
+import type { PageBridge, PageCall, PageReply } from './page-bridge.ts'
 
 type Options = { preview?: NodeJS.ProcessEnv; env?: NodeJS.ProcessEnv; noTools?: boolean }
 type Status = Awaited<ReturnType<AgentRuntime['read']>>
@@ -24,9 +26,11 @@ export type Job =
       durable: boolean
       attempt: number
       recover: boolean
+      pageTools?: PageBridge['tools']
       tools?: import('../shared/model.ts').CodingTool[]
     }
 export type Reply =
+  | PageCall
   | { type: 'catalog'; value: PiCatalog }
   | { type: 'ready' }
   | { type: 'progress'; event: Parameters<LiveTurn['accept']>[0] }
@@ -95,6 +99,7 @@ export class LocalPi implements AgentRuntime {
     attempt = 0,
     recover = false,
     tools?: import('../shared/model.ts').CodingTool[],
+    pages?: PageBridge,
   ) {
     const durable = session.startsWith('pi:durable:')
     const id = session.slice(durable ? 11 : 3)
@@ -106,6 +111,8 @@ export class LocalPi implements AgentRuntime {
       throw Error('Invalid or active local session')
     const dir = join(this.#dir, id)
     accessSync(dir, constants.W_OK)
+    const bridge =
+      durable && !discussion && !this.#options.preview && !this.#options.noTools ? pages : undefined
     const child = this.#worker(folder, {
       type: 'turn',
       id,
@@ -119,6 +126,7 @@ export class LocalPi implements AgentRuntime {
       attempt,
       recover,
       tools,
+      pageTools: bridge?.tools,
     })
     const live = new LiveTurn(requestId)
     const closed = Promise.withResolvers<void>()
@@ -139,7 +147,17 @@ export class LocalPi implements AgentRuntime {
     }
     this.#turns.set(session, turn)
     child.on('message', (reply: Reply) => {
-      if (reply.type === 'ready') {
+      if (reply.type === 'page-tool') {
+        const response: PageReply = { type: 'page-result', task: reply.task }
+        try {
+          if (!bridge || force || !bridge.tools.includes(reply.tool))
+            throw new InputError('작업 페이지 권한이 없습니다.')
+          response.result = bridge.invoke(reply)
+        } catch (err) {
+          response.error = err instanceof InputError ? err.message : '작업 페이지 요청을 처리하지 못했습니다.'
+        }
+        if (child.connected) child.send(response)
+      } else if (reply.type === 'ready') {
         clearTimeout(startup)
         // An interrupted submission must not be reported as a safely retryable error.
         final = idle

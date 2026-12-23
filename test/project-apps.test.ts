@@ -39,6 +39,108 @@ function setup(t: TestContext) {
   return { db, dir, path, a, b }
 }
 
+test('page tools enforce live project, grant, version and task identity even after reopening', (t) => {
+  const { db, path, a } = setup(t)
+  const session = 'pi:durable:' + crypto.randomUUID()
+  db.bind(a, session)
+  db.execute({ type: 'message.send', thread: a, request: crypto.randomUUID(), prompt: 'Triage' })
+  const run = db.claim()!
+  db.running(run.id)
+  const changed = () => {}
+  assert.equal(db.pageBridge(run, session, changed), undefined)
+  const grant = (access: 'off' | 'read' | 'edit') =>
+    db.execute(command.parse({ type: 'project.pageAccess', project: 'A', access }))
+  grant('read')
+  const read = db.pageBridge(run, session, changed)!
+  assert.deepEqual(read.tools, ['orbit_pages'])
+  const board = {
+    type: 'page-tool',
+    task: 1,
+    tool: 'orbit_update',
+    args: { op: 'board', app: 'review', name: 'Review', columns: ['Todo', 'Done'] },
+  } as const
+  assert.throws(() => read.invoke(board), /권한/)
+  const other = db.execute({
+    type: 'page.create',
+    project: 'B',
+    app: 'boards',
+    action: 'tasks',
+    name: 'Secret',
+  })
+  const query = { type: 'page-tool', task: 2, tool: 'orbit_pages', args: {} } as const
+  assert.doesNotMatch(read.invoke(query), /Secret/)
+  assert.throws(() => read.invoke({ ...query, args: { id: other } }), /프로젝트/)
+  assert.throws(() => read.invoke({ ...query, args: { project: 'B' } }))
+  grant('edit')
+  assert.throws(() => read.invoke(board), /권한/)
+  const edit = db.pageBridge(run, session, changed)!
+  for (const restricted of [{ automation: 'job' }, { speaker: 'member' }, { native_app: 'Notes' }])
+    assert.equal(db.pageBridge({ ...run, ...restricted }, session, changed), undefined)
+  assert.equal(db.pageBridge(run, 'pi:' + crypto.randomUUID(), changed), undefined)
+  const result = edit.invoke(board)
+  const page = JSON.parse(result)
+  const reopened = new Workspace(path)
+  try {
+    assert.equal(reopened.pageBridge(run, session, changed)!.invoke(board), result)
+    assert.equal(reopened.view('pi').pages!.filter((p) => p.project === 'A').length, 1)
+  } finally {
+    reopened.close()
+  }
+  const rename = { op: 'rename', ...page, name: 'Updated' }
+  assert.throws(() => edit.invoke({ ...board, args: rename }), /이미/)
+  assert.throws(
+    () =>
+      edit.invoke({ ...board, task: 3, args: { ...rename, id: other, revision: db.page(other).revision } }),
+    /프로젝트/,
+  )
+  for (const args of [
+    { op: 'remove', ...page },
+    { op: 'run', ...page },
+    { ...rename, project: 'B' },
+    { ...board.args, app: 'bad', columns: ['x', 'x'] },
+  ]) {
+    assert.throws(() => edit.invoke({ ...board, task: 4, args }))
+  }
+  assert.equal(db.page(other).name, 'Secret')
+  const created = JSON.parse(
+    edit.invoke({ ...board, task: 5, args: { op: 'item', ...page, title: 'QA', column: 0 } }),
+  )
+  assert.equal(db.page(page.id).items[0].id, created.item)
+  db.execute({ type: 'page.rename', id: page.id, revision: created.revision, name: 'Human' })
+  assert.throws(
+    () => edit.invoke({ ...board, task: 6, args: { ...rename, revision: created.revision } }),
+    /변경/,
+  )
+  assert.equal(db.page(page.id).name, 'Human')
+  const latest = JSON.parse(edit.invoke({ ...query, args: { id: page.id } }))
+  edit.invoke({
+    ...board,
+    task: 7,
+    args: { op: 'item', id: page.id, revision: latest.revision, item: created.item, title: 'QA', column: 1 },
+  })
+  assert.equal(db.page(page.id).items[0].column, 1)
+  const extra = JSON.parse(
+    edit.invoke({ ...board, task: 8, args: { op: 'create', app: 'qa', action: 'bugs', name: 'Open' } }),
+  )
+  edit.invoke({ ...board, task: 9, args: { op: 'rename', ...extra, name: 'Closed' } })
+  assert.equal(db.page(extra.id).name, 'Closed')
+  assert.deepEqual(db.page(extra.id).items, [])
+  assert.throws(() =>
+    edit.invoke({
+      ...board,
+      task: 10,
+      args: { op: 'item', ...extra, item: crypto.randomUUID(), title: 'X', column: 0 },
+    }),
+  )
+  grant('read')
+  assert.throws(() => edit.invoke(board), /권한/)
+  grant('off')
+  assert.throws(() => edit.invoke(query), /권한/)
+  grant('edit')
+  db.finish(run.id, 'done', 'done')
+  assert.throws(() => edit.invoke(query), /권한/)
+})
+
 test('project apps reject executable manifests, duplicate actions and cross-project dispatch', (t) => {
   const { db, a, b } = setup(t)
   for (const value of [

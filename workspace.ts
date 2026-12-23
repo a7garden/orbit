@@ -24,6 +24,8 @@ import {
 import { InputError } from './server/input-error.ts'
 import { ProjectApps } from './server/project-apps.ts'
 import { Rooms } from './server/rooms.ts'
+import { pageTools, type PageAccess } from './shared/plugins.ts'
+import type { PageBridge } from './server/page-bridge.ts'
 export { InputError }
 function required(value: string) {
   if (!value?.trim()) throw new InputError('값을 입력하세요.')
@@ -265,6 +267,46 @@ export class Workspace {
     const raw = this.#setting('coding-tools:' + project)
     return raw ? JSON.parse(raw) : undefined
   }
+  pageAccess(project: string): PageAccess {
+    const value = this.#setting('page-access:' + project)
+    return value === 'read' || value === 'edit' ? value : 'off'
+  }
+  pageBridge(row: Run, session: string, changed: () => void): PageBridge | undefined {
+    if (!session.startsWith('pi:durable:') || row.speaker || row.automation || row.native_app) return
+    const thread = this.target(row.thread)
+    const project = thread.project
+    if (!project || thread.kind === 'room' || thread.archived || thread.session !== session) return
+    const tools = pageTools(this.pageAccess(project))
+    if (!tools.length) return
+    return {
+      tools,
+      invoke: (call) => {
+        const result = this.#transaction(() => {
+          const run = this.run(row.id)
+          const current = this.target(run.thread)
+          if (
+            run.phase !== 'running' ||
+            run.attempts !== row.attempts ||
+            run.thread !== thread.id ||
+            run.automation ||
+            run.speaker ||
+            run.native_app ||
+            current.session !== session ||
+            current.archived ||
+            current.project !== project ||
+            current.kind === 'room' ||
+            !Number.isSafeInteger(call.task) ||
+            !tools.includes(call.tool) ||
+            !pageTools(this.pageAccess(project)).includes(call.tool)
+          )
+            throw new InputError('현재 실행에 작업 페이지 권한이 없습니다.')
+          return this.#apps.tool(project, row.id, call)
+        })
+        if (call.tool === 'orbit_update') changed()
+        return result
+      },
+    }
+  }
   apps(project: string, app?: string, action?: string) {
     this.project(project)
     if (app === undefined && action === undefined) return this.#apps.list(project)
@@ -354,6 +396,7 @@ export class Workspace {
         ...p,
         packs: this.#packs(p.id),
         codingTools: this.codingTools(p.id),
+        pageAccess: this.pageAccess(p.id),
       })),
       // The open conversation's paginated history is not a workspace-wide activity index.
       latest: this.#all<import('./shared/model.ts').ThreadPreview>(
@@ -431,6 +474,10 @@ export class Workspace {
             c.instructions,
           )
           return c.id
+        case 'project.pageAccess':
+          this.project(c.project)
+          this.#save('page-access:' + c.project, c.access)
+          return c.project
         case 'project.tools':
           this.project(c.project)
           this.#write(

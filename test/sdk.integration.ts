@@ -171,7 +171,7 @@ test(
 )
 
 test(
-  'normal mode runs Durable coding tools in the project; a discussion has none; SDK sessions still reopen',
+  'Durable coding and page tools follow project grants; discussions have none; SDK sessions still reopen',
   { timeout: 45000 },
   async (t) => {
     const preview = await makePreview()
@@ -181,24 +181,30 @@ test(
     const runtime = new LocalPi(sessionDir, { env: preview.env })
     const counts: number[] = []
     const history: number[] = []
+    const calls: { name: string; args: object }[] = []
+    const exposed: string[][] = []
+    const replies: string[] = []
     const server = createServer(async (req, res) => {
       let input = ''
       for await (const part of req) input += part
       const body = JSON.parse(input)
       counts.push(body.tools?.length ?? 0)
       history.push(body.messages.length)
-      const write = counts.length === 1
+      exposed.push((body.tools ?? []).map((t: { function: { name: string } }) => t.function.name))
+      if (body.messages.at(-1)?.role === 'tool') replies.push(JSON.stringify(body.messages.at(-1).content))
+      const call = calls.shift()
+      const write = counts.length === 1 || !!call
       const delta = write
         ? {
             role: 'assistant',
             tool_calls: [
               {
                 index: 0,
-                id: 'write_1',
+                id: 'action_' + counts.length,
                 type: 'function',
                 function: {
-                  name: 'write',
-                  arguments: JSON.stringify({ path: 'proof.txt', content: 'from Durable' }),
+                  name: call?.name ?? 'write',
+                  arguments: JSON.stringify(call?.args ?? { path: 'proof.txt', content: 'from Durable' }),
                 },
               },
             ],
@@ -256,5 +262,56 @@ test(
     await turn(project, false, ['read'])
     await turn(project, false, [])
     assert.deepEqual(counts.slice(-2), [1, 0])
+
+    // Exercise the real Engine → fork → Durable → IPC → SQLite path using only the loopback model.
+    const db = new Workspace(join(preview.dir, 'page-test.sqlite'))
+    const events = new EventEmitter()
+    const engine = new Engine(db, preview.dir, runtime, () => {
+      const last = db.view('pi').runs.at(-1)
+      if (last?.finished) events.emit('answer', last)
+    })
+    try {
+      db.execute({ type: 'project.add', id: 'Test', folder, group: null, packs: [] })
+      db.execute({ type: 'project.tools', project: 'Test', enabled: [] })
+      const bot = db.execute({ type: 'staff.add', name: 'QA', role: 'Review', project: 'Test' })
+      db.execute({ type: 'model.pick', id: bot, model: 'offline/orbit-model' })
+      engine.start()
+      async function send(access: 'read' | 'edit' | 'off') {
+        db.execute({ type: 'project.pageAccess', project: 'Test', access })
+        const done = once(events, 'answer', { signal: AbortSignal.timeout(12000) })
+        await engine.execute({
+          type: 'message.send',
+          thread: bot,
+          request: crypto.randomUUID(),
+          prompt: 'Check project pages',
+        })
+        const [run] = await done
+        assert.equal(run.result, 'finished')
+      }
+      calls.push({ name: 'orbit_pages', args: {} })
+      await send('read')
+      assert.deepEqual(exposed.at(-1), ['orbit_pages'])
+      assert.match(replies.at(-1)!, /boards/)
+      calls.push({
+        name: 'orbit_update',
+        args: { op: 'board', app: 'triage', name: 'Triage', columns: ['New', 'Resolved'] },
+      })
+      await send('edit')
+      assert.deepEqual(exposed.at(-1), ['orbit_pages', 'orbit_update'])
+      assert.match(replies.at(-1)!, /revision/)
+      const page = db.view('pi').pages![0]
+      assert.equal(page.name, 'Triage')
+      calls.push({
+        name: 'orbit_update',
+        args: { op: 'item', id: page.id, revision: page.revision, title: 'Login', column: 1 },
+      })
+      await send('edit')
+      assert.equal(db.page(page.id).items[0].title, 'Login')
+      await send('off')
+      assert.deepEqual(exposed.at(-1), [])
+    } finally {
+      await engine.close()
+      db.close()
+    }
   },
 )

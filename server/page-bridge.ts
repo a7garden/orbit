@@ -1,0 +1,30 @@
+import { z } from 'zod'
+import type { PageTool } from '../shared/plugins.ts'
+
+// The worker never supplies a project, run, session or permission.
+export type PageCall = { type: 'page-tool'; task: number; tool: PageTool; args: unknown }
+export type PageReply = { type: 'page-result'; task: number; result?: string; error?: string }
+export type PageBridge = { tools: PageTool[]; invoke: (call: PageCall) => string }
+
+const uuid = z.string().uuid()
+const name = z
+  .string()
+  .trim()
+  .min(1)
+  .max(72)
+  .regex(/^[^\p{Cc}]+$/u)
+const key = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)
+const existing = { id: uuid, revision: uuid }
+export const query = z.strictObject({ id: uuid.optional(), offset: z.int().min(0).max(100000).optional() })
+export const mutation = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('board'), app: key, name, columns: z.array(name).min(2).max(6) }),
+  z.strictObject({ op: z.literal('create'), app: key, action: key, name }),
+  z.strictObject({ op: z.literal('rename'), ...existing, name }),
+  z.strictObject({
+    op: z.literal('item'),
+    ...existing,
+    item: uuid.optional(),
+    title: z.string().trim().min(1).max(240),
+    column: z.int().min(0).max(5),
+  }),
+])

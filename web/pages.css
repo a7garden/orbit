@@ -21,6 +21,9 @@
 .work-board select {
   max-width: 100%;
 }
+.page-access {
+  margin-bottom: 10px;
+}
 .page-tools {
   gap: 18px;
 }

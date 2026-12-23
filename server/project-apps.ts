@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, createHash } from 'node:crypto'
+import { query, mutation, type PageCall } from './page-bridge.ts'
 import {
   projectApp,
   type WorkPage,
@@ -94,10 +95,12 @@ export class ProjectApps {
         throw new InputError('대화를 지정하고 app.run으로 실행하세요.')
     }
   }
-  pages() {
+  pages(project?: string) {
     return this.#db
-      .prepare('SELECT id,project,name,app,action,revision FROM project_pages ORDER BY rowid')
-      .all() as unknown as WorkPage[]
+      .prepare(
+        'SELECT id,project,name,app,action,revision FROM project_pages WHERE ? IS NULL OR project=? ORDER BY rowid',
+      )
+      .all(project ?? null, project ?? null) as unknown as WorkPage[]
   }
   page(id: string): PageContent {
     const row = this.#db.prepare('SELECT * FROM project_pages WHERE id=?').get(id) as unknown as
@@ -139,6 +142,99 @@ export class ProjectApps {
       .prepare('UPDATE project_pages SET name=?,items=?,revision=? WHERE id=?')
       .run(page.name, JSON.stringify(page.items), randomUUID(), page.id)
     return page.id
+  }
+  // Called inside the host transaction, after checking the live turn's project and grant.
+  tool(project: string, run: string, call: PageCall): string {
+    const scoped = (id: string) => {
+      if (!this.#db.prepare('SELECT 1 FROM project_pages WHERE id=? AND project=?').get(id, project))
+        throw new InputError('이 프로젝트에 해당 페이지가 없습니다.')
+      return this.page(id)
+    }
+    if (call.tool === 'orbit_pages') {
+      const parsed = query.safeParse(call.args)
+      if (!parsed.success) throw new InputError('페이지 id 또는 offset을 확인하세요.')
+      const { id, offset = 0 } = parsed.data
+      const window = <T>(rows: T[]) => rows.slice(offset, offset + 30)
+      if (!id) {
+        const apps = this.list(project).map(({ id, name, actions }) => ({
+          id,
+          name,
+          actions: actions.map(({ id, kind, name }) => ({ id, kind, name })),
+        }))
+        const pages = this.pages(project)
+        return JSON.stringify({
+          apps: window(apps),
+          pages: window(pages),
+          next: Math.max(apps.length, pages.length) > offset + 30 ? offset + 30 : null,
+        })
+      }
+      const { definition, items, ...page } = scoped(id)
+      return JSON.stringify({
+        ...page,
+        kind: definition.kind,
+        columns: definition.kind === 'board' ? definition.columns : undefined,
+        items: window(items),
+        next: items.length > offset + 30 ? offset + 30 : null,
+      })
+    }
+    if (call.tool !== 'orbit_update') throw new InputError('지원하지 않는 작업 페이지 도구입니다.')
+    const parsed = mutation.safeParse(call.args)
+    if (!parsed.success) throw new InputError('작업에 맞는 필드, UUID, 열 번호와 이름을 확인하세요.')
+    const args = parsed.data
+    const fingerprint = createHash('sha256')
+      .update(JSON.stringify([project, args]))
+      .digest('hex')
+    const prior = this.#db
+      .prepare('SELECT fingerprint,result FROM page_tool_receipts WHERE run=? AND task=?')
+      .get(run, call.task)
+    if (prior) {
+      if (prior.fingerprint !== fingerprint)
+        throw new InputError('이미 다른 내용으로 처리한 도구 호출입니다.')
+      return String(prior.result)
+    }
+    let id: string, item: string | undefined
+    if (args.op === 'board' || args.op === 'create') {
+      if (args.op === 'board') {
+        const manifest = projectApp.safeParse({
+          version: 1,
+          id: args.app,
+          name: args.name,
+          actions: [{ id: 'tasks', name: args.name, kind: 'board', columns: args.columns }],
+        })
+        if (!manifest.success)
+          throw new InputError('보드 이름과 열 이름을 확인하세요. 열 이름은 서로 달라야 합니다.')
+        this.install(project, manifest.data)
+      }
+      id = this.change({
+        type: 'page.create',
+        project,
+        app: args.app,
+        action: args.op === 'board' ? 'tasks' : args.action,
+        name: args.name,
+      })
+    } else {
+      const page = scoped(args.id)
+      if (args.op === 'rename') {
+        id = this.change({ type: 'page.rename', id: page.id, revision: args.revision, name: args.name })
+      } else {
+        if (args.item && !page.items.some((i) => i.id === args.item))
+          throw new InputError('보드 항목을 찾을 수 없습니다.')
+        item = args.item ?? randomUUID()
+        id = this.change({
+          type: 'page.item',
+          id: page.id,
+          revision: args.revision,
+          item,
+          title: args.title,
+          column: args.column,
+        })
+      }
+    }
+    const result = JSON.stringify({ id, revision: this.page(id).revision, item })
+    this.#db
+      .prepare('INSERT INTO page_tool_receipts(run,task,fingerprint,result) VALUES(?,?,?,?)')
+      .run(run, call.task, fingerprint, result)
+    return result
   }
   prompt(c: Extract<Command, { type: 'app.run' }>) {
     const { app, action } = this.#resolve(c.project, c.app, c.action)

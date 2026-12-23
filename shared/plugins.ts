@@ -1,6 +1,9 @@
 // Build-time, trusted contributions. No imports from a renderer, server or user project.
 export const codingTools = ['read', 'write', 'edit', 'bash'] as const
 export type CodingTool = (typeof codingTools)[number]
+export const pageAccess = ['off', 'read', 'edit'] as const
+export type PageAccess = (typeof pageAccess)[number]
+export type PageTool = 'orbit_pages' | 'orbit_update'
 type Slot =
   | {
       slot: 'page'
@@ -21,6 +24,7 @@ type Slot =
     }
   | { slot: 'app' }
   | { slot: 'tool'; id: CodingTool }
+  | { slot: 'tool'; id: PageTool; access: Exclude<PageAccess, 'off'> }
 export type Contribution = Slot & { id: string }
 export type Plugin = { id: string; contributes: readonly Contribution[] }
 
@@ -42,8 +46,8 @@ export function compilePlugins<const T extends readonly Plugin[]>(plugins: T) {
   const seen = new Set<string>()
   function claim(namespace: string, id: string) {
     const key = namespace + ':' + id
-    if (!/^[a-z][a-z0-9-]*$/.test(id) || seen.has(key))
-      throw Error('Invalid or duplicate registration: ' + key)
+    const valid = namespace === 'tool' ? /^[a-z][a-z0-9_-]*$/ : /^[a-z][a-z0-9-]*$/
+    if (!valid.test(id) || seen.has(key)) throw Error('Invalid or duplicate registration: ' + key)
     seen.add(key)
   }
   for (const key of chatCommands) claim('slash', key)
@@ -142,6 +146,13 @@ export const plugins = [
     contributes: [{ slot: 'app', id: 'coding' }, ...codingTools.map((id) => ({ slot: 'tool' as const, id }))],
   },
   { id: 'boards', contributes: [{ slot: 'app', id: 'boards' }] },
+  {
+    id: 'work-pages',
+    contributes: [
+      { slot: 'tool', id: 'orbit_pages', access: 'read' },
+      { slot: 'tool', id: 'orbit_update', access: 'edit' },
+    ],
+  },
 ] as const satisfies readonly Plugin[]
 export const contributions = compilePlugins(plugins)
 export const pages = contributions('page')
@@ -155,9 +166,16 @@ export const shortcuts = sections.filter((p) => 'slash' in p)
 export function availablePanels(project: boolean, liveThread: boolean) {
   return panels.filter((p) => !('requires' in p) || (p.requires === 'project' ? project : liveThread))
 }
+export function pageTools(access: PageAccess) {
+  return contributions('tool')
+    .filter((t) => 'access' in t)
+    .filter((t) => access === 'edit' || access === t.access)
+    .map((t) => t.id)
+}
 export function enabledTools(restricted: boolean, requested?: readonly string[]) {
   if (restricted) return []
   return contributions('tool')
+    .filter((t) => !('access' in t))
     .map((t) => t.id)
     .filter((id) => !requested || requested.includes(id))
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { codingTools, type CodingTool } from './plugins.ts'
+import { codingTools, pageAccess, type PageAccess, type CodingTool } from './plugins.ts'
 import { modelKey, type AccountUsage, type SessionUsage } from './pi.ts'
 
 const name = z
@@ -98,6 +98,7 @@ export const projectApp = z.strictObject({
 })
 export type ProjectApp = z.infer<typeof projectApp>
 export const command = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('project.pageAccess'), project: name, access: z.enum(pageAccess) }),
   z.strictObject({
     type: z.literal('project.tools'),
     project: name,
@@ -187,6 +188,7 @@ export type Group = { id: string; instructions: string; parent: string | null }
 export type Pack = Pick<Group, 'id' | 'instructions'>
 export type Project = {
   codingTools?: CodingTool[]
+  pageAccess?: PageAccess
   icon?: string | null
   id: string
   folder: string

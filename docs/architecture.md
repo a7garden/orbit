@@ -30,6 +30,17 @@ Mac 웹뷰 / 웹 브라우저                     CLI
 
 `compilePlugins`는 중복 플러그인 ID, 같은 위치의 중복 ID, 잘못된 식별자, `/stop` 등 채팅 명령과 충돌하는 슬래시 명령을 거부한다. `history`처럼 위치가 다른 ID는 함께 쓸 수 있다. 키 입력과 채팅 제어는 셸·대화 입력기가 담당한다. SDK가 동적으로 제공하는 명령은 이미 표시한 명령을 덮어쓰지 않는다.
 
+## Durable에서 작업 페이지에 접근하는 경로
+
+`work-pages`는 [프로젝트별 권한](project-apps.md#봇의-작업-페이지-권한)에 따라 `orbit_pages`와 `orbit_update`를 제공한다. 코딩 도구를 하나도 허용하지 않아도 사용할 수 있다.
+
+1. `Engine`은 새 요청과 복구 요청에서 `Workspace.pageBridge`를 해당 실행·시도·세션에 연결한다. 워커로는 허용된 도구 이름만 보낸다.
+2. `server/page-tools.ts`는 도구명·Durable 작업 번호·인자만 IPC로 호스트에 전달한다. 호스트가 실행 중인지, 프로젝트와 세션이 일치하는지, 시작 시점과 현재 권한이 모두 유효한지 확인한다. 모델은 대상 프로젝트를 지정하지 못한다.
+3. `server/page-bridge.ts`가 정의한 인자만 허용한다. `ProjectApps`는 목록과 보드 항목을 30개씩 반환한다. 보드 앱과 첫 페이지 생성은 하나의 트랜잭션이다. 기존 페이지를 바꾸려면 최신 `revision`이 필요하다. 충돌하면 다시 읽어야 한다.
+4. 변경과 `page_tool_receipts`를 같은 SQLite 트랜잭션에 기록하고 커밋 후 클라이언트에 변경을 알린다. 같은 실행·작업 번호와 인자의 재호출은 원래 결과를 반환하고 다른 인자면 거부한다. 모델이 **새 작업 번호**로 비슷한 요청을 다시 생성하는 경우까지 중복을 막지는 않는다.
+
+검증은 `test/project-apps.test.ts`의 프로젝트 격리·권한 회수·복구·충돌 검사와 `npm run test:sdk`의 로컬 모의 모델 → Durable 워커 → 호스트 DB 경로를 함께 실행한다.
+
 ## 기능 추가 예: 프로젝트 파일 비교 패널
 
 1. `plugins`에 `{id: 'compare', contributes: [{slot: 'panel', id: 'compare', title: '파일 비교', requires: 'project', toolbar: true, slash: 'compare'}]}`를 추가한다.

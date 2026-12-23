@@ -1,4 +1,5 @@
 import { enabledTools } from '../shared/plugins.ts'
+import { pageTool } from './page-tools.ts'
 import { BACKGROUND_CONTEXT as ctx } from '@earendil-works/chord/context'
 import { AssistantEntry, createRegistry, Harness, LiveDoc, type LiveState } from '@earendil-works/pi-durable'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
@@ -58,6 +59,8 @@ export async function durableTurn(
       ...CodingTools,
       tools: CodingTools.tools?.filter((tool) => allowed.some((name) => name === tool.name)),
     })
+  if (!restricted && job.pageTools?.length)
+    registry.install({ name: 'orbit-pages', tools: job.pageTools.map((name) => pageTool(name, send)) })
   const cwd = process.cwd()
   const harness = await Harness.open(
     await openNodeSqliteStorage(file),

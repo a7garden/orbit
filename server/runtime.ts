@@ -14,6 +14,7 @@ export interface AgentRuntime {
     attempt?: number,
     recover?: boolean,
     tools?: import('../shared/model.ts').CodingTool[],
+    pages?: import('./page-bridge.ts').PageBridge,
   ): Promise<void>
   read(session: string): Promise<{
     state: 'working' | 'idle'

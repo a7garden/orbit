@@ -28,6 +28,14 @@ CREATE TABLE IF NOT EXISTS project_pages (
   revision TEXT NOT NULL,
   items TEXT NOT NULL DEFAULT '[]'
 ) STRICT;
+-- Project mutation and its Durable task receipt commit in the same transaction.
+CREATE TABLE IF NOT EXISTS page_tool_receipts (
+  run TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  task INTEGER NOT NULL,
+  fingerprint TEXT NOT NULL,
+  result TEXT NOT NULL,
+  PRIMARY KEY(run, task)
+) STRICT;
 CREATE INDEX IF NOT EXISTS pages_by_app ON project_pages(project,app);
 CREATE TABLE IF NOT EXISTS marks (
   owner TEXT PRIMARY KEY,
