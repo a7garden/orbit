@@ -4,7 +4,7 @@ import { WebSocket } from 'ws'
 import { z } from 'zod'
 
 const resize = z.strictObject({ cols: z.int().min(2).max(512), rows: z.int().min(1).max(300) })
-const cli = fileURLToPath(new URL('./cli.ts', import.meta.url))
+const cli = fileURLToPath(new URL('../../server/cli.ts', import.meta.url))
 
 export async function attachConsole(ws: WebSocket, thread: string, port: number) {
   // One fixed executable and argv, never a server-supplied command or interactive system shell.
@@ -33,7 +33,7 @@ export async function attachConsole(ws: WebSocket, thread: string, port: number)
   })
   try {
     term = await openTerminal(connection, {
-      cwd: fileURLToPath(new URL('..', import.meta.url)),
+      cwd: fileURLToPath(new URL('../..', import.meta.url)),
       ...size,
       inheritEnv: false,
       argv: [process.execPath, cli, 'chat', thread, '--port', String(port)],

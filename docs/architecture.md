@@ -18,15 +18,18 @@ Mac 웹뷰 / 웹 브라우저                     CLI
 
 ## 내장 플러그인
 
-[shared/plugins.ts](../shared/plugins.ts)는 서버와 클라이언트가 빌드에 포함하는 공통 등록부다. React 컴포넌트, DB 연결, 도구 구현은 넣지 않는다. 호스트에서 `orbit plugins` 또는 `GET /api/plugins`(`X-Orbit-Client: 1`)로 `{version: 1, plugins: [{id, contributes: [...]}]}`을 조회한다. 이 목록은 빌드에 포함된 기능이다. 실행 중인 프로세스, 현재 계정 권한, 특정 프로젝트에 설치한 앱 목록은 아니다. 웹은 API 응답을 실행하거나 원격 모듈을 불러오지 않는다.
+[plugins/](../plugins/) 아래 한 디렉터리가 하나의 신뢰된 내장 플러그인이다. `plugin.json`의 `id`는 디렉터리 이름, `version: 1`은 매니페스트 형식, `order`는 표시 순서, `requires`는 활성화에 필요한 플러그인 ID, `contributes`는 등록할 기능 목록이다. `orbit plugins`와 `GET /api/plugins`는 이 목록을 반환한다.
 
-| 등록 위치(`slot`) | 구현을 연결하는 곳 | 동작 |
+[생성기](../scripts/plugins.mjs)는 소스 트리만 읽고 `plugins/generated/`에 카탈로그와 환경별 정적 import 목록을 만든다. 매니페스트나 진입점을 바꾸면 `npm run plugins`를 실행하고 생성물도 커밋한다. `npm run check`와 웹 빌드는 오래된 생성물을 거부한다. 실행 중에는 프로젝트 폴더를 검색하거나 매니페스트가 지정한 코드를 실행하지 않는다.
+
+| 진입점 | 역할 | 호스트 |
 | --- | --- | --- |
-| `page` | `web/screens.tsx`, `web/navigation.tsx` | `#id` 또는 `#id/대상`. `activity`가 있으면 왼쪽 도구 모음과 빠른 이동에 노출한다. |
-| `sidebar` | `web/rail.tsx`, `web/pane.tsx` | 등록 순서대로 독립 영역을 그린다. 스레드 검색은 페이지를 바꾸지 않는다. |
-| `panel` | `web/panels.tsx` | `requires`로 프로젝트 또는 보관되지 않은 대화가 필요한지 정한다. `toolbar`는 상단 버튼, `retain`은 같은 작업 화면에서 다른 패널로 전환해도 유지할지 정한다. |
-| `app` | `server/project-apps.ts` | 호스트가 검증한 기본 프로젝트 앱을 제공한다. |
-| `tool` | `server/durable.ts` | 등록한 도구와 요청에 허용된 도구의 교집합만 설치하고 활성화한다. 제한된 실행이나 명시적 빈 목록에는 도구를 제공하지 않는다. |
+| `contract.ts` | `kind`별 선언형 입력 스키마. 브라우저와 서버가 함께 사용한다. | `shared/model.ts` |
+| `server.ts` | `app` 기본 정의, `kind` 조회·변경, `socket` 연결 처리 | `server/thing-host.ts` |
+| `agent.ts` | `tool` 구현. Durable 워커가 허용된 이름만 설치한다. | `server/agent-host.ts` |
+| `web.tsx` | `page`, `sidebar`, `panel`, 선택적 `kind` 렌더러 | `web/host.ts` |
+
+[Plugin Host](../shared/plugin-host.ts)는 등록 소유자와 필수 구현을 검사한 뒤 의존성 순으로 각 환경의 `activate()`를 호출한다. 모듈 최상위는 정적 import 순서로 실행되므로 자원 획득은 훅에서 한다. 훅이 반환한 정리 함수는 시작 실패나 `close()` 때 역순으로 한 번씩 실행된다. 이 순서는 화면 표시 순서와 무관하다. 소켓의 출처·배포 잠금·대화 확인은 `server/panels.ts`에서 먼저 처리한다. 봇 제안과 단체방 상태 등 기존 트랜잭션 서비스는 여전히 Workspace가 직접 조합한다.
 
 `compilePlugins`는 중복 플러그인 ID, 같은 위치의 중복 ID, 잘못된 식별자, `/stop` 등 채팅 명령과 충돌하는 슬래시 명령을 거부한다. `history`처럼 위치가 다른 ID는 함께 쓸 수 있다. 키 입력과 채팅 제어는 셸·대화 입력기가 담당한다. SDK가 동적으로 제공하는 명령은 이미 표시한 명령을 덮어쓰지 않는다.
 
@@ -35,8 +38,10 @@ Mac 웹뷰 / 웹 브라우저                     CLI
 앱이 어떤 형태로 표시되든 **화면에 필요한 공개 데이터를 한 번 정의하고 웹과 에이전트가 함께 읽는다.** 화면 DOM이나 스크린샷을 분석하는 방식이 아니다.
 
 - `shared/model.ts`의 `AppView`는 공개 기능 정의(`definition`), 구조화된 데이터(`items`, 중첩 JSON 허용), 페이지 편집 없이도 내용이 바뀌는지(`live`)를 담는다. 저장된 페이지에는 프로젝트·페이지 ID와 `revision`도 붙는다.
-- `server/app-views.ts`의 `views`에 각 기능 종류의 읽기 전용 구현을 등록한다. 등록 누락은 타입 검사에서 잡는다. 앱이 새로 설치돼도 기존 종류를 조합한 경우 별도 코드가 필요 없다. 새 종류를 추가할 때는 매니페스트 스키마와 호스트 조회 구현을 추가한다. 프로젝트 범위를 지키고 사용자와 모델에 공개할 수 있는 데이터만 반환한다. 비밀이나 실행 함수는 정의에도 넣지 않는다.
-- `ProjectApps.inspect`는 페이지 없이 앱 기능을 조회하고, `ProjectApps.page`는 페이지 상태를 포함한다. 같은 결과를 API와 `orbit_pages`가 사용하므로 에이전트 코드를 기능별로 추가하지 않는다. `web/pages.tsx`의 `renderers`는 선택 사항이다. 전용 화면이 없으면 JSON을 텍스트로 표시한다. 화면에서만 계산한 값은 에이전트가 볼 수 없으므로 공유할 값은 호스트에서 계산한다.
+- 작업 페이지가 영속 객체(Thing)다. `shared/thing.ts`의 `ThingRef`가 ID, 프로젝트, 앱·기능, 이름, revision을 담는다. 기존 `project_pages.items`에 JSON 객체 배열을 저장하며 앱의 기능 정의에서 Kind를 찾는다. 기존 행과 세션 형식은 바꾸지 않는다.
+- 새 Kind는 `plugin.json`에 `{"slot":"kind","id":"sample"}`을 등록하고 `contract.ts`에서 `actionFields`와 일치하는 Zod 리터럴을 포함한 `kinds` 튜플을 내보낸다. `server.ts`의 `kind.sample`에 `live`와 `read`를 구현한다. `initial`은 새 페이지의 초기 상태, `operations`는 허용할 변경이다. `server/operation.ts`의 `operation(schema, apply)`로 입력 검증과 상태 반환을 묶는다. 앱 설치만으로 새 Kind가 생기지는 않는다.
+- `page.apply` 명령은 `id`, 최신 `revision`, `operation`, `input`을 받는다. 현재 Kind에 등록된 작업만 실행하고 검증한 결과와 새 revision을 같은 트랜잭션에 저장한다. 기본 제공 Kind는 기존 명령을 그대로 사용한다. 에이전트의 `orbit_update`에는 이 범용 명령을 개방하지 않는다. `test/plugin-host.test.ts`에서 별도 소스 트리에 테스트 Kind를 추가해 저장·재개·공통 조회와 변경 거부를 확인한다.
+- `ProjectApps.inspect`는 페이지 없이 앱 기능을 조회하고, `ProjectApps.page`는 페이지 상태를 포함한다. 같은 결과를 API와 `orbit_pages`가 사용하므로 에이전트 코드를 기능별로 추가하지 않는다. 플러그인의 `web.tsx`에 등록하는 `kind` 렌더러는 선택 사항이다. 전용 화면이 없으면 JSON을 텍스트로 표시한다. 화면에서만 계산한 값은 에이전트가 볼 수 없으므로 공유할 값은 호스트에서 계산한다.
 - 조회가 편집·실행 권한을 만들지 않는다. 변경은 별도로 검증한 명령만 허용한다. `live` 화면의 외부 데이터 변화는 페이지 자체의 `revision`을 바꾸지 않는다.
 
 ## Durable에서 작업 페이지에 접근하는 경로
@@ -44,7 +49,7 @@ Mac 웹뷰 / 웹 브라우저                     CLI
 `work-pages`는 [프로젝트별 권한](project-apps.md#봇의-작업-페이지-권한)에 따라 `orbit_pages`와 `orbit_update`를 제공한다. 코딩 도구를 하나도 허용하지 않아도 사용할 수 있다.
 
 1. `Engine`은 새 요청과 복구 요청에서 `Workspace.pageBridge`를 해당 실행·시도·세션에 연결한다. 워커로는 허용된 도구 이름만 보낸다.
-2. `server/page-tools.ts`는 도구명·Durable 작업 번호·인자만 IPC로 호스트에 전달한다. 호스트가 실행 중인지, 프로젝트와 세션이 일치하는지, 시작 시점과 현재 권한이 모두 유효한지 확인한다. 모델은 대상 프로젝트를 지정하지 못한다.
+2. `plugins/work-pages/tools.ts`는 도구명·Durable 작업 번호·인자만 IPC로 호스트에 전달한다. 호스트가 실행 중인지, 프로젝트와 세션이 일치하는지, 시작 시점과 현재 권한이 모두 유효한지 확인한다. 모델은 대상 프로젝트를 지정하지 못한다.
 3. `server/page-bridge.ts`가 정의한 인자만 허용한다. `ProjectApps`는 앱·페이지 목록과 조회 결과의 항목을 각각 30개씩 반환한다. 보드 앱과 첫 페이지 생성은 하나의 트랜잭션이다. 기존 페이지를 바꾸려면 최신 `revision`이 필요하다. 충돌하면 다시 읽어야 한다.
 4. 변경과 `page_tool_receipts`를 같은 SQLite 트랜잭션에 기록하고 커밋 후 클라이언트에 변경을 알린다. 같은 실행·작업 번호와 인자의 재호출은 원래 결과를 반환하고 다른 인자면 거부한다. 모델이 **새 작업 번호**로 비슷한 요청을 다시 생성하는 경우까지 중복을 막지는 않는다.
 
@@ -52,8 +57,8 @@ Mac 웹뷰 / 웹 브라우저                     CLI
 
 ## 기능 추가 예: 프로젝트 파일 비교 패널
 
-1. `plugins`에 `{id: 'compare', contributes: [{slot: 'panel', id: 'compare', title: '파일 비교', requires: 'project', toolbar: true, slash: 'compare'}]}`를 추가한다.
-2. `web/panels.tsx`의 `panelViews.compare`에 아이콘과 렌더 함수를 연결한다. 프로젝트가 있는 창에서 패널과 상단 버튼을 볼 수 있고, 프로젝트 대화에서는 `/compare`로 연다. 화면 등록만으로 파일 접근 API가 생기지 않는다.
-3. `test/plugins.test.ts`의 컨텍스트별 노출 기대값을 갱신한다. `npm run check`, `npm test`, `npm run build` 후 프로젝트가 없는 대화와 프로젝트 대화에서 버튼·명령·전환을 비교한다. 서버 기능을 바꿨다면 해당 API와 실행 워커도 검증한다.
+1. `plugins/compare/plugin.json`에 ID·형식 버전·표시 순서·의존성과 `{"slot":"panel","id":"compare","title":"파일 비교","requires":"project","toolbar":true,"slash":"compare"}`를 선언한다.
+2. 같은 폴더의 `web.tsx`에서 `{panel:{compare:{icon,render}}}`를 기본으로 내보낸다. 패널 노출 조건은 파일 읽기 권한을 부여하지 않는다.
+3. `npm run plugins` 뒤 등록과 노출 테스트를 갱신하고 `npm run check`, `npm test`, `npm run build`를 실행한다. 프로젝트 연결 여부에 따라 버튼과 명령이 다르게 표시되는지 확인한다.
 
 등록은 소스 변경과 재빌드가 필요한 **내장 기능**이다. 반면 `orbit app install`로 설치하는 [프로젝트 앱](project-apps.md)은 기존 `board`, `threads`, `runs`, `prompt` 동작만 조합한다. 프로젝트 데이터에서 JS·HTML·실행 경로를 로드하거나 도구를 등록하지 않는다. 도구 허용 목록 자체는 OS 샌드박스가 아니며 `bash`는 파일을 수정할 수 있다.

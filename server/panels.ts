@@ -3,7 +3,7 @@ import type { BrowserManager } from './browser.ts'
 import type { Server } from 'node:http'
 import { WebSocketServer } from 'ws'
 import type { Workspace } from '../workspace.ts'
-import { attachConsole } from './terminal.ts'
+import { serverHost } from './thing-host.ts'
 
 export function attachPanels(
   server: Server,
@@ -16,12 +16,13 @@ export function attachPanels(
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 })
   const authority = '127.0.0.1:' + port
   server.on('upgrade', (req, socket, head) => {
-    const parsed = /^\/api\/(console|browser)\/([\da-f-]{36})$/.exec(req.url ?? '')
+    const parsed = /^\/api\/([a-z][a-z0-9-]*)\/([\da-f-]{36})$/.exec(req.url ?? '')
     if (!parsed || !allowOrigin(authority, req.headers, tailnet, true)) {
       socket.destroy()
       return
     }
-    if (deployment?.held) {
+    const attach = serverHost.find('socket', parsed[1])
+    if (!attach || deployment?.held) {
       socket.destroy()
       return
     }
@@ -46,11 +47,7 @@ export function attachPanels(
         })
       }
       ws.on('error', () => ws.terminate())
-      if (parsed[1] === 'browser') {
-        void browser.attach(ws, id, manualOnly)
-        return
-      }
-      void attachConsole(ws, id, port).catch(() => ws.close(1011))
+      void attach({ ws, id, port, manualOnly, browser }).catch(() => ws.close(1011))
     })
   })
   return () => {

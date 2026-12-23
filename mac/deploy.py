@@ -394,7 +394,7 @@ class Rollout:
                         and read(resources / "release.json") == release, "app-version")
                 (dest / "host").mkdir()
                 step("unpack-host", "/usr/bin/tar", "-xzf", resources / "host.tgz", "-C", dest / "host")
-                for name in ("dist", "server", "shared"):
+                for name in ("dist", "server", "shared", "plugins"):
                     step("verify-" + name, "/usr/bin/diff", "-rq", src / name, dest / "host" / name)
                 for name in ("package.json", "package-lock.json", "workspace.ts"):
                     require(digest(src / name) == digest(dest / "host" / name), "source-mismatch")

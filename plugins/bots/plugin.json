@@ -1,0 +1,13 @@
+{
+  "id": "bots",
+  "version": 1,
+  "order": 20,
+  "requires": [],
+  "contributes": [
+    {
+      "slot": "sidebar",
+      "id": "bots",
+      "title": "봇"
+    }
+  ]
+}

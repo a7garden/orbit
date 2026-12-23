@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { hasDrafts, subscribeDrafts } from './chat.tsx'
+import { hasDrafts, subscribeDrafts } from '../plugins/threads/chat.tsx'
 import { mac } from './device.tsx'
 import { useOrbit } from './ui.tsx'
 const build = document.querySelector<HTMLMetaElement>('meta[name="orbit-revision"]')?.content

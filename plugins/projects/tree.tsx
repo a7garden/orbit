@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ChevronRight, FolderPlus, Layers3, PanelsTopLeft, Plus } from 'lucide-react'
-import type { Group, Project } from '../shared/model.ts'
-import { Icon, useOrbit, type Page } from './ui.tsx'
-import { preference } from './device.tsx'
-import { ProjectMark } from './marks.tsx'
-import { Pane } from './pane.tsx'
+import type { Group, Project } from '../../shared/model.ts'
+import { Icon, useOrbit, type Page } from '../../web/ui.tsx'
+import { preference } from '../../web/device.tsx'
+import { ProjectMark } from '../../web/marks.tsx'
+import { Pane } from '../../web/pane.tsx'
 function NavItem({
   label,
   icon,

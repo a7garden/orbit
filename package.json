@@ -8,9 +8,10 @@
   },
   "scripts": {
     "test": "node --test test/*.test.ts",
-    "check": "tsc --noEmit",
-    "format": "prettier --write workspace.ts 'server/**/*.ts' 'shared/**/*.ts' 'web/**/*.{tsx,css}' 'test/*.ts'",
-    "build": "vite build",
+    "plugins": "node scripts/plugins.mjs",
+    "check": "node scripts/plugins.mjs --check && tsc --noEmit",
+    "format": "prettier --write workspace.ts 'server/**/*.ts' 'shared/**/*.ts' 'web/**/*.{tsx,css}' 'test/*.ts' 'plugins/*/*.{ts,tsx,json}' '!plugins/generated/**' scripts/plugins.mjs",
+    "build": "node scripts/plugins.mjs --check && vite build",
     "build:mac": "bash mac/build.sh",
     "start": "node server/main.ts",
     "host:plist": "node mac/agent.ts",

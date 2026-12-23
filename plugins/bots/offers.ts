@@ -1,4 +1,4 @@
-import { proposalBatch } from '../shared/model.ts'
+import { proposalBatch } from '../../shared/model.ts'
 
 export const mainRole =
   '필요한 일을 함께 정리하고 직접 처리합니다. 반복하거나 전문성이 필요한 일은 전담 봇으로 나눠 제안합니다.'

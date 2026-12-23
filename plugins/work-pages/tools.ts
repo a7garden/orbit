@@ -1,6 +1,6 @@
 import { defineTool } from '@earendil-works/pi-durable'
-import type { PageTool } from '../shared/plugins.ts'
-import type { PageCall, PageReply } from './page-bridge.ts'
+import type { PageTool } from '../../shared/plugins.ts'
+import type { PageCall, PageReply } from '../../server/page-bridge.ts'
 
 function request(call: PageCall, send: (call: PageCall) => void) {
   return new Promise<string>((resolve, reject) => {

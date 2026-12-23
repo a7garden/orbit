@@ -1,0 +1,19 @@
+{
+  "id": "threads",
+  "version": 1,
+  "order": 40,
+  "requires": ["projects", "bots"],
+  "contributes": [
+    {
+      "slot": "sidebar",
+      "id": "threads",
+      "title": "스레드",
+      "slash": "threads"
+    },
+    {
+      "slot": "page",
+      "id": "thread",
+      "title": "대화"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "inspector",
+  "version": 1,
+  "order": 70,
+  "requires": ["threads"],
+  "contributes": [
+    {
+      "slot": "panel",
+      "id": "info",
+      "title": "정보"
+    },
+    {
+      "slot": "panel",
+      "id": "files",
+      "title": "파일",
+      "requires": "project"
+    },
+    {
+      "slot": "panel",
+      "id": "history",
+      "title": "작업 기록"
+    }
+  ]
+}

@@ -11,6 +11,13 @@ mkdir "$stage"/{mac,server,shared}
 cp mac/agent.ts "$stage/mac/"
 cp server/*.ts server/schema.sql "$stage/server/"
 cp shared/*.ts "$stage/shared/"
+mkdir "$stage/plugins"
+for dir in plugins/*/; do
+  mkdir "$stage/$dir"
+  for file in "$dir"*.ts "$dir"*.tsx "$dir"plugin.json; do
+    if [ -f "$file" ]; then cp "$file" "$stage/$dir"; fi
+  done
+done
 cp -R dist "$stage/"
 (
   cd "$stage"
@@ -18,7 +25,7 @@ cp -R dist "$stage/"
 )
 install -m 700 "$(realpath node_modules/.bin/node)" "$stage/node_modules/.bin/node"
 "$stage/node_modules/.bin/node" "$stage/mac/agent.ts" --pi | plutil -lint -
-COPYFILE_DISABLE=1 tar -C "$stage" -czf "$stage.tgz" mac server shared dist workspace.ts package.json package-lock.json node_modules
+COPYFILE_DISABLE=1 tar -C "$stage" -czf "$stage.tgz" mac server shared plugins dist workspace.ts package.json package-lock.json node_modules
 mv "$stage.tgz" "$resources/host.tgz"
 install -m 700 mac/bootstrap.sh "$resources/bootstrap.sh"
 install -m 700 mac/orbit "$resources/orbit"

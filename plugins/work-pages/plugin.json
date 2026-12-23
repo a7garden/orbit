@@ -1,0 +1,23 @@
+{
+  "id": "work-pages",
+  "version": 1,
+  "order": 120,
+  "requires": [],
+  "contributes": [
+    {
+      "slot": "page",
+      "id": "page",
+      "title": "작업 페이지"
+    },
+    {
+      "slot": "tool",
+      "id": "orbit_pages",
+      "access": "read"
+    },
+    {
+      "slot": "tool",
+      "id": "orbit_update",
+      "access": "edit"
+    }
+  ]
+}

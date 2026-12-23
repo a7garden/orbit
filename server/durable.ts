@@ -1,10 +1,9 @@
 import { enabledTools } from '../shared/plugins.ts'
-import { pageTool } from './page-tools.ts'
+import { installAgentTools } from './agent-host.ts'
 import { BACKGROUND_CONTEXT as ctx } from '@earendil-works/chord/context'
 import { AssistantEntry, createRegistry, Harness, LiveDoc, type LiveState } from '@earendil-works/pi-durable'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
-import { CodingTools } from '@earendil-works/pi-durable/tools'
 import type { AgentSession } from '@earendil-works/pi-coding-agent'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -54,13 +53,7 @@ export async function durableTurn(
     )
   const registry = createRegistry()
   const allowed = enabledTools(restricted, job.tools)
-  if (!restricted)
-    registry.install({
-      ...CodingTools,
-      tools: CodingTools.tools?.filter((tool) => allowed.some((name) => name === tool.name)),
-    })
-  if (!restricted && job.pageTools?.length)
-    registry.install({ name: 'orbit-pages', tools: job.pageTools.map((name) => pageTool(name, send)) })
+  if (!restricted) installAgentTools(registry, [...allowed, ...(job.pageTools ?? [])], send)
   const cwd = process.cwd()
   const harness = await Harness.open(
     await openNodeSqliteStorage(file),

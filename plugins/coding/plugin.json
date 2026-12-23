@@ -1,0 +1,40 @@
+{
+  "id": "coding",
+  "version": 1,
+  "order": 100,
+  "requires": ["work-pages"],
+  "contributes": [
+    {
+      "slot": "app",
+      "id": "coding"
+    },
+    {
+      "slot": "tool",
+      "id": "read"
+    },
+    {
+      "slot": "tool",
+      "id": "write"
+    },
+    {
+      "slot": "tool",
+      "id": "edit"
+    },
+    {
+      "slot": "tool",
+      "id": "bash"
+    },
+    {
+      "slot": "kind",
+      "id": "threads"
+    },
+    {
+      "slot": "kind",
+      "id": "runs"
+    },
+    {
+      "slot": "kind",
+      "id": "prompt"
+    }
+  ]
+}

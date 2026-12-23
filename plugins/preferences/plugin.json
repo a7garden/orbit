@@ -1,0 +1,16 @@
+{
+  "id": "preferences",
+  "version": 1,
+  "order": 60,
+  "requires": [],
+  "contributes": [
+    {
+      "slot": "page",
+      "id": "settings",
+      "title": "설정",
+      "activity": "bottom",
+      "shortcut": "⌘,",
+      "slash": "settings"
+    }
+  ]
+}

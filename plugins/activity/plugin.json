@@ -1,0 +1,22 @@
+{
+  "id": "activity",
+  "version": 1,
+  "order": 10,
+  "requires": ["bots"],
+  "contributes": [
+    {
+      "slot": "page",
+      "id": "inbox",
+      "title": "받은함",
+      "activity": "top"
+    },
+    {
+      "slot": "page",
+      "id": "history",
+      "title": "작업 기록",
+      "label": "전체 작업 기록",
+      "activity": "top",
+      "slash": "history"
+    }
+  ]
+}

@@ -1,49 +1,16 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { randomUUID, createHash } from 'node:crypto'
-import { appView, agentView } from './app-views.ts'
+import { agentView } from './app-views.ts'
+import { appView, builtins, serverHost, state } from './thing-host.ts'
 import { query, mutation, type PageCall } from './page-bridge.ts'
 import {
   projectApp,
   type WorkPage,
-  type BoardItem,
   type PageContent,
   type Command,
   type ProjectApp,
 } from '../shared/model.ts'
-import { contributions } from '../shared/plugins.ts'
 import { InputError } from './input-error.ts'
-
-// A manifest contributes named actions. Only host code implements capabilities.
-// No module, process, filesystem path or SQL is taken from a project or its manifest.
-const manifests = {
-  coding: projectApp.parse({
-    version: 1,
-    id: 'coding',
-    name: '코딩',
-    actions: [
-      { id: 'threads', name: '프로젝트 대화', kind: 'threads' },
-      { id: 'recent', name: '최근 작업', kind: 'runs' },
-      {
-        id: 'review',
-        name: '변경 검토',
-        kind: 'prompt',
-        instructions:
-          '현재 프로젝트의 변경 사항을 검토하고 오류 가능성과 검증이 필요한 부분을 파일별로 보고하세요. 파일을 수정하지 마세요.',
-      },
-    ],
-  }),
-  boards: projectApp.parse({
-    version: 1,
-    id: 'boards',
-    name: '작업 보드',
-    actions: [{ id: 'tasks', kind: 'board', name: '작업 보드', columns: ['할 일', '진행 중', '완료'] }],
-  }),
-}
-const builtins = contributions('app').map(({ id }) => {
-  const app = manifests[id]
-  if (app.id !== id) throw Error('Mismatched built-in app: ' + id)
-  return app
-})
 
 export class ProjectApps {
   #db: DatabaseSync
@@ -83,8 +50,8 @@ export class ProjectApps {
   view(project: string, id: string, key: string) {
     const view = this.inspect(project, id, key)
     // Preserve the legacy list-only API. Inspection is always side-effect free.
-    if (view.definition.kind === 'board') throw new InputError('작업 페이지를 만들어 열어 주세요.')
-    if (view.definition.kind === 'prompt') throw new InputError('대화를 지정하고 app.run으로 실행하세요.')
+    const error = serverHost.get('kind', view.definition.kind).listError
+    if (error) throw new InputError(error)
     return view.items
   }
   pages(project?: string) {
@@ -100,7 +67,7 @@ export class ProjectApps {
       .get(id) as unknown as (WorkPage & { items: string }) | undefined
     if (!row) throw new InputError('작업 페이지를 찾을 수 없습니다.')
     const { action } = this.#resolve(row.project, row.app, row.action)
-    return { ...row, definition: action, items: JSON.parse(row.items) as BoardItem[] }
+    return { ...row, definition: action, items: state(JSON.parse(row.items)) }
   }
   page(id: string): PageContent {
     const { definition, items, ...page } = this.#stored(id)
@@ -108,11 +75,12 @@ export class ProjectApps {
   }
   change(c: Extract<Command, { type: `page.${string}` }>) {
     if (c.type === 'page.create') {
-      this.#resolve(c.project, c.app, c.action)
+      const { action } = this.#resolve(c.project, c.app, c.action)
+      const items = serverHost.get('kind', action.kind).initial?.(action) ?? []
       const id = randomUUID()
       this.#db
-        .prepare('INSERT INTO project_pages(id,project,app,action,name,revision) VALUES(?,?,?,?,?,?)')
-        .run(id, c.project, c.app, c.action, c.name, randomUUID())
+        .prepare('INSERT INTO project_pages(id,project,app,action,name,revision,items) VALUES(?,?,?,?,?,?,?)')
+        .run(id, c.project, c.app, c.action, c.name, randomUUID(), JSON.stringify(state(items)))
       return id
     }
     const page = this.#stored(c.id)
@@ -122,22 +90,18 @@ export class ProjectApps {
       return c.id
     }
     if (c.type === 'page.rename') page.name = c.name
-    else {
-      if (page.definition.kind !== 'board') throw new InputError('보드가 아닙니다.')
-      const at = page.items.findIndex((item) => item.id === c.item)
-      if (c.type === 'page.drop') {
-        if (at < 0) throw new InputError('항목을 찾을 수 없습니다.')
-        page.items.splice(at, 1)
-      } else {
-        if (c.column >= page.definition.columns.length) throw new InputError('보드 열을 확인하세요.')
-        if (at < 0 && page.items.length >= 500)
-          throw new InputError('한 보드에는 최대 500개까지 등록할 수 있습니다.')
-        page.items[at < 0 ? page.items.length : at] = { id: c.item, title: c.title, column: c.column }
-      }
+    else if (c.type === 'page.apply') {
+      const ops = serverHost.get('kind', page.definition.kind).operations
+      if (!ops || !Object.hasOwn(ops, c.operation)) throw new InputError('지원하지 않는 작업입니다.')
+      page.items = ops[c.operation](page.items, c.input, page.definition)
+    } else {
+      const change = serverHost.get('kind', page.definition.kind).change
+      if (!change) throw new InputError('항목을 수정할 수 없는 페이지입니다.')
+      change(page.items, page.definition, c)
     }
     this.#db
       .prepare('UPDATE project_pages SET name=?,items=?,revision=? WHERE id=?')
-      .run(page.name, JSON.stringify(page.items), randomUUID(), page.id)
+      .run(page.name, JSON.stringify(state(page.items)), randomUUID(), page.id)
     return page.id
   }
   // Called inside the host transaction, after checking the live turn's project and grant.
@@ -231,9 +195,8 @@ export class ProjectApps {
   }
   prompt(c: Extract<Command, { type: 'app.run' }>) {
     const { app, action } = this.#resolve(c.project, c.app, c.action)
-    if (action.kind !== 'prompt') throw new InputError('조회 전용 기능입니다.')
-    return ['[프로젝트 앱 · ' + app.name + ' / ' + action.name + ']', action.instructions, c.input]
-      .filter(Boolean)
-      .join('\n\n')
+    const prompt = serverHost.get('kind', action.kind).prompt
+    if (!prompt) throw new InputError('조회 전용 기능입니다.')
+    return prompt(app.name, action, c.input)
   }
 }

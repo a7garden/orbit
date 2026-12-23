@@ -1,6 +1,6 @@
 # 프로젝트 앱과 작업 페이지
 
-[내장 플러그인](architecture.md)은 빌드에 포함된 기능을 등록한다. 프로젝트 앱을 설치해도 내장 플러그인이나 실행 권한이 추가되지 않는다.
+[내장 플러그인](architecture.md)은 빌드에 포함된 기능과 객체 종류(Kind)를 등록한다. 작업 페이지는 독립 ID와 revision을 가진 객체(Thing)다. 프로젝트 앱을 설치해도 내장 플러그인이나 실행 권한이 추가되지 않는다.
 
 Orbit에서 **앱**은 사용할 수 있는 기능을 등록하고, **작업 페이지**는 그 기능을 프로젝트 안에서 여는 개별 작업물이다. 보드 두 개를 같은 앱으로 만들어도 항목은 섞이지 않는다. 사이드바와 `#page/<UUID>`에서 같은 페이지를 연다. 이름을 눌러 바꿀 수 있다. 페이지 삭제는 보드 항목도 삭제하지만, 대화·작업 기록은 삭제하지 않는다.
 
@@ -8,7 +8,7 @@ Orbit에서 **앱**은 사용할 수 있는 기능을 등록하고, **작업 페
 
 참조한 배포본은 `@earendil-works/pi-roam@1.11.0`이다. [Apps](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/apps.md)의 App은 전역 UI이며, 프로젝트 같은 장소에서 어느 앱으로 열지 정한다. 장소에 속한 실제 작업물은 Thing이고 View가 이를 표시한다. [Coding](https://github.com/earendil-works/pi/blob/main/apps/roam/plugins/coding/README.md)은 프로젝트 종류와 세션 작업 화면을 등록한다. [Harness](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/harness.md)는 세션 워커에서 Durable을 열고, [Coding tools](https://github.com/earendil-works/pi/blob/main/apps/roam/plugins/tools/README.md)는 위치별 설정에 따라 도구를 제공한다. `pi.coding` 자체가 모델을 구동하는 CLI는 아니다.
 
-Orbit은 이 역할 분리를 참고해 직접 구현했다. `server/project-apps.ts`가 앱과 작업물의 저장·조회, `web/pages.tsx`가 화면, `server/durable.ts`가 기본 에이전트의 실행과 코딩 도구 등록을 담당한다. Roam 서버·플러그인 바이너리·임의 JS·HTML을 로드하지 않는다. Roam의 전체 앱 전환, 플러그인 저장소, 공동 편집이나 임의 위젯 실행 기능을 제공하는 것은 아니다.
+Orbit은 이 역할 분리를 참고해 직접 구현했다. `server/project-apps.ts`가 앱과 작업물의 저장·조회, `plugins/work-pages/pages.tsx`가 화면, `server/durable.ts`가 기본 에이전트의 실행과 코딩 도구 등록을 담당한다. Roam 서버·플러그인 바이너리·임의 JS·HTML을 로드하지 않는다. Roam의 전체 앱 전환, 플러그인 저장소, 공동 편집이나 임의 위젯 실행 기능을 제공하는 것은 아니다.
 
 ## 앱 등록과 사용
 

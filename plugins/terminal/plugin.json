@@ -1,0 +1,20 @@
+{
+  "id": "terminal",
+  "version": 1,
+  "order": 90,
+  "requires": ["threads"],
+  "contributes": [
+    {
+      "slot": "panel",
+      "id": "terminal",
+      "title": "터미널",
+      "toolbar": true,
+      "requires": "liveThread",
+      "slash": "terminal"
+    },
+    {
+      "slot": "socket",
+      "id": "console"
+    }
+  ]
+}

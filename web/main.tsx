@@ -42,7 +42,7 @@ function Sidebar({
 }) {
   const { state, edit, go, page } = useOrbit()
   function activityBar(position: 'top' | 'bottom') {
-    return navigation
+    return navigation()
       .filter((a) => a.activity === position)
       .map(({ id, label, icon: Symbol, badge }) => {
         const notice = badge?.(state)

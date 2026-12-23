@@ -1,18 +1,15 @@
-import { useEffect, useState, type ComponentType } from 'react'
+import { webHost } from '../../web/host.ts'
+import { useEffect, useState } from 'react'
 import { ArrowLeft, PanelsTopLeft, Plus, Trash2 } from 'lucide-react'
 import {
   codingTools,
-  phaseLabels,
   type PageContent,
-  type BoardItem,
-  type AppView,
   type Project,
   type ProjectApp,
   type WorkPage,
-  type Phase,
-} from '../shared/model.ts'
-import { Icon, useOrbit } from './ui.tsx'
-import './pages.css'
+} from '../../shared/model.ts'
+import { Icon, useOrbit } from '../../web/ui.tsx'
+import '../../web/pages.css'
 
 function useData<T>(path: string, revision: unknown, updates?: unknown) {
   const [data, set] = useState<T>()
@@ -243,163 +240,11 @@ export function WorkPageView({ page }: { page: WorkPage }) {
 }
 
 // Rendering is optional. A new host view is inspectable even before it has a specialized UI.
-const renderers: Partial<Record<AppView['definition']['kind'], ComponentType<{ page: PageContent }>>> = {
-  board: Board,
-  prompt: PromptPage,
-  threads: Listing,
-  runs: Listing,
-}
 function PageBody({ page }: { page: PageContent }) {
-  const Renderer = renderers[page.definition.kind]
+  const Renderer = webHost.find('kind', page.definition.kind)
   return Renderer ? (
     <Renderer page={page} />
   ) : (
     <pre className="copy">{JSON.stringify({ definition: page.definition, items: page.items }, null, 2)}</pre>
-  )
-}
-
-function Board({ page }: { page: PageContent }) {
-  const { busy, execute } = useOrbit()
-  const [draft, set] = useState<Record<number, string>>({})
-  if (page.definition.kind !== 'board') return null
-  const { columns } = page.definition
-  const ref = { id: page.id, revision: page.revision }
-  return (
-    <div className="work-board">
-      {columns.map((col, i) => {
-        const items = (page.items as BoardItem[]).filter((item) => item.column === i)
-        const title = draft[i] ?? ''
-        return (
-          <section key={i}>
-            <h2>
-              {col} <small>{items.length}</small>
-            </h2>
-            {items.map((item) => (
-              <div key={item.id} className="board-item">
-                <div>{item.title}</div>
-                <div className="actions">
-                  <select
-                    aria-label={item.title + ' 상태'}
-                    disabled={busy}
-                    value={i}
-                    onChange={(e) =>
-                      void execute({
-                        type: 'page.item',
-                        ...ref,
-                        item: item.id,
-                        title: item.title,
-                        column: Number(e.target.value),
-                      })
-                    }
-                  >
-                    {columns.map((v, j) => (
-                      <option key={j} value={j}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
-                  <Icon
-                    label={item.title + ' 삭제'}
-                    onClick={() => void execute({ type: 'page.drop', ...ref, item: item.id })}
-                  >
-                    <Trash2 />
-                  </Icon>
-                </div>
-              </div>
-            ))}
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault()
-                if (!title.trim()) return
-                if (await execute({ type: 'page.item', ...ref, column: i, item: crypto.randomUUID(), title }))
-                  set((old) => (old[i] === title ? { ...old, [i]: '' } : old))
-              }}
-            >
-              <input
-                aria-label={col + '에 항목 추가'}
-                maxLength={240}
-                value={title}
-                placeholder="항목 추가"
-                onChange={(e) => set({ ...draft, [i]: e.target.value })}
-              />
-              <button aria-label={col + '에 저장'} disabled={busy || !title.trim()}>
-                <Plus />
-              </button>
-            </form>
-          </section>
-        )
-      })}
-    </div>
-  )
-}
-
-function PromptPage({ page }: { page: PageContent }) {
-  const { state, execute, go, busy, edit } = useOrbit()
-  const threads = state.threads.filter(
-    (t) => t.project === page.project && t.kind === 'project' && !t.paused && !t.archived,
-  )
-  const [thread, choose] = useState('')
-  const [input, set] = useState('')
-  return (
-    <section>
-      <p className="copy">{page.definition.kind === 'prompt' && page.definition.instructions}</p>
-      {!threads.length ? (
-        <button onClick={() => edit({ kind: 'session', project: page.project })}>프로젝트 대화 만들기</button>
-      ) : (
-        <form
-          className="page-create"
-          onSubmit={async (e) => {
-            e.preventDefault()
-            if (
-              await execute({
-                type: 'app.run',
-                app: page.app,
-                project: page.project,
-                action: page.action,
-                thread,
-                input,
-                request: crypto.randomUUID(),
-              })
-            )
-              go('thread', thread)
-          }}
-        >
-          <select aria-label="요청할 대화" value={thread} onChange={(e) => choose(e.target.value)} required>
-            <option value="">대화 선택</option>
-            {threads.map((t) => (
-              <option value={t.id} key={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-          <input
-            aria-label="추가 요청"
-            placeholder="추가 요청 (선택)"
-            value={input}
-            onChange={(e) => set(e.target.value)}
-            maxLength={5000}
-          />
-          <button className="primary" disabled={!thread || busy}>
-            대화로 보내기
-          </button>
-        </form>
-      )}
-    </section>
-  )
-}
-
-function Listing({ page }: { page: PageContent }) {
-  const { go } = useOrbit()
-  const data = page.items as { id: string; name: string; title?: string; phase?: Phase; thread?: string }[]
-  if (!data.length) return <p className="hint">아직 표시할 항목이 없습니다.</p>
-  return (
-    <section>
-      {data.map((row) => (
-        <button className="link-row" key={row.id} onClick={() => go('thread', row.thread ?? row.id)}>
-          <span className="truncate">{row.title || row.name}</span>
-          {row.phase && <small>{phaseLabels[row.phase]}</small>}
-        </button>
-      ))}
-    </section>
   )
 }

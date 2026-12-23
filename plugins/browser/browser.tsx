@@ -10,8 +10,8 @@ import {
   RotateCw,
   X,
 } from 'lucide-react'
-import type { BrowserInput, BrowserState } from '../shared/browser.ts'
-import { Icon } from './ui.tsx'
+import type { BrowserInput, BrowserState } from '../../shared/browser.ts'
+import { Icon } from '../../web/ui.tsx'
 
 export function Browser({
   thread,

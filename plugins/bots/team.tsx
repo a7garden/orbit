@@ -1,8 +1,7 @@
-import { useState } from 'react'
 import { Plus, ArrowUpRight, Check, X, Pencil } from 'lucide-react'
-import { active, type BotOffer } from '../shared/model.ts'
-import { Avatar, useOrbit, Icon } from './ui.tsx'
-import { Mark } from './marks.tsx'
+import { active, type BotOffer } from '../../shared/model.ts'
+import { Avatar, useOrbit, Icon } from '../../web/ui.tsx'
+import { Mark } from '../../web/marks.tsx'
 
 export function OfferCard({ offer: o }: { offer: BotOffer }) {
   const { state, busy, execute, edit, go } = useOrbit()

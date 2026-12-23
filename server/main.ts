@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { Workspace } from '../workspace.ts'
 import { Engine } from './engine.ts'
+import { serverHost } from './thing-host.ts'
 import { createAPI } from './api.ts'
 import { LocalPi } from './local-pi.ts'
 
@@ -75,6 +76,7 @@ async function close(code: number) {
   await browser.close()
   await engine.close()
   await runtime?.close()
+  serverHost.close()
   db.close()
   lock.close()
   demo?.close()

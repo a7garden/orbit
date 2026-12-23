@@ -34,6 +34,7 @@ plist="$HOME/Library/LaunchAgents/local.orbit.host.plist"
 [[ "$(stat -f %Lp "$plist")" = "600" ]]
 cmp "$host/dist/index.html" dist/index.html
 cmp "$host/server/main.ts" server/main.ts
+diff -rq plugins "$host/plugins"
 test -x "$HOME/.local/bin/orbit"
 test -x "$host/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env"
 cp "$plist" "$box/original"
@@ -46,5 +47,5 @@ cd "$host"
 node=node_modules/.bin/node
 [[ "$("$node" --version)" = v26.15.1 ]]
 "$node" --test test/sdk.integration.ts
-"$node" --input-type=module -e 'await Promise.all(["api","browser","local-pi","terminal","tools","panels"].map(name=>import("./server/"+name+".ts")))'
+"$node" --input-type=module -e 'await Promise.all(["api","browser","local-pi","agent-host","tools","panels"].map(name=>import("./server/"+name+".ts")))'
 echo "Packaged host verified: without Pi CLI, existing data, local install, restart, runtime imports."

@@ -3,7 +3,7 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 
-import { savedTerminal, fontStack } from './terminal-settings.tsx'
+import { savedTerminal, fontStack } from '../../web/terminal-settings.tsx'
 export default function Console({ id }: { id: string }) {
   const element = useRef<HTMLDivElement>(null)
   const [closed, end] = useState(false)

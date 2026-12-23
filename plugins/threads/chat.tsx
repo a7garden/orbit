@@ -1,6 +1,6 @@
-import { RoomEmpty, RoomHeader, useRecipients } from './rooms.tsx'
-import { useComposer } from './pi-controls.tsx'
-import { OfferCard } from './threads.tsx'
+import { RoomEmpty, RoomHeader, useRecipients } from '../../web/rooms.tsx'
+import { useComposer } from '../../web/pi-controls.tsx'
+import { OfferCard } from '../bots/team.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowUp,
@@ -15,10 +15,10 @@ import {
   Sparkles,
   Square,
 } from 'lucide-react'
-import { active, type Thread } from '../shared/model.ts'
-import { Avatar, Empty, Icon, Review, Time, useOrbit } from './ui.tsx'
-import { Reply, Working } from './reply.tsx'
-import { Phase } from './operations.tsx'
+import { active, type Thread } from '../../shared/model.ts'
+import { Avatar, Empty, Icon, Review, Time, useOrbit } from '../../web/ui.tsx'
+import { Reply, Working } from '../../web/reply.tsx'
+import { Phase } from '../activity/operations.tsx'
 
 // Drafts never leave this window.
 type Draft = { text: string; nativeApp: string | null; request: ReturnType<typeof crypto.randomUUID> }

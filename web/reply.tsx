@@ -2,7 +2,7 @@ import { Interactive } from './intelligence.tsx'
 import { parseWidget } from '../shared/intelligence.ts'
 import { Fragment, memo, useEffect, useState, type ReactNode } from 'react'
 import { marked, type Token, type Tokens } from 'marked'
-import { Check, Copy, LoaderCircle } from 'lucide-react'
+import { Check, Copy } from 'lucide-react'
 import type { Progress, Run } from '../shared/model.ts'
 import { Icon } from './ui.tsx'
 

@@ -2,13 +2,13 @@ import { RoomForm } from './rooms.tsx'
 import { ModelDialog, Usage } from './pi-controls.tsx'
 import { useState, type FormEvent } from 'react'
 import { autoIcon } from '../shared/identity.ts'
-import { Folder, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { dayNames, type Schedule, type Command } from '../shared/model.ts'
 import { Dialog, Save, type Sheet, useOrbit, Switcher } from './ui.tsx'
 import { Access } from './device.tsx'
 import { MarkPicker, readIcon, ProjectMark } from './marks.tsx'
 import { ProjectFields } from './setup.tsx'
-import { RunDetail } from './operations.tsx'
+import { RunDetail } from '../plugins/activity/operations.tsx'
 
 function field(data: FormData, key: string) {
   return String(data.get(key) ?? '').trim()

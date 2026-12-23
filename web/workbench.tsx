@@ -4,7 +4,7 @@ import { Minimize2, Maximize2, PanelLeft, PanelRight, Plus, X } from 'lucide-rea
 import { Icon, useOrbit } from './ui.tsx'
 import { ProjectMark } from './marks.tsx'
 import { preference, mac } from './device.tsx'
-import { panelViews, type Target } from './panels.tsx'
+import { webHost, type Target } from './host.ts'
 import { availablePanels, type Panel as Tool } from '../shared/plugins.ts'
 
 type Tab = { page: 'project'; id: string }
@@ -190,7 +190,7 @@ export function Workbench({
         createPortal(
           <>
             {actions.map(({ id, title }) => {
-              const Symbol = panelViews[id].icon
+              const Symbol = webHost.get('panel', id).icon
               const held = retained.includes(id)
               return (
                 <Icon
@@ -244,7 +244,7 @@ export function Workbench({
           <header className="dock-tools">
             <div className="dock-tabs" role="tablist" aria-label="패널 보기">
               {available.map(({ id, title: label }) => {
-                const Symbol = panelViews[id].icon
+                const Symbol = webHost.get('panel', id).icon
                 const activeTab = panel === id
                 return (
                   <button
@@ -283,7 +283,7 @@ export function Workbench({
             if (panel !== id && !held) return null
             return (
               <div key={id} className={held ? 'retained-panel' : 'dock-body'} hidden={panel !== id}>
-                {panelViews[id].render({
+                {webHost.get('panel', id).render({
                   thread,
                   project,
                   select,

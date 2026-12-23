@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
-import { roomLimit, type Thread, type Command, type Run } from '../shared/model.ts'
-import { audience } from '../shared/rooms.ts'
-import { InputError } from './input-error.ts'
+import { roomLimit, type Thread, type Command, type Run } from '../../shared/model.ts'
+import { audience } from '../../shared/rooms.ts'
+import { InputError } from '../../server/input-error.ts'
 
 type Change = Extract<Command, { type: 'room.add' | 'room.edit' | 'room.archive' }>
 type Send = Extract<Command, { type: 'message.send' }>

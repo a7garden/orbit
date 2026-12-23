@@ -1,6 +1,6 @@
 import type { AccountUsage, SessionUsage } from './shared/pi.ts'
 import { autoIcon } from './shared/identity.ts'
-import { proposalGuide, parseOffers, mainRole, legacyRole } from './server/offers.ts'
+import { proposalGuide, parseOffers, mainRole, legacyRole } from './plugins/bots/offers.ts'
 import type { BotOffer } from './shared/model.ts'
 import { nativeToolNote } from './server/tools.ts'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
@@ -23,7 +23,7 @@ import {
 
 import { InputError } from './server/input-error.ts'
 import { ProjectApps } from './server/project-apps.ts'
-import { Rooms } from './server/rooms.ts'
+import { Rooms } from './plugins/threads/rooms.ts'
 import { pageTools, type PageAccess } from './shared/plugins.ts'
 import type { PageBridge } from './server/page-bridge.ts'
 export { InputError }
@@ -493,6 +493,7 @@ export class Workspace {
         case 'page.create':
         case 'page.rename':
         case 'page.remove':
+        case 'page.apply':
         case 'page.item':
         case 'page.drop':
           return this.#apps.change(c)

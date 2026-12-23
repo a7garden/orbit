@@ -1,0 +1,14 @@
+{
+  "id": "automation",
+  "version": 1,
+  "order": 50,
+  "requires": ["threads"],
+  "contributes": [
+    {
+      "slot": "page",
+      "id": "automation",
+      "title": "자동화",
+      "activity": "top"
+    }
+  ]
+}

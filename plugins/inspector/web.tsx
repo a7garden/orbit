@@ -1,5 +1,5 @@
-import { Team } from './threads.tsx'
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Team } from '../bots/team.tsx'
+import { useEffect, useState } from 'react'
 import {
   ChevronRight,
   ChevronLeft,
@@ -7,7 +7,6 @@ import {
   File,
   Folder,
   FolderOpen,
-  Globe,
   History,
   Info,
   Pencil,
@@ -15,21 +14,21 @@ import {
   RefreshCw,
   Search,
   Settings2,
-  SquareTerminal,
 } from 'lucide-react'
-import { type Thread, type Project, type FileListView, layers, active, repeatLabel } from '../shared/model.ts'
-import { roleOf, Avatar, Icon, Time, useOrbit } from './ui.tsx'
-import { RoomInfo } from './rooms.tsx'
-import { ProjectMark } from './marks.tsx'
-import { Browser } from './browser.tsx'
-import { ThreadTools } from './chat.tsx'
-import { CopyText } from './reply.tsx'
-import { Phase } from './operations.tsx'
-const Console = lazy(() => import('./console.tsx'))
-
-import type { Panel } from '../shared/plugins.ts'
-import type { LucideIcon } from 'lucide-react'
-export type Target = { thread?: Thread; project?: Project }
+import {
+  type Project,
+  type FileListView,
+  layers,
+  active,
+  repeatLabel,
+} from '../../shared/model.ts'
+import { roleOf, Avatar, Icon, Time, useOrbit } from '../../web/ui.tsx'
+import { RoomInfo } from '../../web/rooms.tsx'
+import { ProjectMark } from '../../web/marks.tsx'
+import { ThreadTools } from '../threads/chat.tsx'
+import { CopyText } from '../../web/reply.tsx'
+import { Phase } from '../activity/operations.tsx'
+import type { WebFacet, Target } from '../../web/host.ts'
 function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () => void }) {
   const { state, edit, go } = useOrbit()
   const jobs = state.automations.filter((a) => a.thread === thread?.id)
@@ -354,28 +353,19 @@ function Files({ project }: { project: Project }) {
   )
 }
 
-type PanelProps = Target & { select: (id: Panel) => void; close: () => void }
-export const panelViews: Record<Panel, { icon: LucideIcon; render: (props: PanelProps) => ReactNode }> = {
-  info: {
-    icon: Info,
-    render: ({ thread, project, select }) => (
-      <Details thread={thread} project={project} onOpenFiles={project ? () => select('files') : undefined} />
-    ),
-  },
-  history: { icon: History, render: (props) => <Activity {...props} /> },
-  files: { icon: FolderOpen, render: ({ project }) => project && <Files project={project} /> },
-  terminal: {
-    icon: SquareTerminal,
-    render: ({ thread }) =>
-      thread && (
-        <Suspense fallback={null}>
-          <Console id={thread.id} />
-        </Suspense>
+export default {
+  panel: {
+    info: {
+      icon: Info,
+      render: ({ thread, project, select }) => (
+        <Details
+          thread={thread}
+          project={project}
+          onOpenFiles={project ? () => select('files') : undefined}
+        />
       ),
+    },
+    history: { icon: History, render: (props) => <Activity {...props} /> },
+    files: { icon: FolderOpen, render: ({ project }) => project && <Files project={project} /> },
   },
-  browser: {
-    icon: Globe,
-    render: ({ thread, close }) =>
-      thread && <Browser manualOnly={thread.kind === 'room'} thread={thread.id} close={close} />,
-  },
-}
+} satisfies WebFacet

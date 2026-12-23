@@ -1,0 +1,23 @@
+{
+  "id": "projects",
+  "version": 1,
+  "order": 30,
+  "requires": ["work-pages", "activity"],
+  "contributes": [
+    {
+      "slot": "sidebar",
+      "id": "projects",
+      "title": "프로젝트"
+    },
+    {
+      "slot": "page",
+      "id": "project",
+      "title": "프로젝트"
+    },
+    {
+      "slot": "page",
+      "id": "group",
+      "title": "그룹"
+    }
+  ]
+}

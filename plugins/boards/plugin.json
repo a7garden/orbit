@@ -1,0 +1,16 @@
+{
+  "id": "boards",
+  "version": 1,
+  "order": 110,
+  "requires": ["work-pages"],
+  "contributes": [
+    {
+      "slot": "app",
+      "id": "boards"
+    },
+    {
+      "slot": "kind",
+      "id": "board"
+    }
+  ]
+}

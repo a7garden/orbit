@@ -2,12 +2,9 @@ import { z } from 'zod'
 import { codingTools, pageAccess, type PageAccess, type CodingTool } from './plugins.ts'
 import { modelKey, type AccountUsage, type SessionUsage } from './pi.ts'
 
-const name = z
-  .string()
-  .trim()
-  .min(1)
-  .max(72)
-  .regex(/^[^\p{Cc}]+$/u)
+import { name, appKey, type ThingRef, type ThingItems } from './thing.ts'
+import { schemas } from '../plugins/generated/contract.ts'
+export type { BoardItem } from '../plugins/boards/contract.ts'
 const id = z.string().uuid()
 export const roomLimit = 6
 const roster = z
@@ -57,22 +54,12 @@ export type BotOffer = z.infer<typeof proposalBatch>[number] & {
   status: 'pending' | 'created' | 'dismissed'
   bot: string | null
 }
-const appKey = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)
-const appAction = { id: appKey, name }
 export { codingTools, type CodingTool }
-export type WorkPage = {
-  id: string
-  project: string
-  name: string
-  app: string
-  action: string
-  revision: string
-}
-export type BoardItem = { id: string; title: string; column: number }
+export type WorkPage = ThingRef
 export type AppView = {
   definition: ProjectApp['actions'][number]
   live: boolean
-  items: Record<string, z.util.JSONType>[]
+  items: ThingItems
 }
 export type PageContent = WorkPage & AppView
 
@@ -81,22 +68,7 @@ export const projectApp = z.strictObject({
   id: appKey,
   name,
   actions: z
-    .array(
-      z.discriminatedUnion('kind', [
-        z.strictObject({
-          ...appAction,
-          kind: z.literal('board'),
-          columns: z
-            .array(name)
-            .min(2)
-            .max(6)
-            .refine((a) => new Set(a).size === a.length),
-        }),
-        z.strictObject({ ...appAction, kind: z.literal('threads') }),
-        z.strictObject({ ...appAction, kind: z.literal('runs'), limit: z.int().min(1).max(100).default(20) }),
-        z.strictObject({ ...appAction, kind: z.literal('prompt'), instructions: prompt.max(6000) }),
-      ]),
-    )
+    .array(z.discriminatedUnion('kind', schemas))
     .min(1)
     .max(16)
     .refine((actions) => new Set(actions.map((a) => a.id)).size === actions.length),
@@ -113,6 +85,7 @@ export const command = z.discriminatedUnion('type', [
       .refine((a) => new Set(a).size === a.length),
   }),
   z.strictObject({ type: z.literal('page.create'), project: name, app: appKey, action: appKey, name }),
+  z.strictObject({ type: z.literal('page.apply'), id, revision: id, operation: appKey, input: z.json() }),
   z.strictObject({ type: z.literal('page.rename'), id, revision: id, name }),
   z.strictObject({ type: z.literal('page.remove'), id, revision: id }),
   z.strictObject({
