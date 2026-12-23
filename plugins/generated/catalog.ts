@@ -12,4 +12,5 @@ export const catalog = [
   {"id":"coding","version":1,"order":100,"requires":["work-pages"],"contributes":[{"slot":"app","id":"coding"},{"slot":"tool","id":"read"},{"slot":"tool","id":"write"},{"slot":"tool","id":"edit"},{"slot":"tool","id":"bash"},{"slot":"kind","id":"threads"},{"slot":"kind","id":"runs"},{"slot":"kind","id":"prompt"}]},
   {"id":"boards","version":1,"order":110,"requires":["work-pages"],"contributes":[{"slot":"app","id":"boards"},{"slot":"kind","id":"board"}]},
   {"id":"work-pages","version":1,"order":120,"requires":[],"contributes":[{"slot":"page","id":"page","title":"작업 페이지"},{"slot":"tool","id":"orbit_pages","access":"read"},{"slot":"tool","id":"orbit_update","access":"edit"}]},
+  {"id":"records","version":1,"order":130,"requires":["work-pages"],"contributes":[{"slot":"kind","id":"records"}]},
 ] as const

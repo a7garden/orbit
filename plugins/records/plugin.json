@@ -1,0 +1,7 @@
+{
+  "id": "records",
+  "version": 1,
+  "order": 130,
+  "requires": ["work-pages"],
+  "contributes": [{ "slot": "kind", "id": "records" }]
+}

@@ -11,4 +11,5 @@ import p8 from '../terminal/web.tsx'
 import p9 from '../coding/web.tsx'
 import p10 from '../boards/web.tsx'
 import p11 from '../work-pages/web.tsx'
-export default { 'activity': p0, 'bots': p1, 'projects': p2, 'threads': p3, 'automation': p4, 'preferences': p5, 'inspector': p6, 'browser': p7, 'terminal': p8, 'coding': p9, 'boards': p10, 'work-pages': p11 }
+import p12 from '../records/web.tsx'
+export default { 'activity': p0, 'bots': p1, 'projects': p2, 'threads': p3, 'automation': p4, 'preferences': p5, 'inspector': p6, 'browser': p7, 'terminal': p8, 'coding': p9, 'boards': p10, 'work-pages': p11, 'records': p12 }

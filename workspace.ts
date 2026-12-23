@@ -259,6 +259,14 @@ export class Workspace {
     if (!folder.startsWith('/')) throw new InputError('Mac의 절대 경로를 입력하세요.')
     this.#write('INSERT INTO projects VALUES (?, ?, ?)', required(id), directory(folder), group)
   }
+  pluginRelease(project: string, id: string, version: number) {
+    this.project(project)
+    return this.#apps.packages.release(project, id, version)
+  }
+  plugins(project: string) {
+    this.project(project)
+    return this.#apps.packages.list(project)
+  }
   actions(id: string) {
     return this.#apps.actions(id)
   }
@@ -285,6 +293,7 @@ export class Workspace {
     if (!project || thread.kind === 'room' || thread.archived || thread.session !== session) return
     const tools = pageTools(this.pageAccess(project))
     if (!tools.length) return
+    const grants = this.#apps.packages.grants(project)
     return {
       tools,
       invoke: (call) => {
@@ -307,7 +316,7 @@ export class Workspace {
             !pageTools(this.pageAccess(project)).includes(call.tool)
           )
             throw new InputError('현재 실행에 작업 페이지 권한이 없습니다.')
-          return this.#apps.tool(project, row.id, call)
+          return this.#apps.tool(project, row.id, call, grants)
         })
         if (call.tool === 'orbit_update') changed()
         return result
@@ -504,6 +513,11 @@ export class Workspace {
         case 'page.item':
         case 'page.drop':
           return this.#apps.change(c)
+        case 'plugin.install':
+        case 'plugin.restore':
+        case 'plugin.disable':
+          this.project(c.project)
+          return this.#apps.plugin(c)
         case 'app.install':
           this.project(c.project)
           return this.#apps.install(c.project, c.manifest)

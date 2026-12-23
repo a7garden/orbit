@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { once, EventEmitter } from 'node:events'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { digest } from '../server/plugin-sdk.ts'
+import { pluginPackage } from '../plugins/records/contract.ts'
 import { LocalPi } from '../server/local-pi.ts'
 import { makePreview, previewReply } from '../server/preview.ts'
 import { Workspace } from '../workspace.ts'
@@ -348,6 +350,37 @@ test(
       })
       await send('edit')
       assert.equal(db.page(page.id).items[1].title, 'Round trip')
+      const manifest = pluginPackage.parse({
+        sdk: 1,
+        id: 'dynamic',
+        name: 'Dynamic',
+        version: 1,
+        agentEdit: true,
+        fields: [{ type: 'number', key: 'quantity', label: 'Quantity' }],
+      })
+      db.execute({ type: 'plugin.install', project: 'Test', manifest, current: 0, approve: digest(manifest) })
+      const dynamic = db.execute({
+        type: 'page.create',
+        project: 'Test',
+        app: manifest.id,
+        action: 'entries',
+        name: 'SDK',
+      })
+      calls.push({ name: 'orbit_pages', args: { id: dynamic, actions: true } })
+      await send('read')
+      assert.match(replies.at(-1)!, /quantity/)
+      calls.push({
+        name: 'orbit_update',
+        args: {
+          op: 'apply',
+          operation: 'add',
+          id: dynamic,
+          revision: db.page(dynamic).revision,
+          input: { quantity: 7 },
+        },
+      })
+      await send('edit')
+      assert.equal(db.page(dynamic).items[0].quantity, 7)
       await send('off')
       assert.equal(runtime.idleWorker(db.target(bot).session!), pid)
       assert.deepEqual(exposed.at(-1), [])

@@ -52,6 +52,72 @@
 .work-page > .subhead {
   margin: 16px 0 24px;
 }
+.package-preview {
+  margin: 10px 0;
+  font-size: 13px;
+}
+.package-preview .preview-name {
+  margin: 22px 0 6px;
+  overflow-wrap: anywhere;
+}
+.package-preview .preview-grant {
+  border-top: 1px solid var(--edge);
+  padding: 14px 0 0;
+  line-height: 1.6;
+  margin: 18px 0 12px;
+}
+.package-preview[open] {
+  padding-bottom: 12px;
+}
+.package-preview summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+.package-preview textarea {
+  font-family: monospace;
+  resize: vertical;
+}
+.package-preview label,
+.record-editor label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 10px 0;
+}
+.record-editor form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 0 12px;
+  align-items: end;
+  margin: 0 0 18px;
+}
+.record-editor .actions {
+  grid-column: 1/-1;
+  justify-content: flex-end;
+}
+.record-editor .link-row {
+  justify-content: space-between;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.record-editor .link-row span span {
+  display: inline-block;
+  margin-right: 12px;
+}
+.record-editor small {
+  color: var(--muted);
+}
+.record-editor input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+}
+.record-editor input,
+.record-editor select,
+.package-preview textarea {
+  min-width: 0;
+  width: 100%;
+}
 .work-board {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(202px, 100%), 1fr));

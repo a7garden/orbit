@@ -3,6 +3,7 @@ import { codingTools, pageAccess, type PageAccess, type CodingTool } from './plu
 import { modelKey, type AccountUsage, type SessionUsage } from './pi.ts'
 
 import { name, appKey, type ThingRef, type ThingItems } from './thing.ts'
+import { pluginPackage } from '../plugins/records/contract.ts'
 import { schemas } from '../plugins/generated/contract.ts'
 export type { BoardItem } from '../plugins/boards/contract.ts'
 const id = z.string().uuid()
@@ -74,7 +75,18 @@ export const projectApp = z.strictObject({
     .refine((actions) => new Set(actions.map((a) => a.id)).size === actions.length),
 })
 export type ProjectApp = z.infer<typeof projectApp>
+const approve = z.string().regex(/^[0-9a-f]{64}$/)
+const installed = { project: name, id: appKey, current: z.int().positive() }
 export const command = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('plugin.install'),
+    project: name,
+    manifest: pluginPackage,
+    current: z.int().nonnegative(),
+    approve,
+  }),
+  z.strictObject({ type: z.literal('plugin.disable'), ...installed }),
+  z.strictObject({ type: z.literal('plugin.restore'), ...installed, version: z.int().positive(), approve }),
   z.strictObject({ type: z.literal('project.pageAccess'), project: name, access: z.enum(pageAccess) }),
   z.strictObject({
     type: z.literal('project.tools'),

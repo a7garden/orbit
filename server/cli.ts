@@ -6,10 +6,16 @@ import { agentInput } from '../shared/browser.ts'
 import { command } from '../shared/model.ts'
 
 const usage =
-  'orbit [--port PORT] doctor|state|updates|update|bots|rooms|room NAME BOT_ID BOT_ID ...|offers|accept ID|dismiss ID|projects|plugins|things PROJECT [QUERY] [OFFSET]|thing get ID|thing actions ID|thing create PROJECT APP ACTION NAME|thing apply ID REVISION OPERATION --json INPUT|apps PROJECT|app install PROJECT --json JSON|app remove PROJECT APP|app view PROJECT APP ACTION|app inspect PROJECT APP ACTION|app run PROJECT APP ACTION THREAD [INPUT]|agents|code PROJECT [durable [THREAD]|pi|claude|codex]|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
+  'orbit [--port PORT] doctor|state|updates|update|bots|rooms|room NAME BOT_ID BOT_ID ...|offers|accept ID|dismiss ID|projects|plugins|plugin init ID FILE|plugin schema|plugin check FILE|plugin preview FILE [--json SAMPLE]|plugin list PROJECT|plugin show PROJECT ID VERSION|plugin install PROJECT FILE [--current VERSION] --approve DIGEST|plugin disable PROJECT ID --current VERSION|plugin restore PROJECT ID VERSION --current VERSION --approve DIGEST|things PROJECT [QUERY] [OFFSET]|thing get ID|thing actions ID|thing create PROJECT APP ACTION NAME|thing apply ID REVISION OPERATION --json INPUT|apps PROJECT|app install PROJECT --json JSON|app remove PROJECT APP|app view PROJECT APP ACTION|app inspect PROJECT APP ACTION|app run PROJECT APP ACTION THREAD [INPUT]|agents|code PROJECT [durable [THREAD]|pi|claude|codex]|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { port: { type: 'string' }, json: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+  options: {
+    approve: { type: 'string' },
+    current: { type: 'string' },
+    port: { type: 'string' },
+    json: { type: 'string' },
+    help: { type: 'boolean', short: 'h' },
+  },
 })
 if (values.help || positionals[0] === 'help') {
   console.log(usage)
@@ -79,6 +85,8 @@ async function main() {
     case 'bots':
     case 'staff':
       return (await call()).threads.filter((t: { kind: string }) => t.kind === 'staff')
+    case 'plugin':
+      return (await import('./plugin-cli.ts')).pluginCommand(target, args, values, call)
     case 'plugins':
       return call(undefined, 'plugins')
     case 'things':

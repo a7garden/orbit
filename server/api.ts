@@ -1,3 +1,5 @@
+import { pluginPackage } from '../plugins/records/contract.ts'
+import { preview as previewPlugin } from './plugin-sdk.ts'
 import { plugins } from '../shared/plugins.ts'
 import { tools } from './tools.ts'
 import { allowOrigin, type Tailnet } from './access.ts'
@@ -51,6 +53,25 @@ export function createAPI(
       return c.json({ error: '로컬 클라이언트만 접속할 수 있습니다.' }, 403)
     await next()
   })
+  app.post('/api/plugins/preview', bodyLimit({ maxSize: 65536 }), async (c) => {
+    if (c.req.header('Content-Type')?.split(';')[0] !== 'application/json')
+      return c.json({ error: 'JSON 요청이 필요합니다.' }, 415)
+    const pkg = pluginPackage.safeParse(await c.req.json().catch(() => null))
+    if (!pkg.success) return c.json({ error: '플러그인 정의를 확인하세요.' }, 400)
+    return c.json(previewPlugin(pkg.data))
+  })
+  app.get('/api/plugins/release', (c) =>
+    c.json(
+      previewPlugin(
+        engine.pluginRelease(
+          c.req.query('project') ?? '',
+          c.req.query('id') ?? '',
+          Number(c.req.query('version')),
+        ),
+      ),
+    ),
+  )
+  app.get('/api/plugins/installed', (c) => c.json(engine.plugins(c.req.query('project') ?? '')))
   app.get('/api/plugins', (c) => c.json({ version: 1, plugins }))
   app.get('/api/things', (c) =>
     c.json(

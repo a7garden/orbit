@@ -62,6 +62,12 @@ export class Engine {
   progress(id: string) {
     return this.#runtime?.progress?.(id)
   }
+  pluginRelease(project: string, id: string, version: number) {
+    return this.#db.pluginRelease(project, id, version)
+  }
+  plugins(project: string) {
+    return this.#db.plugins(project)
+  }
   actions(id: string) {
     return this.#db.actions(id)
   }

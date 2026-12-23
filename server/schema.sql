@@ -19,6 +19,15 @@ CREATE TABLE IF NOT EXISTS project_apps (
   manifest TEXT NOT NULL,
   PRIMARY KEY(project,id)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS plugin_releases (
+  project TEXT NOT NULL,
+  app TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  digest TEXT NOT NULL,
+  manifest TEXT NOT NULL,
+  PRIMARY KEY(project,app,version),
+  FOREIGN KEY(project,app) REFERENCES project_apps(project,id) ON DELETE CASCADE
+) STRICT;
 CREATE TABLE IF NOT EXISTS project_pages (
   id TEXT PRIMARY KEY,
   project TEXT NOT NULL REFERENCES projects(id),

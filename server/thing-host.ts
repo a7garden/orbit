@@ -12,6 +12,7 @@ type Items = AppView['items']
 export type Kind = {
   initial?: (definition: Action) => Items
   operations?: Record<string, import('./operation.ts').Operation>
+  operationsFor?: (definition: Action) => Record<string, import('./operation.ts').Operation>
   live: boolean
   read: (source: Source, definition: Action) => AppView['items']
   listError?: string
@@ -55,6 +56,10 @@ for (const { id } of contributions('kind')) {
     if (!/^[a-z][a-z0-9-]{0,47}$/.test(name) || (op.access === 'edit' && !op.description.trim()))
       throw Error('Invalid operation: ' + id + ':' + name)
   }
+}
+export function operationsFor(definition: Action) {
+  const provider = serverHost.get('kind', definition.kind)
+  return provider.operationsFor?.(definition) ?? provider.operations ?? {}
 }
 export const builtins = contributions('app').map(({ id }) => {
   const app = serverHost.get('app', id)

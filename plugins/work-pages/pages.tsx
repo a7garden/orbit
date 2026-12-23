@@ -1,3 +1,4 @@
+import { PackagePreview } from '../records/preview.tsx'
 import { webHost } from '../../web/host.ts'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, PanelsTopLeft, Plus, Trash2 } from 'lucide-react'
@@ -35,6 +36,7 @@ function useData<T>(path: string, revision: unknown, updates?: unknown) {
 export function ProjectPages({ project }: { project: Project }) {
   const { state, go } = useOrbit()
   const [creating, show] = useState(false)
+  const [generation, refresh] = useState(0)
   const pages = state.pages?.filter((p) => p.project === project.id) ?? []
   return (
     <section>
@@ -52,7 +54,8 @@ export function ProjectPages({ project }: { project: Project }) {
           )}
         </button>
       </div>
-      {creating && <CreatePage project={project.id} />}
+      {creating && <CreatePage key={generation} project={project.id} />}
+      <PackagePreview key={project.id} project={project.id} installed={() => refresh((i) => i + 1)} />
       {pages.map((page) => (
         <button key={page.id} className="link-row" onClick={() => go('page', page.id)}>
           <PanelsTopLeft />
