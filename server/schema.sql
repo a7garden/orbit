@@ -131,6 +131,18 @@ CREATE TABLE IF NOT EXISTS project_events (
  UNIQUE(project,dedup)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS events_scope ON project_events(project,seq);
+CREATE TABLE IF NOT EXISTS agent_jobs (
+  id TEXT PRIMARY KEY,
+  project TEXT NOT NULL REFERENCES projects(id), agent TEXT NOT NULL,
+  phase TEXT NOT NULL CHECK(phase IN ('queued','running','stopping','uncertain','cancelled','done','failed')),
+  created INTEGER NOT NULL,started INTEGER,finished INTEGER,
+  revision TEXT NOT NULL, lease TEXT,session TEXT,code INTEGER,
+  prompt TEXT NOT NULL, result TEXT, interactive INTEGER NOT NULL,
+  page TEXT,page_revision TEXT,source TEXT REFERENCES agent_jobs(id),resume TEXT REFERENCES agent_jobs(id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS jobs_by_project ON agent_jobs(project,phase);
+CREATE INDEX IF NOT EXISTS jobs_by_session ON agent_jobs(project,agent,session);
+CREATE INDEX IF NOT EXISTS jobs_by_parent ON agent_jobs(resume);
 CREATE TABLE IF NOT EXISTS event_rules (
  id TEXT PRIMARY KEY,project TEXT NOT NULL REFERENCES projects(id),body TEXT NOT NULL,
  enabled INTEGER NOT NULL,revision TEXT NOT NULL,target TEXT

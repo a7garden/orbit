@@ -80,6 +80,12 @@ export function createAPI(
       ),
     ),
   )
+  app.get('/api/agent-jobs', (c) =>
+    c.json(engine.agentJobs(c.req.query('project') ?? '', c.req.query('before'))),
+  )
+  app.get('/api/agent-jobs/:id', (c) =>
+    c.json(engine.agentJob(c.req.query('project') ?? '', c.req.param('id'), c.req.query('brief') === '1')),
+  )
   app.get('/api/rules', (c) => c.json(engine.rules(c.req.query('project') ?? '')))
   app.get('/api/plugins/drafts', (c) =>
     c.json(engine.drafts(c.req.query('project') ?? '', c.req.query('request'))),

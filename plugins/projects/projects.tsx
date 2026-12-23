@@ -1,3 +1,4 @@
+import { ProjectAgents } from './agents.tsx'
 import { ProjectActivity } from './events.tsx'
 import { ProjectPages, ProjectTools } from '../work-pages/pages.tsx'
 import { ProjectMark } from '../../web/marks.tsx'
@@ -137,6 +138,7 @@ export function ProjectPage({ project: p }: { project: Project }) {
         </div>
         <Layers items={layers(state, p)} />
       </section>
+      <ProjectAgents project={p.id} />
       <ProjectActivity project={p.id} />
       <ProjectTools project={p} />
     </article>

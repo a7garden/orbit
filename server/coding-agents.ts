@@ -3,7 +3,7 @@ import { accessSync, constants, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 
-const agents = ['pi', 'claude', 'codex'] as const
+import { providers as agents } from '../shared/agents.ts'
 
 // Executable discovery and interactive launch belong to the calling terminal, never HTTP.
 export function agentCatalog(path = process.env.PATH ?? '') {
@@ -30,13 +30,17 @@ export function agentCatalog(path = process.env.PATH ?? '') {
   }
 }
 
-export async function launchAgent(id: string, folder: string) {
+export function providerProcess(id: string, folder: string) {
   const agent = agentCatalog().external.find((candidate) => candidate.id === id)
   if (!agent?.executable) throw Error('설치된 코딩 에이전트를 선택하세요. orbit agents로 확인할 수 있습니다.')
   if (!isAbsolute(folder) || realpathSync(folder) !== folder || !statSync(folder).isDirectory())
     throw Error('프로젝트 경로가 변경되었습니다.')
-  const { ORBIT_SERVE_HOST, ORBIT_SERVE_LOGIN, ...env } = process.env
-  const child = spawn(agent.executable, [], { cwd: folder, env, stdio: 'inherit', shell: false })
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('ORBIT_')))
+  return { executable: agent.executable, env }
+}
+export async function launchAgent(id: string, folder: string) {
+  const { executable, env } = providerProcess(id, folder)
+  const child = spawn(executable, [], { cwd: folder, env, stdio: 'inherit', shell: false })
   process.exitCode = await new Promise<number>((resolve, reject) => {
     child.once('error', reject)
     child.once('exit', (code) => resolve(code ?? 1))

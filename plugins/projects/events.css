@@ -1,3 +1,32 @@
+.operational .agent-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-block: 12px;
+}
+.operational .agent-actions select {
+  flex: 1;
+  min-width: 100px;
+}
+.operational .job {
+  border-top: 1px solid var(--edge);
+  line-height: 1.6;
+}
+.operational .job > summary {
+  padding: 8px 0;
+  color: var(--ink);
+  font-size: 13px;
+}
+.operational .job > summary span {
+  display: block;
+  color: var(--muted);
+  padding-left: 14px;
+  font-size: 13px;
+}
+.operational .job > small {
+  overflow-wrap: anywhere;
+}
 .operational > details > summary {
   font-size: 15px;
   font-weight: 600;

@@ -31,7 +31,11 @@ export class Engine {
       release: this.deployment?.release,
       held: !!this.deployment?.held,
       panels: this.deployment?.panels ?? 0,
-      working: this.#db.inFlight().length > 0 || this.#checking.size > 0 || this.#stopping.size > 0,
+      working:
+        this.#db.agentsRunning() ||
+        this.#db.inFlight().length > 0 ||
+        this.#checking.size > 0 ||
+        this.#stopping.size > 0,
     }
   }
 
@@ -61,6 +65,12 @@ export class Engine {
   }
   progress(id: string) {
     return this.#runtime?.progress?.(id)
+  }
+  agentJobs(project: string, before?: string) {
+    return this.#db.agentJobs(project, before)
+  }
+  agentJob(project: string, id: string, brief: boolean) {
+    return this.#db.agentJob(project, id, brief)
   }
   history(project: string, before?: number, after?: number) {
     return this.#db.history(project, before, after)
@@ -104,7 +114,9 @@ export class Engine {
   }
 
   start() {
-    if (!this.#runtime || this.#timer) return
+    if (this.#timer) return
+    this.#db.recoverAgents()
+    if (!this.#runtime) return
     // A shutdown between the durable send and its acknowledgement is ambiguous.
     // Do not start a second copy. A confirmed running turn is observed, not replayed.
     for (const row of this.#db.inFlight()) {
@@ -145,6 +157,8 @@ export class Engine {
 
   async execute(command: Command) {
     if (this.#closed) throw new InputError('서버가 종료 중입니다.')
+    if (command.type === 'agent.start' && this.mode === 'preview')
+      throw new InputError('미리보기에서는 외부 프로세스를 실행할 수 없습니다.')
     if (
       command.type === 'model.pick' &&
       command.model &&
