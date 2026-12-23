@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { once, EventEmitter } from 'node:events'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { backupCommand } from '../server/backups.ts'
 import { digest } from '../server/plugin-sdk.ts'
 import { pluginPackage } from '../plugins/records/contract.ts'
 import { LocalPi } from '../server/local-pi.ts'
@@ -19,12 +20,12 @@ test(
     const preview = await makePreview((count) => {
       lengths.push(count)
     })
-    const path = join(preview.dir, 'orbit.sqlite')
-    const dir = join(preview.dir, 'sessions')
+    let root = join(preview.dir, 'live')
+    mkdirSync(root, { mode: 0o700 })
     const switches = new EventEmitter()
     const connect = async () => {
-      const running = new LocalPi(dir, { preview: preview.env })
-      const db = new Workspace(path)
+      const running = new LocalPi(join(root, 'sessions'), { preview: preview.env })
+      const db = new Workspace(join(root, 'orbit.sqlite'))
       const engine = new Engine(
         db,
         join(preview.dir, 'staff'),
@@ -65,6 +66,11 @@ test(
       assert(session)
       await app.close()
       app = undefined
+      const archive = join(preview.dir, 'backup')
+      const checked = await backupCommand('create', archive, { data: root })
+      assert.ok(checked.sessions >= 1)
+      root = join(preview.dir, 'restored')
+      await backupCommand('restore', archive, { data: root, approve: checked.digest })
       app = await connect()
       assert.equal(app.db.target(report.thread).session, session)
       const second = whenDone()

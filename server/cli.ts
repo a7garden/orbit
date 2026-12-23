@@ -43,6 +43,7 @@ async function call(body?: unknown, path?: string) {
 }
 
 async function main() {
+  if(values.data&&action!=='backup')throw Error('--data는 backup 명령에서만 사용하세요.')
   switch (action) {
     case 'doctor':
       return doctor()
