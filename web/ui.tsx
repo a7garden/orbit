@@ -36,16 +36,7 @@ import {
 } from '../shared/model.ts'
 
 export type Page =
-  | 'threads'
-  | 'setup'
-  | 'inbox'
-  | 'history'
-  | 'automation'
-  | 'thread'
-  | 'project'
-  | 'page'
-  | 'settings'
-  | 'group'
+  'setup' | 'inbox' | 'history' | 'automation' | 'thread' | 'project' | 'page' | 'settings' | 'group'
 import { roomMembers } from '../shared/rooms.ts'
 export type Sheet =
   | { kind: 'room'; room?: Thread; initial?: string[] }
@@ -72,6 +63,7 @@ export const Context = createContext<{
   page: Page
   sheet: Sheet | null
   current?: string
+  showThreads: () => void
   go: (page: Page, id?: string) => void
   edit: (sheet: Sheet | null) => void
   execute: (command: Command) => Promise<string>
@@ -225,7 +217,7 @@ type SwitchItem = {
   click: () => void
 }
 export function Switcher() {
-  const { state, go, edit } = useOrbit()
+  const { state, go, edit, showThreads } = useOrbit()
   const [query, set] = useState('')
   const [index, select] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
@@ -249,7 +241,7 @@ export function Switcher() {
       group: '바로가기',
       label: '스레드',
       icon: <MessagesSquare />,
-      click: () => go('threads'),
+      click: showThreads,
     },
     { id: 'nav-auto', group: '바로가기', label: '자동화', icon: <Clock3 />, click: () => go('automation') },
     {

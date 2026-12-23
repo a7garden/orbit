@@ -240,7 +240,7 @@ export function AgentPreferences() {
 
 type Command = { key: string; title: string; run: () => void }
 export function useComposer(thread: Thread, draft: string, replace: (s: string) => void, disabled: boolean) {
-  const { state, edit, go, execute } = useOrbit()
+  const { state, edit, go, execute, showThreads } = useOrbit()
   const { data } = usePi()
   const pi = state.mode === 'pi'
   const [index, move] = useState(0)
@@ -261,7 +261,7 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
     if (thread.kind !== 'room') add('model', '모델 선택', model)
     add('usage', '토큰 사용량과 계정 한도', usage)
   }
-  add('threads', '스레드 보기', () => go('threads'))
+  add('threads', '사이드바에서 스레드 찾기', showThreads)
   add('history', '전체 작업 기록', () => go('history'))
   add('bot', '봇 만들기', () =>
     thread.main

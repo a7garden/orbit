@@ -219,6 +219,7 @@ export type Automation = {
 }
 export type Phase =
   'approval' | 'queued' | 'starting' | 'running' | 'done' | 'failed' | 'cancelled' | 'rejected' | 'uncertain'
+export type ThreadPreview = Pick<Run, 'thread' | 'created' | 'phase' | 'prompt' | 'title'>
 export type Run = {
   round_id?: string | null
   speaker?: string | null
@@ -267,6 +268,7 @@ export type View = {
   pages?: WorkPage[]
   projects: Project[]
   threads: Thread[]
+  latest?: ThreadPreview[]
   automations: Automation[]
   runs: Run[]
 }

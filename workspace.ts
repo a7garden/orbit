@@ -355,6 +355,12 @@ export class Workspace {
         packs: this.#packs(p.id),
         codingTools: this.codingTools(p.id),
       })),
+      // The open conversation's paginated history is not a workspace-wide activity index.
+      latest: this.#all<import('./shared/model.ts').ThreadPreview>(
+        `SELECT r.thread,r.created,r.phase,substr(r.prompt,1,140) AS prompt,r.title
+         FROM threads t JOIN runs r ON r.rowid=(SELECT rowid FROM runs WHERE thread=t.id ORDER BY rowid DESC LIMIT 1)
+         WHERE t.archived=0`,
+      ),
       threads: this.#all<Thread>('SELECT ' + threadFields + ' FROM threads ORDER BY main DESC,rowid').map(
         (t) => this.#rooms.describe(t),
       ),

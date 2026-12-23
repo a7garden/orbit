@@ -17,8 +17,7 @@
   font-variant-numeric: tabular-nums;
 }
 .main-tag,
-.offer-head > span,
-.thread-phase {
+.offer-head > span {
   font-size: 11px;
   color: var(--muted);
   white-space: nowrap;
@@ -49,10 +48,6 @@
 .agent-pref small {
   margin-top: 3px;
 }
-.thread-page .subhead,
-.thread-filter,
-.thread-filter label,
-.thread-rows button,
 .offer-head,
 .offer-actions,
 .limit-next,
@@ -65,72 +60,6 @@
   display: flex;
   align-items: center;
   gap: 10px;
-}
-.thread-page .subhead {
-  margin-bottom: 22px;
-  justify-content: space-between;
-}
-.thread-page h1 {
-  margin: 0;
-}
-.thread-filter {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  margin-bottom: 20px;
-}
-.thread-filter .segment {
-  width: auto;
-  max-width: 100%;
-  overflow: auto;
-  flex-wrap: wrap;
-}
-.thread-filter .segment button {
-  font-size: 13px;
-  padding-inline: 10px;
-}
-.thread-filter label {
-  flex-direction: row;
-  position: relative;
-  flex: 1;
-  min-width: min(100%, 175px);
-  max-width: 300px;
-}
-.thread-filter label svg {
-  position: absolute;
-  left: 10px;
-  color: var(--muted);
-}
-.thread-filter input {
-  padding-left: 33px;
-}
-.thread-rows button {
-  width: 100%;
-  gap: 13px;
-  padding: 15px 4px;
-}
-.thread-rows .row-text small,
-.thread-rows .row-text b {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.thread-rows .row-text {
-  min-width: 0;
-  align-items: stretch;
-}
-.thread-rows .avatar {
-  height: 30px;
-  width: 30px;
-}
-.thread-phase {
-  width: 52px;
-  text-align: right;
-}
-.thread-phase.live {
-  color: var(--ok);
-}
-.thread-rows:not(:empty) + .thread-none {
-  display: none;
 }
 .offer,
 .widget {
@@ -775,30 +704,6 @@ progress::-webkit-progress-value {
   background: var(--focus-bg);
   color: var(--focus);
 }
-.seg-count {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  opacity: 0.65;
-  margin-left: 1px;
-}
-.thread-phase {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 5px;
-  width: auto;
-  padding: 2px 8px;
-  border-radius: 99px;
-  background: var(--hover);
-}
-.thread-phase.live {
-  background: var(--focus-bg);
-  color: var(--focus);
-}
-.thread-phase.urgent {
-  background: var(--warn-bg);
-  color: var(--warn);
-}
 .crew-chips {
   display: flex;
   flex-wrap: wrap;
@@ -892,7 +797,9 @@ progress::-webkit-progress-value {
   color: var(--muted);
   margin-left: auto;
   opacity: 0.65;
-  transition: transform 0.14s ease, opacity 0.14s ease;
+  transition:
+    transform 0.14s ease,
+    opacity 0.14s ease;
 }
 .starter-card:hover .starter-top svg:last-child {
   opacity: 1;
@@ -995,16 +902,6 @@ progress::-webkit-progress-value {
   .offer-actions button {
     padding: 6px 8px;
     min-height: 36px;
-  }
-  .thread-rows time {
-    display: none;
-  }
-  .thread-filter .segment button {
-    padding-inline: 7px;
-    font-size: 12px;
-  }
-  .thread-filter label {
-    max-width: none;
   }
   .term-colors {
     gap: 10px;

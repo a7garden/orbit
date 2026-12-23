@@ -50,7 +50,10 @@ test('recent windows preserve old unread and pending work across threads', (t) =
     ['test 4', 'test 5'],
   )
   assert.equal(db.view('offline', 6, id).earlier, false)
-  assert.equal(db.view('offline', 2, second).runs.length, 1)
+  const other = db.view('offline', 2, second)
+  assert.equal(other.runs.length, 1)
+  assert.equal(other.latest?.find((row) => row.thread === id)?.prompt, 'test 5')
+  assert.equal(other.latest?.find((row) => row.thread === second)?.phase, 'approval')
 })
 
 test('archiving waits for outstanding work and restoring never silently restarts schedules', (t) => {

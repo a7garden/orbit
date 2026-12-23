@@ -3,20 +3,18 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ChevronRight,
   Clock3,
-  MessageSquare,
+  History,
   PanelsTopLeft,
   FolderPlus,
   Inbox,
   Layers3,
-  MessagesSquare,
-  Pause,
   Plus,
   Search,
   Settings,
   X,
 } from 'lucide-react'
-import { active, type Command, type Group, type View, type Project } from '../shared/model.ts'
-import { Avatar, Context, ErrorNote, Icon, useOrbit, type Page, type Sheet } from './ui.tsx'
+import { type Command, type Group, type View, type Project } from '../shared/model.ts'
+import { Context, ErrorNote, Icon, useOrbit, type Page, type Sheet } from './ui.tsx'
 import { WorkPageView } from './pages.tsx'
 import { Chat } from './chat.tsx'
 import { UpdateNotice } from './update.tsx'
@@ -32,11 +30,10 @@ import './setup.css'
 import './bench.css'
 import './orbit.css'
 import './rooms.css'
-import { UsersRound } from 'lucide-react'
-import { Threads } from './threads.tsx'
+import './rail.css'
+import { Pane, RailLists } from './rail.tsx'
 
 const labels: Record<Page, string> = {
-  threads: '스레드',
   inbox: '받은함',
   setup: '시작 안내',
   automation: '자동화',
@@ -64,19 +61,16 @@ function NavItem({
   icon,
   page: target,
   id,
-  activeOverride,
   children,
 }: {
   label: string
   icon: ReactNode
   page: Page
   id?: string
-  activeOverride?: boolean
   children?: ReactNode
 }) {
   const { page, current, go } = useOrbit()
-  const activePage =
-    activeOverride ?? (target === page && (target === 'settings' || target === 'history' || id === current))
+  const activePage = target === page && id === current
   return (
     <button
       className="nav"
@@ -94,19 +88,14 @@ function NavItem({
 function ProjectBranch({ project: p }: { project: Project }) {
   const { state, edit, page, current } = useOrbit()
   const pages = state.pages?.filter((item) => item.project === p.id) ?? []
-  const sessions = state.threads.filter((t) => t.project === p.id && t.kind === 'project' && !t.archived)
   const [expanded, set] = useState(() => preference('project:' + p.id) !== 'closed')
   useEffect(() => {
-    if (
-      (page === 'page' && pages.some((t) => t.id === current)) ||
-      (page === 'thread' && sessions.some((t) => t.id === current))
-    )
-      set(true)
+    if (page === 'page' && pages.some((t) => t.id === current)) set(true)
   }, [page, current])
   return (
     <div className="proj-tree">
       <div className="tree-head">
-        {sessions.length + pages.length > 0 ? (
+        {pages.length > 0 ? (
           <Icon
             label={p.id + (expanded ? ' 접기' : ' 펼치기')}
             aria-expanded={expanded}
@@ -121,32 +110,17 @@ function ProjectBranch({ project: p }: { project: Project }) {
           <span className="tree-spacer" aria-hidden />
         )}
         <NavItem page="project" id={p.id} label={p.id} icon={<ProjectMark project={p} />}>
-          {!expanded && sessions.length > 0 && <span className="tree-count">{sessions.length}</span>}
+          {!expanded && pages.length > 0 && <span className="tree-count">{pages.length}</span>}
         </NavItem>
         <Icon label={p.id + ' 새 대화'} onClick={() => edit({ kind: 'session', project: p.id })}>
           <Plus />
         </Icon>
       </div>
-      {expanded && sessions.length + pages.length > 0 && (
+      {expanded && pages.length > 0 && (
         <div className="branch-chats">
           {pages.map((item) => (
             <NavItem key={item.id} page="page" id={item.id} label={item.name} icon={<PanelsTopLeft />} />
           ))}
-          {sessions.map((t) => {
-            const isRunning = state.runs.some((r) => r.thread === t.id && active(r.phase))
-            const isWaiting = state.runs.some((r) => r.thread === t.id && r.phase === 'approval')
-            return (
-              <NavItem key={t.id} page="thread" id={t.id} label={t.name} icon={<MessageSquare />}>
-                {t.paused ? (
-                  <Pause aria-label="일시 정지" />
-                ) : isRunning ? (
-                  <span aria-label="실행 중" className="pulse" />
-                ) : isWaiting ? (
-                  <span aria-label="승인 대기" className="dot-approval" />
-                ) : null}
-              </NavItem>
-            )
-          })}
         </div>
       )}
     </div>
@@ -205,7 +179,17 @@ function Folders({ parent = null }: { parent?: string | null }) {
   )
 }
 
-function Sidebar({ close, connected }: { close: () => void; connected: boolean }) {
+function Sidebar({
+  open,
+  toggle,
+  connected,
+  focus,
+}: {
+  open: boolean
+  toggle: () => void
+  connected: boolean
+  focus: number
+}) {
   const { state, edit, go, page } = useOrbit()
   const awaiting = state.runs.filter((r) => r.phase === 'approval').length
   const pendingOffers = state.runs.reduce(
@@ -214,13 +198,10 @@ function Sidebar({ close, connected }: { close: () => void; connected: boolean }
   )
   const needsYou = awaiting + pendingOffers
   const unread = state.runs.filter((r) => r.unread).length
-  const activeRuns = state.runs.filter((r) => active(r.phase)).length
   const windows =
     state.mode === 'pi'
       ? state.quota?.windows.filter((w) => w.resetAt > Date.now()).sort((a, b) => a.minutes - b.minutes)
       : undefined
-  const people = state.threads.filter((t) => t.kind === 'staff' && !t.archived)
-  const rooms = state.threads.filter((t) => t.kind === 'room' && !t.archived)
   const modeDot = !connected
     ? 'offline'
     : state.mode === 'offline'
@@ -229,155 +210,120 @@ function Sidebar({ close, connected }: { close: () => void; connected: boolean }
         ? 'preview'
         : 'live'
   return (
-    <aside>
+    <aside className="navigation" aria-label="작업 공간">
+      <nav className="activity-rail" aria-label="도구 모음">
+        <Icon label="작업 공간 사이드바" aria-expanded={open} onClick={toggle}>
+          <Layers3 />
+        </Icon>
+        <Icon label="받은함" aria-current={page === 'inbox' ? 'page' : undefined} onClick={() => go('inbox')}>
+          <Inbox />
+          {(needsYou > 0 || unread > 0) && (
+            <span
+              className="activity-dot"
+              aria-label={needsYou ? '확인 필요 ' + needsYou + '건' : '읽지 않은 보고 ' + unread + '건'}
+            />
+          )}
+        </Icon>
+        <Icon
+          label="전체 작업 기록"
+          aria-current={page === 'history' ? 'page' : undefined}
+          onClick={() => go('history')}
+        >
+          <History />
+        </Icon>
+        <Icon
+          label="자동화"
+          aria-current={page === 'automation' ? 'page' : undefined}
+          onClick={() => go('automation')}
+        >
+          <Clock3 />
+        </Icon>
+        <div className="rail-spacer" />
+        <Icon
+          label="설정"
+          aria-current={page === 'settings' ? 'page' : undefined}
+          onClick={() => go('settings')}
+        >
+          <Settings />
+        </Icon>
+      </nav>
       <div className="brand">
         <img src="/axis.svg" alt="" />
         orbit
+        <Icon label="메뉴 닫기" className="icon mobile-only" onClick={toggle}>
+          <X />
+        </Icon>
+      </div>
+      <div className="workspace-rail">
         <button
+          className="plain rail-search"
           type="button"
-          className="plain search-trigger"
           aria-label="빠른 이동 (⌘K)"
-          title="빠른 이동 (⌘K)"
           onClick={() => edit({ kind: 'switch' })}
         >
           <Search />
-          <kbd>⌘K</kbd>
+          검색<kbd>⌘K</kbd>
         </button>
-        <button className="icon mobile-only" aria-label="메뉴 닫기" onClick={close}>
-          <X />
-        </button>
-      </div>
-      <nav aria-label="작업 공간">
-        <NavItem
-          label="받은함"
-          icon={<Inbox />}
-          page="inbox"
-          activeOverride={page === 'inbox' || page === 'history'}
-        >
-          {needsYou > 0 ? (
-            <span className="badge urgent" aria-label={'확인 필요 ' + needsYou + '건'}>
-              {needsYou}
-            </span>
-          ) : unread > 0 ? (
-            <span className="badge" aria-label={'읽지 않은 보고 ' + unread + '건'}>
-              {unread}
-            </span>
-          ) : null}
-        </NavItem>
-        <NavItem label="스레드" icon={<MessagesSquare />} page="threads">
-          {activeRuns > 0 && (
-            <span className="badge live" aria-label={'실행 중 ' + activeRuns + '건'}>
-              {activeRuns}
-            </span>
+        <RailLists
+          focus={focus}
+          projects={
+            <Pane
+              title="프로젝트"
+              buttons={
+                <>
+                  <Icon label="그룹 추가" onClick={() => edit({ kind: 'group' })}>
+                    <FolderPlus />
+                  </Icon>
+                  <Icon label="프로젝트 추가" onClick={() => edit({ kind: 'project' })}>
+                    <Plus />
+                  </Icon>
+                </>
+              }
+            >
+              <Folders />
+              {!state.projects.length && !state.groups.length && (
+                <button className="nav understated" onClick={() => edit({ kind: 'project' })}>
+                  <FolderPlus />
+                  폴더 연결
+                </button>
+              )}
+            </Pane>
+          }
+        />
+        <div className="base">
+          {!!windows?.length && (
+            <button
+              className="quota-brief plain"
+              onClick={() => go('settings', 'agent')}
+              title="ChatGPT 계정 한도 · 남은 비율"
+            >
+              <span>남은 한도</span>
+              {windows.map((w, i) => (
+                <b key={i}>
+                  {w.minutes % 1440 === 0
+                    ? w.minutes / 1440 + '일'
+                    : w.minutes % 60 === 0
+                      ? w.minutes / 60 + '시간'
+                      : w.minutes + '분'}{' '}
+                  {Number((100 - w.used).toFixed(1))}%
+                </b>
+              ))}
+            </button>
           )}
-        </NavItem>
-        <NavItem label="자동화" icon={<Clock3 />} page="automation" />
-        <div className="category">
-          <span>봇</span>
-          <Icon label="봇 추가" onClick={() => edit({ kind: 'staff' })}>
-            <Plus />
-          </Icon>
+          <button className="mode plain" onClick={() => go('settings', 'access')} title="Mac 연결과 권한">
+            <span className={'status-dot ' + modeDot} aria-hidden />
+            <span className="truncate">
+              {!connected
+                ? '재연결 중'
+                : state.mode === 'preview'
+                  ? '미리보기'
+                  : state.mode === 'pi'
+                    ? '로컬 Pi'
+                    : '관리 전용'}
+            </span>
+            <ChevronRight />
+          </button>
         </div>
-        {people.map((t) => {
-          const isRunning = state.runs.some((r) => r.thread === t.id && active(r.phase))
-          const isWaiting = state.runs.some(
-            (r) =>
-              r.thread === t.id && (r.phase === 'approval' || r.offers?.some((o) => o.status === 'pending')),
-          )
-          return (
-            <NavItem key={t.id} page="thread" id={t.id} label={t.name} icon={<Avatar thread={t} />}>
-              {t.main === 1 && !isRunning && !isWaiting && <small className="main-tag">메인</small>}
-              {t.paused ? (
-                <Pause aria-label="일시 정지" />
-              ) : isRunning ? (
-                <span aria-label="실행 중" className="pulse" />
-              ) : isWaiting ? (
-                <span aria-label="확인 대기" className="dot-approval" />
-              ) : null}
-            </NavItem>
-          )
-        })}
-        {!people.length && (
-          <button className="nav understated" onClick={() => edit({ kind: 'staff' })}>
-            <Plus />첫 봇 추가
-          </button>
-        )}
-        {rooms.length ? (
-          <>
-            <div className="category">
-              <span>단체방</span>
-              <Icon label="새 단체방" onClick={() => edit({ kind: 'room' })}>
-                <Plus />
-              </Icon>
-            </div>
-            {rooms.map((t) => (
-              <NavItem key={t.id} page="thread" id={t.id} label={t.name} icon={<Avatar thread={t} />}>
-                {t.paused ? (
-                  <Pause aria-label="일시 정지" />
-                ) : state.runs.some((r) => r.thread === t.id && active(r.phase)) ? (
-                  <span aria-label="답변 중" className="pulse" />
-                ) : (
-                  <small className="room-size">{t.members?.length}</small>
-                )}
-              </NavItem>
-            ))}
-          </>
-        ) : (
-          <button className="nav understated room-new" onClick={() => edit({ kind: 'room' })}>
-            <UsersRound />새 단체방
-          </button>
-        )}
-        <div className="category">
-          <span>프로젝트</span>
-          <Icon label="그룹 추가" onClick={() => edit({ kind: 'group' })}>
-            <Layers3 />
-          </Icon>
-          <Icon label="프로젝트 추가" onClick={() => edit({ kind: 'project' })}>
-            <Plus />
-          </Icon>
-        </div>
-        <Folders />
-        {!state.projects.length && !state.groups.length && (
-          <button className="nav understated" onClick={() => edit({ kind: 'project' })}>
-            <FolderPlus />
-            폴더 연결
-          </button>
-        )}
-      </nav>
-      <div className="base">
-        {!!windows?.length && (
-          <button
-            className="quota-brief plain"
-            onClick={() => go('settings', 'agent')}
-            title="ChatGPT 계정 한도 · 남은 비율"
-          >
-            <span>남은 한도</span>
-            {windows.map((w, i) => (
-              <b key={i}>
-                {w.minutes % 1440 === 0
-                  ? w.minutes / 1440 + '일'
-                  : w.minutes % 60 === 0
-                    ? w.minutes / 60 + '시간'
-                    : w.minutes + '분'}{' '}
-                {Number((100 - w.used).toFixed(1))}%
-              </b>
-            ))}
-          </button>
-        )}
-        <NavItem label="설정" icon={<Settings />} page="settings" />
-        <button className="mode plain" onClick={() => go('settings', 'access')} title="Mac 연결과 권한">
-          <span className={'status-dot ' + modeDot} aria-hidden />
-          <span className="truncate">
-            {!connected
-              ? '재연결 중'
-              : state.mode === 'preview'
-                ? '미리보기'
-                : state.mode === 'pi'
-                  ? '로컬 Pi'
-                  : '관리 전용'}
-          </span>
-          <ChevronRight />
-        </button>
       </div>
     </aside>
   )
@@ -389,8 +335,6 @@ function Body() {
   const project = state.projects.find((p) => p.id === current)
   const group = state.groups.find((g) => g.id === current)
   switch (page) {
-    case 'threads':
-      return <Threads />
     case 'settings':
       return <Preferences />
     case 'automation':
@@ -431,7 +375,16 @@ function App() {
   const [error, warn] = useState('')
   const [connected, connect] = useState(true)
   const [compact, setCompact] = useState(matchMedia('(max-width: 760px)').matches)
-  const [open, toggle] = useState(!compact)
+  const [open, toggle] = useState(!compact || location.hash === '#threads')
+  const [threadFocus, focusThreads] = useState(location.hash === '#threads' ? 1 : 0)
+  useEffect(() => {
+    if (compact && !open) focusThreads(0)
+  }, [compact, open])
+  function showThreads() {
+    setSheet(null)
+    toggle(true)
+    focusThreads((n) => n + 1)
+  }
   const sequence = useRef(0)
   const limit = useRef(100)
   const refresh = useCallback(async () => {
@@ -487,7 +440,8 @@ function App() {
       navigate(route())
       warn('')
       setSheet(null)
-      if (mq.matches) toggle(false)
+      if (location.hash === '#threads') showThreads()
+      else if (mq.matches) toggle(false)
       void refresh()
     }
     window.addEventListener('hashchange', changed)
@@ -568,6 +522,7 @@ function App() {
         page,
         sheet,
         current,
+        showThreads,
         go,
         edit,
         execute,
@@ -584,7 +539,9 @@ function App() {
         <Setup connected={connected} />
       ) : (
         <div className={'app' + (open ? ' open' : '')}>
-          {open && <Sidebar close={() => toggle(false)} connected={connected} />}
+          {(!compact || open) && (
+            <Sidebar open={open} toggle={() => toggle(!open)} focus={threadFocus} connected={connected} />
+          )}
           {open && compact && (
             <button aria-label="사이드바 닫기" className="veil" onClick={() => toggle(false)} />
           )}

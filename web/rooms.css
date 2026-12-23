@@ -308,9 +308,6 @@ button.room-option.plain {
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-.thread-page > .subhead h1 {
-  margin-right: auto;
-}
 @media (max-width: 600px) {
   .room-head {
     padding: 4px 8px;
@@ -320,34 +317,6 @@ button.room-option.plain {
   }
   .room-head span.truncate {
     color: var(--ink);
-  }
-  .thread-page > .subhead {
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-  .thread-page > .subhead button {
-    font-size: 12px;
-    padding: 5px 8px;
-    gap: 4px;
-  }
-  .thread-page > .subhead button svg {
-    width: 14px;
-  }
-  .thread-page .thread-filter .segment {
-    max-width: 100%;
-    overflow: auto;
-    flex-wrap: nowrap;
-    justify-content: space-between;
-    width: 100%;
-    gap: 2px;
-  }
-  .thread-page .thread-filter .segment button {
-    flex: 1 0 auto;
-    padding-inline: 6px;
-    font-size: 12px;
-  }
-  .thread-page .thread-filter .segment .seg-count {
-    display: none;
   }
   .room-options {
     max-height: min(36dvh, 255px);

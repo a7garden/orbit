@@ -34,7 +34,7 @@ import { Phase } from './operations.tsx'
 import { preference, mac } from './device.tsx'
 const Console = lazy(() => import('./console.tsx'))
 
-type Tab = { page: 'thread' | 'project'; id: string }
+type Tab = { page: 'project'; id: string }
 export function WindowTabs({
   label,
   toggle,
@@ -65,7 +65,8 @@ export function WindowTabs({
       void bridge.postMessage({ grip: [0, 0] }).catch(() => {})
     }
   }, [!!sheet])
-  const inTask = !!current && (page === 'thread' || page === 'project')
+  const inTask = !!current && page === 'project'
+  const conversation = page === 'thread' ? state.threads.find((t) => t.id === current) : undefined
   const selected = tabs.findIndex((t) => t.page === page && t.id === current)
   useLayoutEffect(() => {
     if (!inTask) return
@@ -90,17 +91,23 @@ export function WindowTabs({
       <Icon label="사이드바 전환" onClick={toggle}>
         <PanelLeft />
       </Icon>
-      {!inTask && <b className="window-label truncate">{label}</b>}
+      {!inTask && <b className="window-label truncate">{conversation?.name ?? label}</b>}
+      {conversation && (
+        <Icon
+          label={project ? '프로젝트 대화 추가' : '새 세션'}
+          onClick={() => edit({ kind: 'session', project: project ?? undefined })}
+        >
+          <Plus />
+        </Icon>
+      )}
       {!inTask && tabs.length > 0 && <span className="topbar-sep" aria-hidden />}
       {(inTask || tabs.length > 0) && (
         <>
           <div className="work-tabs" ref={strip}>
             {tabs.map((tab, i) => {
-              const thread = tab.page === 'thread' ? state.threads.find((t) => t.id === tab.id) : undefined
-              const project = tab.page === 'project' ? state.projects.find((p) => p.id === tab.id) : undefined
-              if (!thread && !project) return null
-              const name = thread?.name ?? tab.id
-              const running = thread && state.runs.some((r) => r.thread === thread.id && active(r.phase))
+              const project = state.projects.find((p) => p.id === tab.id)
+              if (!project) return null
+              const name = project.id
               return (
                 <div className={'work-tab' + (i === selected ? ' selected' : '')} key={tab.page + tab.id}>
                   <button
@@ -109,9 +116,8 @@ export function WindowTabs({
                     onClick={() => go(tab.page, tab.id)}
                     title={name}
                   >
-                    {thread ? <Avatar thread={thread} /> : project && <ProjectMark project={project} />}
+                    <ProjectMark project={project} />
                     <span className="truncate">{name}</span>
-                    {running && <span className="pulse" aria-label="실행 중" />}
                   </button>
                   <Icon label={name + ' 탭 닫기'} onClick={() => close(i)}>
                     <X />
@@ -120,11 +126,7 @@ export function WindowTabs({
               )
             })}
           </div>
-          {inTask && (
-            <div className="single-title truncate">
-              {state.threads.find((t) => t.id === current)?.name || label}
-            </div>
-          )}
+          {inTask && <div className="single-title truncate">{label}</div>}
           {inTask && (
             <Icon
               label={project ? '프로젝트 대화 추가' : '새 세션'}

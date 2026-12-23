@@ -40,7 +40,7 @@ export function RoomForm({ room, initial }: { room?: Thread; initial?: string[] 
       (await execute({ type: 'room.archive', id: room.id, archived: true, revision: room.roomRevision! }))
     ) {
       edit(null)
-      go('threads')
+      go('inbox')
     }
   }
   return (
