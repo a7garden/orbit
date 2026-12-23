@@ -151,21 +151,16 @@ test('session, bot, and project icons resolve automatically; model choice is cap
 })
 test('account limits: the Pi extension emits only numeric windows, not unrelated provider data', () => {
   const hooks = new Map<string, Function>()
-  const sent: string[] = []
-  extension({
-    on: (name: string, fn: Function) => {
-      hooks.set(name, fn)
-    },
-  })
-  const ctx = {
-    model: { provider: 'openai-codex' },
-    ui: {
-      setStatus: (k: string, v: string) => {
-        assert.equal(k, 'orbit-meter')
-        sent.push(v)
+  const sent: unknown[][] = []
+  extension(
+    {
+      on: (name: string, fn: Function) => {
+        hooks.set(name, fn)
       },
     },
-  }
+    (windows) => sent.push(windows),
+  )
+  const ctx = { model: { provider: 'openai-codex' } }
   hooks.get('after_provider_response')!(
     {
       headers: {
@@ -193,10 +188,10 @@ test('account limits: the Pi extension emits only numeric windows, not unrelated
     { provider: 'other', data: { type: 'codex.rate_limits', rate_limits: {} } },
     ctx,
   )
-  assert.deepEqual(
-    sent.map((s) => JSON.parse(s)),
-    [[{ minutes: 300, used: 42.5, resetAt: 1000000 }], [{ minutes: 10080, used: 54, resetAt: 2000000 }]],
-  )
+  assert.deepEqual(sent, [
+    [{ minutes: 300, used: 42.5, resetAt: 1000000 }],
+    [{ minutes: 10080, used: 54, resetAt: 2000000 }],
+  ])
   const raw = {
     models: [{ provider: 'local', id: 'm', name: 'Model', headers: { private: 'omit' } }],
     commands: [

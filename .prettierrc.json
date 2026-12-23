@@ -1,6 +1,5 @@
 {
   "printWidth": 110,
   "singleQuote": true,
-  "semi": false,
-  "overrides": [{ "files": "roam/plugin.ts", "options": { "singleQuote": false } }]
+  "semi": false
 }

@@ -40,9 +40,11 @@ cp "$plist" "$box/original"
 install_host
 cmp "$plist" "$box/original"
 [[ "$(tr '\n' ' ' < "$HOME/operations")" = "bootstrap print kickstart " ]]
+mkdir "$host/test"
+cp test/sdk.integration.ts "$host/test/"
 cd "$host"
 node=node_modules/.bin/node
 [[ "$("$node" --version)" = v26.15.1 ]]
-"$node" --input-type=module -e 'import {createAgentSession} from "@earendil-works/pi-coding-agent"; if(!createAgentSession) process.exit(1)'
+"$node" --test test/sdk.integration.ts
 "$node" --input-type=module -e 'await Promise.all(["api","browser","local-pi","terminal","tools","panels"].map(name=>import("./server/"+name+".ts")))'
 echo "Packaged host verified: without Pi CLI, existing data, local install, restart, runtime imports."
