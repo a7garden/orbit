@@ -71,6 +71,16 @@ export function createAPI(
       ),
     ),
   )
+  app.get('/api/audit', (c) =>
+    c.json(
+      engine.history(
+        c.req.query('project') ?? '',
+        c.req.query('before') === undefined ? undefined : Number(c.req.query('before')),
+        c.req.query('after') === undefined ? undefined : Number(c.req.query('after')),
+      ),
+    ),
+  )
+  app.get('/api/rules', (c) => c.json(engine.rules(c.req.query('project') ?? '')))
   app.get('/api/plugins/drafts', (c) =>
     c.json(engine.drafts(c.req.query('project') ?? '', c.req.query('request'))),
   )

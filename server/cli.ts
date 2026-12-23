@@ -6,7 +6,7 @@ import { agentInput } from '../shared/browser.ts'
 import { command } from '../shared/model.ts'
 
 const usage =
-  'orbit [--port PORT] doctor|state|updates|update|bots|rooms|room NAME BOT_ID BOT_ID ...|offers|accept ID|dismiss ID|projects|plugins|plugin draft PROJECT THREAD PROMPT [--app ID]|plugin drafts PROJECT [REQUEST]|plugin init ID FILE|plugin schema|plugin check FILE|plugin preview FILE [--json SAMPLE]|plugin list PROJECT|plugin show PROJECT ID VERSION|plugin install PROJECT FILE [--current VERSION] --approve DIGEST|plugin access PROJECT ID --current VERSION --json POLICY|plugin disable PROJECT ID --current VERSION|plugin restore PROJECT ID VERSION --current VERSION --approve DIGEST|things PROJECT [QUERY] [OFFSET]|thing get ID|thing actions ID|thing create PROJECT APP ACTION NAME|thing apply ID REVISION OPERATION --json INPUT|apps PROJECT|app install PROJECT --json JSON|app remove PROJECT APP|app view PROJECT APP ACTION|app inspect PROJECT APP ACTION|app run PROJECT APP ACTION THREAD [INPUT]|agents|code PROJECT [durable [THREAD]|pi|claude|codex]|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
+  'orbit [--port PORT] doctor|state|updates|update|bots|rooms|room NAME BOT_ID BOT_ID ...|offers|accept ID|dismiss ID|projects|plugins|plugin draft PROJECT THREAD PROMPT [--app ID]|plugin drafts PROJECT [REQUEST]|plugin init ID FILE|plugin schema|plugin check FILE|plugin preview FILE [--json SAMPLE]|plugin list PROJECT|plugin show PROJECT ID VERSION|plugin install PROJECT FILE [--current VERSION] --approve DIGEST|plugin access PROJECT ID --current VERSION --json POLICY|plugin disable PROJECT ID --current VERSION|plugin restore PROJECT ID VERSION --current VERSION --approve DIGEST|things PROJECT [QUERY] [OFFSET]|thing get ID|thing actions ID|thing create PROJECT APP ACTION NAME|thing apply ID REVISION OPERATION --json INPUT|apps PROJECT|app install PROJECT --json JSON|app remove PROJECT APP|app view PROJECT APP ACTION|app inspect PROJECT APP ACTION|app run PROJECT APP ACTION THREAD [INPUT]|events PROJECT [AFTER]|audit PROJECT [BEFORE]|rules PROJECT|rule add PROJECT --json RULE|rule pause|resume|remove PROJECT ID REVISION|agents|code PROJECT [durable [THREAD]|pi|claude|codex]|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
@@ -139,6 +139,36 @@ async function main() {
         default:
           throw Error(usage)
       }
+    }
+    case 'events':
+    case 'audit':
+      return call(
+        undefined,
+        'audit?' +
+          new URLSearchParams({
+            project: target,
+            ...(args[0]
+              ? { [action === 'audit' ? 'before' : 'after']: args[0] }
+              : action === 'events'
+                ? { after: '0' }
+                : {}),
+          }),
+      )
+    case 'rules':
+      return call(undefined, 'rules?' + new URLSearchParams({ project: target }))
+    case 'rule': {
+      const [project, id, revision] = args
+      if (target === 'add')
+        return call({
+          type: 'rule.add',
+          request: crypto.randomUUID(),
+          project,
+          rule: JSON.parse(values.json ?? ''),
+        })
+      if (target === 'remove') return call({ type: 'rule.remove', project, id, revision })
+      if (target === 'pause' || target === 'resume')
+        return call({ type: 'rule.toggle', enabled: target === 'resume', project, id, revision })
+      throw Error(usage)
     }
     case 'agents':
       return agentCatalog()

@@ -124,6 +124,23 @@ CREATE TABLE IF NOT EXISTS isolated_runs (
   version INTEGER
 ) STRICT;
 CREATE INDEX IF NOT EXISTS isolated_by_project ON isolated_runs(project,kind);
+CREATE TABLE IF NOT EXISTS project_events (
+ seq INTEGER PRIMARY KEY AUTOINCREMENT,
+ project TEXT NOT NULL REFERENCES projects(id), at INTEGER NOT NULL, topic TEXT NOT NULL,
+ actor TEXT NOT NULL, subject TEXT NOT NULL, details TEXT NOT NULL, dedup TEXT,
+ UNIQUE(project,dedup)
+) STRICT;
+CREATE INDEX IF NOT EXISTS events_scope ON project_events(project,seq);
+CREATE TABLE IF NOT EXISTS event_rules (
+ id TEXT PRIMARY KEY,project TEXT NOT NULL REFERENCES projects(id),body TEXT NOT NULL,
+ enabled INTEGER NOT NULL,revision TEXT NOT NULL,target TEXT
+) STRICT;
+CREATE INDEX IF NOT EXISTS rules_scope ON event_rules(project,enabled);
+CREATE TABLE IF NOT EXISTS event_effects (
+ event INTEGER NOT NULL REFERENCES project_events(seq),rule TEXT NOT NULL,
+ status TEXT NOT NULL,run TEXT REFERENCES runs(id),PRIMARY KEY(event,rule)
+) STRICT;
+CREATE INDEX IF NOT EXISTS effects_rule ON event_effects(rule,event);
 CREATE TABLE IF NOT EXISTS bot_offers (
   id TEXT PRIMARY KEY,
   run TEXT NOT NULL REFERENCES runs(id),

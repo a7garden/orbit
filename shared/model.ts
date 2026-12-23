@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { codingTools, pageAccess, type PageAccess, type CodingTool } from './plugins.ts'
 import { modelKey, type AccountUsage, type SessionUsage } from './pi.ts'
 
+import { eventCommands } from './events.ts'
 import { name, appKey, type ThingRef, type ThingItems } from './thing.ts'
 import { pluginPackage } from '../plugins/records/contract.ts'
 import { schemas } from '../plugins/generated/contract.ts'
@@ -78,6 +79,7 @@ export type ProjectApp = z.infer<typeof projectApp>
 const approve = z.string().regex(/^[0-9a-f]{64}$/)
 const installed = { project: name, id: appKey, current: z.int().positive() }
 export const command = z.discriminatedUnion('type', [
+  ...eventCommands,
   z.strictObject({
     type: z.literal('studio.generate'),
     request: id,

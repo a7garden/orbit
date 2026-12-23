@@ -3,6 +3,7 @@ import { autoIcon } from './shared/identity.ts'
 import { proposalGuide, parseOffers, mainRole, legacyRole } from './plugins/bots/offers.ts'
 import type { BotOffer } from './shared/model.ts'
 import { nativeToolNote } from './server/tools.ts'
+import { EventHub } from './server/events.ts'
 import { designGuide, drafts } from './server/studio.ts'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { readFileSync, realpathSync, statSync, mkdirSync, lstatSync } from 'node:fs'
@@ -63,10 +64,35 @@ const threadFields =
 export class Workspace {
   #db: DatabaseSync
   #apps: ProjectApps
+  #events: EventHub
   #rooms: Rooms
   constructor(path: string) {
     this.#db = new DatabaseSync(path)
     this.#apps = new ProjectApps(this.#db)
+    this.#events = new EventHub(this.#db, this.#apps, (project, rule, event) => {
+      const { effect } = rule
+      if (effect.type !== 'bot') throw new InputError('봇 규칙을 확인하세요.')
+      const thread = this.target(effect.thread)
+      if (thread.project !== project || thread.kind !== 'staff' || thread.paused || thread.archived)
+        throw new InputError('담당 봇을 확인하세요.')
+      const prompt =
+        effect.prompt +
+        '\n\n[이벤트 · 데이터]\n' +
+        JSON.stringify({
+          topic: event.topic,
+          subject: event.subject,
+          app: event.app,
+          action: event.action,
+          operation: event.operation,
+        })
+      const id = this.#enqueue(randomUUID(), thread.id, prompt, event.at, undefined, undefined, {
+        approval: effect.approval,
+        title: '이벤트 · ' + rule.name,
+        guide: this.#context(thread),
+      })
+      this.#write("INSERT INTO isolated_runs(run,project,kind) VALUES(?,?,'event')", id, project)
+      return id
+    })
     this.#rooms = new Rooms(
       this.#db,
       (id) => this.target(id),
@@ -260,6 +286,14 @@ export class Workspace {
     if (!folder.startsWith('/')) throw new InputError('Mac의 절대 경로를 입력하세요.')
     this.#write('INSERT INTO projects VALUES (?, ?, ?)', required(id), directory(folder), group)
   }
+  history(project: string, before?: number, after?: number) {
+    this.project(project)
+    return this.#events.history(project, before, after)
+  }
+  rules(project: string) {
+    this.project(project)
+    return this.#events.rules(project)
+  }
   drafts(project: string, request?: string) {
     this.project(project)
     return drafts(this.#db, project, request)
@@ -328,7 +362,9 @@ export class Workspace {
             !pageTools(this.pageAccess(project)).includes(call.tool)
           )
             throw new InputError('현재 실행에 작업 페이지 권한이 없습니다.')
-          return this.#apps.tool(project, row.id, call, grants)
+          return this.#apps.tool(project, row.id, call, grants, (id, operation, item) =>
+            this.#events.page(id, 'bot', operation, Date.now(), item),
+          )
         })
         if (call.tool === 'orbit_update') changed()
         return result
@@ -506,9 +542,22 @@ export class Workspace {
             c.instructions,
           )
           return c.id
+        case 'rule.add':
+        case 'rule.remove':
+        case 'rule.toggle':
+          this.project(c.project)
+          return this.#events.change(c, now)
         case 'project.pageAccess':
           this.project(c.project)
           this.#save('page-access:' + c.project, c.access)
+          this.#events.emit({
+            at: now,
+            project: c.project,
+            topic: c.type,
+            subject: c.project,
+            actor: 'host',
+            operation: c.access,
+          })
           return c.project
         case 'project.tools':
           this.project(c.project)
@@ -517,25 +566,88 @@ export class Workspace {
             'coding-tools:' + c.project,
             JSON.stringify(c.enabled),
           )
+          this.#events.emit({
+            at: now,
+            project: c.project,
+            topic: c.type,
+            subject: c.project,
+            actor: 'host',
+            operation: c.enabled.join(',') || 'off',
+          })
           return c.project
         case 'page.create':
         case 'page.rename':
         case 'page.remove':
         case 'page.apply':
         case 'page.item':
-        case 'page.drop':
-          return this.#apps.change(c)
+        case 'page.drop': {
+          const removed = c.type === 'page.remove' ? this.#apps.page(c.id) : undefined
+          const op =
+            c.type === 'page.create'
+              ? '@create'
+              : c.type === 'page.rename'
+                ? '@rename'
+                : c.type === 'page.remove'
+                  ? '@remove'
+                  : c.type === 'page.apply'
+                    ? c.operation
+                    : c.type === 'page.drop'
+                      ? 'drop'
+                      : c.type === 'page.item' && this.#apps.page(c.id).items.some((r) => r.id === c.item)
+                        ? 'update'
+                        : 'add'
+          const id = this.#apps.change(c)
+          const input = c.type === 'page.apply' ? (c.input as { id?: unknown; item?: unknown }) : undefined
+          this.#events.page(id, 'host', op, now, 'item' in c ? c.item : (input?.id ?? input?.item), removed)
+          return id
+        }
         case 'plugin.install':
         case 'plugin.restore':
         case 'plugin.access':
-        case 'plugin.disable':
+        case 'plugin.disable': {
           this.project(c.project)
-          return this.#apps.plugin(c)
+          const id = this.#apps.plugin(c)
+          this.#events.emit({
+            project: c.project,
+            topic: c.type,
+            subject: id,
+            app: id,
+            actor: 'host',
+            at: now,
+            operation:
+              c.type === 'plugin.access'
+                ? c.access + (c.operations ? ':' + c.operations.join(',') : '')
+                : String(
+                    c.type === 'plugin.install'
+                      ? c.manifest.version
+                      : c.type === 'plugin.restore'
+                        ? c.version
+                        : c.current,
+                  ),
+          })
+          return id
+        }
         case 'app.install':
           this.project(c.project)
+          this.#events.emit({
+            project: c.project,
+            at: now,
+            topic: c.type,
+            actor: 'host',
+            subject: c.manifest.id,
+            app: c.manifest.id,
+          })
           return this.#apps.install(c.project, c.manifest)
         case 'app.remove':
           this.project(c.project)
+          this.#events.emit({
+            project: c.project,
+            at: now,
+            topic: c.type,
+            actor: 'host',
+            subject: c.app,
+            app: c.app,
+          })
           return this.#apps.remove(c.project, c.app)
         case 'app.run': {
           const target = this.target(c.thread)
@@ -661,7 +773,21 @@ export class Workspace {
           const target = this.target(c.thread)
           if (target.kind === 'room') return this.#rooms.send(target, c, now)
           if (c.recipients || c.roomRevision) throw new InputError('단체방을 확인하세요.')
-          return this.#enqueue(c.request, c.thread, c.prompt, now, undefined, c.nativeApp)
+          const id = this.#enqueue(c.request, c.thread, c.prompt, now, undefined, c.nativeApp)
+          if (target.project)
+            this.#events.emit(
+              {
+                project: target.project,
+                topic: 'message.received',
+                actor: 'host',
+                at: now,
+                thread: c.thread,
+                subject: id,
+              },
+              undefined,
+              'message:' + id,
+            )
+          return id
         }
         case 'automation.save':
           return this.#saveAutomation(c, now)
@@ -683,6 +809,17 @@ export class Workspace {
           const run = this.run(c.id)
           if (run.phase !== 'approval' || c.revision !== run.revision)
             throw new InputError('이미 처리했거나 변경된 요청입니다.')
+          const target = this.target(run.thread)
+          if (target.project)
+            this.#events.emit({
+              project: target.project,
+              topic: 'run.review',
+              subject: c.id,
+              at: now,
+              actor: 'host',
+              thread: run.thread,
+              operation: c.decision,
+            })
           if (c.decision === 'reject') this.finish(c.id, 'rejected', null, now)
           else {
             const thread = this.target(run.thread)
@@ -944,10 +1081,12 @@ export class Workspace {
         })
       }
     }
-    return this.#finish(id, phase, result, now)
+    return this.#db.isTransaction
+      ? this.#finish(id, phase, result, now)
+      : this.#transaction(() => this.#finish(id, phase, result, now))
   }
   #finish(id: string, phase: string, result: string | null, now: number) {
-    return this.#write(
+    const changed = this.#write(
       `UPDATE runs SET phase=?,result=?,finished=?,
       unread=CASE WHEN ? IN ('failed','uncertain') OR (?='done' AND automation IS NOT NULL) THEN 1 ELSE 0 END
       WHERE id=? AND phase IN ('starting','running','approval')`,
@@ -958,5 +1097,26 @@ export class Workspace {
       phase,
       id,
     )
+    if (changed) {
+      const row = this.run(id)
+      const { project } = this.target(row.thread)
+      const isolated = this.isolated(row)
+      if (project)
+        this.#events.emit(
+          {
+            project,
+            at: now,
+            actor: isolated?.kind ?? 'system',
+            topic: 'run.' + phase,
+            subject: id,
+            thread: row.thread,
+          },
+          undefined,
+          'finished:' + id,
+          !isolated,
+        )
+      if (isolated?.kind === 'event') this.#write('UPDATE event_effects SET status=? WHERE run=?', phase, id)
+    }
+    return changed
   }
 }

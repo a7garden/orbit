@@ -171,7 +171,13 @@ export class ProjectApps {
     return page.id
   }
   // Called inside the host transaction, after checking the live turn's project and grant.
-  tool(project: string, run: string, call: PageCall, grants?: Grants): string {
+  tool(
+    project: string,
+    run: string,
+    call: PageCall,
+    grants?: Grants,
+    changed?: (id: string, operation: string, item?: unknown) => void,
+  ): string {
     const live = this.packages.grants(project)
     const allowed = (app: string) => permit(grants, live, app)
     const check = (app: string, operation?: string) => {
@@ -264,6 +270,18 @@ export class ProjectApps {
         })
       }
     }
+    const operation =
+      args.op === 'board' || args.op === 'create'
+        ? '@create'
+        : args.op === 'rename'
+          ? '@rename'
+          : args.op === 'apply'
+            ? args.operation
+            : args.item
+              ? 'update'
+              : 'add'
+    const input = args.op === 'apply' ? (args.input as { id?: unknown; item?: unknown }) : undefined
+    changed?.(id, operation, item ?? input?.id ?? input?.item)
     const result = JSON.stringify({ id, revision: this.#stored(id).revision, item })
     this.#db
       .prepare('INSERT INTO page_tool_receipts(run,task,fingerprint,result) VALUES(?,?,?,?)')

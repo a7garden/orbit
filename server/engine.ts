@@ -62,6 +62,12 @@ export class Engine {
   progress(id: string) {
     return this.#runtime?.progress?.(id)
   }
+  history(project: string, before?: number, after?: number) {
+    return this.#db.history(project, before, after)
+  }
+  rules(project: string) {
+    return this.#db.rules(project)
+  }
   drafts(project: string, request?: string) {
     return this.#db.drafts(project, request)
   }
