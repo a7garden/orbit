@@ -66,6 +66,27 @@ AI에게는 “`orbit plugin schema`에 맞춰 JSON을 만들고 `check`와 `pre
 - `actions`는 최대 4개다. 버튼 하나가 지정된 선택지 하나 또는 불리언 하나를 설정한다. 이미 같은 값이면 버튼이 비활성화된다. 작업 ID와 이름은 중복할 수 없다. `add`, `update`, `remove`, `delete`, `drop`, `run`은 예약어다. 식, 스크립트, 임의의 필드 대입은 지원하지 않는다.
 - `orbit thing actions PAGE_ID`에서 동작을 확인하고 `orbit thing apply PAGE_ID REVISION complete --json '{"id":"항목 UUID"}'`로 실행한다. 변경할 값은 요청자가 아니라 설치한 패키지가 정한다. 봇에게도 제공하려면 `agentEdit: true`와 프로젝트 편집 권한이 모두 필요하다. 페이지가 다른 곳에서 수정되면 덮어쓰지 말고 최신 내용을 확인한 뒤 다시 선택한다.
 
+## 여러 페이지와 컴포넌트
+
+루트 정의는 `entries`다. `pages`에 `{id,name,fields,view?}`를 최대 7개 추가하면 새 페이지에 각각 별도 유형으로 나타난다. 프로젝트 안에서 같은 패키지의 다른 유형을 참조하는 필드는 `{"type":"reference","key":"task","label":"작업","target":"entries","display":"title"}`처럼 정의한다. 값은 대상 항목의 UUID이고 화면에는 대상 페이지 이름과 표시 필드가 나온다. 선택기는 처음 500개와 현재 사용 중인 대상을 보여 준다. CLI에서는 그 밖의 대상도 UUID로 입력할 수 있다. 참조 순환과 연결된 대상 페이지 삭제는 거부한다.
+
+- `view.blocks`는 2~10개다. `{"type":"form"}`과 `{"type":"collection"}`을 각각 한 번씩 배치하고 원하는 순서로 `{"type":"text","text":"안내"}`, `{"type":"metric","label":"합계","op":"sum","field":"total"}`을 조합한다. 지표는 화면 검색과 무관하게 전체 항목을 기준으로 계산한다. `count`에는 field를 생략하고 `sum`과 `average`에는 숫자 필드를 쓴다.
+- `view.computed` 예: `[{"key":"total","label":"합계","left":"units","right":"price","op":"multiply"}]`. 두 숫자 입력 필드에 대해 최대 4개를 계산한다. `add`, `subtract`, `multiply`, `divide`를 지원하고 0으로 나눈 결과는 null이다. 결과는 공통 조회에 포함되지만 저장 입력에는 넣지 않는다.
+- `when: {"field":"done","equals":false}`를 지표에 지정하면 일치하는 항목만 집계한다. 안내는 하나라도 일치할 때 표시된다. 빠른 작업의 조건은 항목마다 화면과 서버에서 검사한다. `view.visibility`는 `[{"field":"notes","when":{"field":"done","equals":false}}]`처럼 상세 필드만 숨긴다. 접근 제어가 아니다.
+
+## AI 초안과 권한
+
+프로젝트의 **플러그인 설치 → AI 초안과 설치한 플러그인**에서 모델을 사용할 대화와 원하는 기능을 지정한다. 수정 요청은 현재 정의도 모델에 보낸다. 실행마다 별도 작업 폴더와 Durable 세션을 쓴다. 프로젝트 지침·기존 대화·페이지 내용·확장과 도구는 제공하지 않는다. 실제 Pi 모드에서는 모델 비용이 발생할 수 있다. 검증한 초안에서 **초안 미리보기**를 열어 기존 버전과 변경점을 비교한다. 요청만으로 설치·업데이트하지 않는다. 실제 사용자의 승인 버튼과 동일한 호스트 권한을 가진 로컬 CLI를 구분해야 한다.
+
+```sh
+orbit plugin draft Moonlight THREAD '이름과 상태를 카드로 보여 줘'
+orbit plugin draft Moonlight THREAD '완료 항목 수를 보여 줘' --app checks
+orbit plugin drafts Moonlight REQUEST
+orbit plugin access Moonlight checks --current 2 --json '{"revision":"REVISION","access":"read"}'
+```
+
+초안 명령은 `studio.generate`를 제출하며 결과는 `GET /api/plugins/drafts?project=PROJECT&request=REQUEST`에서 확인한다. request를 생략하면 최근 12개다. `plugin.access`의 revision은 `plugin list`에서 조회한다. `inherit`는 기존 프로젝트·패키지 규칙, `off`는 봇의 앱 검색과 접근 차단, `read`는 조회만, `edit`는 편집 상한이다. `edit`에서 `operations:["complete"]`처럼 작업 이름 목록까지 지정하면 그 동작만 허용하며 페이지 생성·이름 변경도 차단한다. 프로젝트 권한이나 패키지의 `agentEdit`를 높이지는 않는다. 설치본 정의나 권한이 바뀌면 실행 중인 봇은 새 요청 전까지 편집할 수 없다.
+
 ## 검토와 설치
 
 프로젝트의 **작업 페이지 → 플러그인 설치**에 JSON을 붙여 넣고 **미리보기**를 누른다. 입력과 수정은 미리보기에서만 반영된다. 대상 프로젝트와 봇 편집 범위를 검토한 뒤 설치하면 **새 페이지**에서 선택할 수 있다. 샘플 데이터는 복사하지 않는다.
@@ -94,7 +115,17 @@ orbit plugin show Moonlight checks 1
 orbit plugin restore Moonlight checks 1 --current 2 --approve V1_DIGEST
 ```
 
-`version`은 설치 이력의 최댓값보다 큰 양의 정수다. `--current`는 현재 설치된 버전이며 최초 설치만 0이다. 비활성화하면 페이지·데이터·이력은 남지만 목록과 조회·조작에서 제외된다. `show`로 대상 버전의 정의와 권한을 확인한 뒤 `restore`로 재활성화하거나 이전 버전으로 돌아간다. 복원은 정의만 바꾸고 항목은 되돌리지 않는다. 페이지가 하나라도 있으면 필드 변경을 거부한다. 이 경우 새 ID로 별도 설치한다. 페이지가 없는 앱의 `orbit app remove PROJECT ID`는 버전 이력도 삭제한다.
+`version`은 설치 이력의 최댓값보다 큰 양의 정수다. `--current`는 현재 설치된 버전이며 최초 설치만 0이다. 비활성화하면 페이지·데이터·이력은 남지만 목록과 조회·조작에서 제외된다. `show`로 대상 버전의 정의와 권한을 확인한 뒤 `restore`로 재활성화하거나 이전 버전으로 돌아간다. 복원은 정의만 바꾸고 항목은 되돌리지 않는다. 사용 중인 필드는 명시적 이전 계획 없이 바꿀 수 없다. 아래에서 지원하지 않는 변환은 새 ID로 별도 설치한다. 페이지가 없는 앱의 `orbit app remove PROJECT ID`는 버전 이력도 삭제한다.
+
+## 필드 이전
+
+기존 데이터가 있다면 새 버전의 필드 정의와 함께 루트에 다음 계획을 넣는다. 기존 필드의 키만 변경하거나, 고정된 기본값으로 필드를 추가할 수 있다. 이름을 바꾼 필드를 참조하는 화면 정의도 함께 수정한다.
+
+```json
+{"from":2,"steps":[{"type":"rename","action":"entries","field":"title","to":"subject"},{"type":"add","action":"entries","field":"done","value":false}]}
+```
+
+위 객체는 `migration`의 값이다. 설치 중 한 행이라도 이전할 수 없으면 페이지와 버전 변경을 모두 취소한다. 이전 단계가 연결된 버전끼리 복원한다. 추가 필드 값이 이미 기본값과 다르면 데이터 유실을 막기 위해 역방향 복원을 거부한다. 기존 페이지 유형 삭제, 임의 변환 코드와 필드 삭제는 지원하지 않는다.
 
 ## API
 

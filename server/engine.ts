@@ -62,6 +62,9 @@ export class Engine {
   progress(id: string) {
     return this.#runtime?.progress?.(id)
   }
+  drafts(project: string, request?: string) {
+    return this.#db.drafts(project, request)
+  }
   pluginRelease(project: string, id: string, version: number) {
     return this.#db.pluginRelease(project, id, version)
   }
@@ -102,7 +105,8 @@ export class Engine {
       const session = this.#db.session(row)
       if (session?.startsWith('pi:durable:')) {
         try {
-          const folder = this.#db.workdir(this.#db.target(row.thread), this.#root)
+          const folder = this.#db.executionFolder(row, this.#root)
+          const isolated = !!this.#db.isolated(row)
           this.#db.running(row.id)
           this.#track(
             row,
@@ -113,10 +117,10 @@ export class Engine {
                 '',
                 folder,
                 undefined,
-                !!row.speaker,
+                isolated || !!row.speaker,
                 row.attempts,
                 true,
-                this.#db.codingTools(this.#db.target(row.thread).project),
+                isolated ? [] : this.#db.codingTools(this.#db.target(row.thread).project),
                 this.mode === 'pi' ? this.#db.pageBridge(row, session, this.#changed) : undefined,
               )
               .catch(() => this.#uncertain(row)),
@@ -154,6 +158,7 @@ export class Engine {
     if (
       !this.#runtime &&
       (command.type === 'message.send' ||
+        command.type === 'studio.generate' ||
         command.type === 'app.run' ||
         command.type === 'automation.run' ||
         (command.type === 'run.review' && command.decision === 'approve'))
@@ -209,7 +214,8 @@ export class Engine {
       if (row.native_app && !(await cuaReady()))
         throw new InputError('Cua Driver의 손쉬운 사용 및 화면 기록 권한을 확인하세요.')
       const thread = this.#db.target(row.thread)
-      const folder = this.#db.workdir(thread, this.#root)
+      const isolated = !!this.#db.isolated(row)
+      const folder = this.#db.executionFolder(row, this.#root)
       if (!thread.project) mkdirSync(folder, { recursive: true, mode: 0o700 })
       const history = this.#db.roomHistory(row)
       const existing = this.#db.session(row)
@@ -219,11 +225,12 @@ export class Engine {
           row.speaker_name ? thread.name + ' · ' + row.speaker_name : thread.name,
           folder,
         )
-        this.#db.bind(thread.id, session, row.speaker)
+        this.#db.bindRun(row, session)
       }
-      const extra = row.automation || row.native_app || row.speaker ? '' : await this.#browser?.(thread.id)
-      const guide = !row.automation && !row.native_app && thread.main ? this.#db.mainGuide() : ''
-      const ui = this.#db.intelligence() && !row.automation && !row.native_app ? widgetGuide : ''
+      const extra =
+        isolated || row.automation || row.native_app || row.speaker ? '' : await this.#browser?.(thread.id)
+      const guide = !isolated && !row.automation && !row.native_app && thread.main ? this.#db.mainGuide() : ''
+      const ui = !isolated && this.#db.intelligence() && !row.automation && !row.native_app ? widgetGuide : ''
       const context = [row.context, extra, guide, ui, history].filter(Boolean).join('\n\n')
       let text = context ? context + '\n\n[요청]\n' + row.prompt : row.prompt
       let model = row.model
@@ -234,7 +241,13 @@ export class Engine {
           text =
             context +
             '\n\n[사용 한도 복구]\n바로 앞에서 사용 한도로 중단된 요청을 이 세션에서 이어서 완료하세요. 이미 실행한 작업을 반복하지 말고 상태가 불명확하면 확인을 요청하세요. 이전 요청이 보이지 않으면 임의로 실행하지 마세요.'
-        } else if (!row.speaker && !row.automation && !row.native_app && row.prompt.startsWith('/')) {
+        } else if (
+          !isolated &&
+          !row.speaker &&
+          !row.automation &&
+          !row.native_app &&
+          row.prompt.startsWith('/')
+        ) {
           const key = row.prompt.slice(1).split(/\s/, 1)[0]
           if ((await this.catalog()).commands.some((c) => c.name === key))
             text = row.prompt + (context ? '\n\n' + context : '')
@@ -247,10 +260,10 @@ export class Engine {
         text,
         folder,
         model,
-        !!row.speaker,
+        isolated || !!row.speaker,
         row.attempts,
         false,
-        this.#db.codingTools(thread.project),
+        isolated ? [] : this.#db.codingTools(thread.project),
         this.mode === 'pi' ? this.#db.pageBridge(row, session, this.#changed) : undefined,
       )
       this.#db.running(row.id)

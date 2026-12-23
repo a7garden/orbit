@@ -25,7 +25,33 @@ export async function makePreview(onRequest?: (messages: number, tools: number) 
       const text =
         typeof last === 'string' ? last : Array.isArray(last) ? last.map((p) => p.text ?? '').join('') : ''
       const prompt = text.split('[요청]').at(-1) ?? ''
-      if (text.includes('[orbit · 메인 봇]') && /봇.*(만들|제안|생성|추가)/.test(prompt)) {
+      if (text.includes('[orbit · Plugin Studio]')) {
+        const base = text.split('Base JSON: ')[1]?.split('\n')[0]
+        const pkg = base
+          ? JSON.parse(base)
+          : {
+              sdk: 1,
+              id: 'preview-items',
+              name: '초안 예시',
+              version: 1,
+              agentEdit: false,
+              fields: [
+                { key: 'title', label: '제목', type: 'text' },
+                { key: 'done', label: '완료', type: 'flag' },
+              ],
+              view: {
+                layout: 'cards',
+                title: 'title',
+                actions: [{ id: 'finish', label: '완료 처리', field: 'done', value: true }],
+              },
+            }
+        pkg.version = Number(text.match(/Required version: (\d+)/)?.[1] ?? 1)
+        if (base) {
+          pkg.name += ' 수정'
+          delete pkg.migration
+        }
+        reply = JSON.stringify(pkg)
+      } else if (text.includes('[orbit · 메인 봇]') && /봇.*(만들|제안|생성|추가)/.test(prompt)) {
         reply =
           '시장 동향을 맡을 봇을 제안합니다. 역할과 작업 위치를 확인해 주세요.\n\n```orbit-bots\n' +
           JSON.stringify([

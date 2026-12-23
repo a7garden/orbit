@@ -3,8 +3,9 @@ import { autoIcon } from './shared/identity.ts'
 import { proposalGuide, parseOffers, mainRole, legacyRole } from './plugins/bots/offers.ts'
 import type { BotOffer } from './shared/model.ts'
 import { nativeToolNote } from './server/tools.ts'
+import { designGuide, drafts } from './server/studio.ts'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
-import { readFileSync, realpathSync, statSync } from 'node:fs'
+import { readFileSync, realpathSync, statSync, mkdirSync, lstatSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { resolve } from 'node:path'
 import {
@@ -259,6 +260,10 @@ export class Workspace {
     if (!folder.startsWith('/')) throw new InputError('Mac의 절대 경로를 입력하세요.')
     this.#write('INSERT INTO projects VALUES (?, ?, ?)', required(id), directory(folder), group)
   }
+  drafts(project: string, request?: string) {
+    this.project(project)
+    return drafts(this.#db, project, request)
+  }
   pluginRelease(project: string, id: string, version: number) {
     this.project(project)
     return this.#apps.packages.release(project, id, version)
@@ -287,7 +292,14 @@ export class Workspace {
     return value === 'read' || value === 'edit' ? value : 'off'
   }
   pageBridge(row: Run, session: string, changed: () => void): PageBridge | undefined {
-    if (!session.startsWith('pi:durable:') || row.speaker || row.automation || row.native_app) return
+    if (
+      !session.startsWith('pi:durable:') ||
+      row.speaker ||
+      row.automation ||
+      row.native_app ||
+      this.isolated(row)
+    )
+      return
     const thread = this.target(row.thread)
     const project = thread.project
     if (!project || thread.kind === 'room' || thread.archived || thread.session !== session) return
@@ -515,6 +527,7 @@ export class Workspace {
           return this.#apps.change(c)
         case 'plugin.install':
         case 'plugin.restore':
+        case 'plugin.access':
         case 'plugin.disable':
           this.project(c.project)
           return this.#apps.plugin(c)
@@ -610,6 +623,40 @@ export class Workspace {
           if (this.target(c.id).archived) throw new InputError('보관된 봇입니다. 설정에서 복원하세요.')
           this.#write('UPDATE threads SET paused=? WHERE id=?', Number(c.paused), c.id)
           return c.id
+        case 'studio.generate': {
+          const thread = this.target(c.thread)
+          if (thread.project !== c.project || thread.kind === 'room' || thread.archived)
+            throw new InputError('같은 프로젝트의 봇 또는 대화를 선택하세요.')
+          const existing = this.#all<{ id: string }>(
+            `SELECT r.id FROM isolated_runs i JOIN runs r ON r.id=i.run WHERE i.run=? AND i.project=? AND i.kind='studio' AND i.app IS ? AND r.thread=? AND r.prompt=?`,
+            c.request,
+            c.project,
+            c.app ?? null,
+            c.thread,
+            c.prompt,
+          )
+          if (existing.length) return c.request
+          if (this.#all('SELECT 1 FROM runs WHERE id=?', c.request).length)
+            throw new InputError('다른 요청에 쓰인 ID입니다.')
+          const meta = c.app ? this.plugins(c.project).find((p) => p.id === c.app) : undefined
+          if (c.app && !meta) throw new InputError('설치된 플러그인을 선택하세요.')
+          const base = meta ? this.pluginRelease(c.project, meta.id, meta.version) : undefined
+          const version = meta ? Number(meta.versions[0].version) + 1 : 1
+          const guide = designGuide(base, version)
+          this.#enqueue(c.request, c.thread, c.prompt, now, undefined, undefined, {
+            title: '플러그인 초안',
+            guide,
+            approval: false,
+          })
+          this.#write(
+            "INSERT INTO isolated_runs(run,project,kind,app,version) VALUES(?,?,'studio',?,?)",
+            c.request,
+            c.project,
+            c.app ?? null,
+            version,
+          )
+          return c.request
+        }
         case 'message.send': {
           const target = this.target(c.thread)
           if (target.kind === 'room') return this.#rooms.send(target, c, now)
@@ -701,10 +748,12 @@ export class Workspace {
     now: number,
     automation?: Automation,
     nativeApp?: string,
+    isolated?: { title: string; guide: string; approval: boolean },
   ) {
     const prior = this.#all<Run>('SELECT * FROM runs WHERE id=?', id)[0]
     if (prior) {
       if (
+        this.isolated(prior) ||
         prior.thread !== threadId ||
         prior.prompt !== prompt ||
         prior.native_app !== (nativeApp ?? null) ||
@@ -716,17 +765,17 @@ export class Workspace {
     }
     const thread = this.target(threadId)
     if (thread.paused) throw new InputError('일시 정지된 대화입니다.')
-    const approval = automation?.approval === 1 || !!nativeApp
+    const approval = isolated?.approval || automation?.approval === 1 || !!nativeApp
     this.#write(
       `INSERT INTO runs (id,thread,automation,title,native_app,prompt,context,created,phase,revision,unread,model)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
       id,
       threadId,
       automation?.id ?? null,
-      automation?.name ?? (nativeApp ? 'Mac 앱 조작 · ' + nativeApp : null),
+      isolated?.title ?? automation?.name ?? (nativeApp ? 'Mac 앱 조작 · ' + nativeApp : null),
       nativeApp ?? null,
       prompt,
-      this.#context(thread, nativeApp),
+      isolated?.guide ?? this.#context(thread, nativeApp),
       now,
       approval ? 'approval' : 'queued',
       randomUUID(),
@@ -816,7 +865,30 @@ export class Workspace {
   roomHistory(row: Run) {
     return row.speaker ? this.#rooms.history(row) : ''
   }
+  isolated(row: Run) {
+    return this.#db.prepare('SELECT session,kind FROM isolated_runs WHERE run=?').get(row.id) as
+      { session: string | null; kind: 'event' | 'studio' } | undefined
+  }
+  executionFolder(row: Run, root: string) {
+    if (!this.isolated(row)) return this.workdir(this.target(row.thread), root)
+    if (!/^[a-f0-9-]{36}$/i.test(row.id)) throw new InputError('작업 ID를 확인하세요.')
+    mkdirSync(root, { recursive: true, mode: 0o700 })
+    if (lstatSync(root).isSymbolicLink()) throw new InputError('격리 폴더를 확인하세요.')
+    const home = realpathSync(root)
+    const dir = resolve(home, 'isolated-' + row.id)
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    if (lstatSync(dir).isSymbolicLink() || realpathSync(dir) !== dir)
+      throw new InputError('격리 폴더를 확인하세요.')
+    return dir
+  }
+  bindRun(row: Run, session: string) {
+    if (!this.isolated(row)) return this.bind(row.thread, session, row.speaker)
+    if (!this.#write('UPDATE isolated_runs SET session=? WHERE run=? AND session IS NULL', session, row.id))
+      throw new InputError('이미 연결된 실행입니다.')
+  }
   session(row: Run) {
+    const isolated = this.isolated(row)
+    if (isolated) return isolated.session
     return row.speaker ? this.#rooms.session(row.thread, row.speaker) : this.target(row.thread).session
   }
   bind(thread: string, session: string, speaker?: string | null) {

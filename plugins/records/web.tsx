@@ -21,6 +21,7 @@ export default {
             })
           }}
           definition={page.definition}
+          links={page.references}
           items={page.items}
           busy={busy}
           save={async (values, id) =>

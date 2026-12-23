@@ -1,7 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { randomUUID, createHash } from 'node:crypto'
 import { agentView } from './app-views.ts'
-import { PluginStore, unpack } from './plugin-sdk.ts'
+import { guardRemoval, recordLinks } from './record-links.ts'
+import { PluginStore, unpack, permit, type Grants } from './plugin-sdk.ts'
 import { appView, builtins, serverHost, state, operationsFor } from './thing-host.ts'
 import { query, mutation, type PageCall } from './page-bridge.ts'
 import {
@@ -91,36 +92,38 @@ export class ProjectApps {
   }
   page(id: string): PageContent {
     const { definition, items, ...page } = this.#stored(id)
-    return { ...page, ...appView({ db: this.#db, project: page.project, page, items }, definition) }
+    const view = appView({ db: this.#db, project: page.project, page, items }, definition)
+    if (definition.kind === 'records' && definition.fields.some((f) => f.type === 'reference'))
+      return { ...page, ...view, live: true, references: recordLinks(this.#db, page, definition, items) }
+    return { ...page, ...view }
   }
-  actions(id: string, agent = false, grants?: ReadonlyMap<string, string>) {
-    const { definition, revision, app } = this.#stored(id)
-    const ops =
-      agent && definition.kind === 'records' && grants?.get(app) !== JSON.stringify(definition)
-        ? {}
-        : operationsFor(definition)
+  actions(id: string, agent = false, grants?: Grants) {
+    const { definition, revision, app, project } = this.#stored(id)
+    const live = agent ? this.packages.grants(project) : new Map()
+    const ops = operationsFor(definition)
     return {
       id,
       revision,
       kind: definition.kind,
       actions: Object.entries(ops)
-        .filter(([, op]) => !agent || op.access === 'edit')
+        .filter(([name, op]) => !agent || (op.access === 'edit' && permit(grants, live, app, name)))
         .map(([operation, { description, input, access }]) => ({ operation, description, input, access })),
     }
   }
-  search(project: string, search = '', offset = 0) {
+  search(project: string, search = '', offset = 0, allowed = (app: string) => !!app) {
     const q = search.trim().toLowerCase()
     if (q.length > 120 || !Number.isSafeInteger(offset) || offset < 0)
       throw new InputError('검색어나 시작 위치를 확인하세요.')
     const matches = (...values: string[]) => values.some((v) => v.toLowerCase().includes(q))
     const apps = this.list(project)
+      .filter((a) => allowed(a.id))
       .filter((a) => matches(a.id, a.name) || a.actions.some((c) => matches(c.id, c.kind, c.name)))
       .map(({ id, name, actions }) => ({
         id,
         name,
         actions: actions.map(({ id, kind, name }) => ({ id, kind, name })),
       }))
-    const pages = this.pages(project).filter((p) => matches(p.id, p.name, p.app, p.action))
+    const pages = this.pages(project).filter((p) => allowed(p.app) && matches(p.id, p.name, p.app, p.action))
     return {
       apps: apps.slice(offset, offset + 30),
       pages: pages.slice(offset, offset + 30),
@@ -140,6 +143,12 @@ export class ProjectApps {
     const page = this.#stored(c.id)
     if (page.revision !== c.revision) throw new InputError('페이지가 변경됐습니다. 최신 내용을 확인하세요.')
     if (c.type === 'page.remove') {
+      if (page.definition.kind === 'records')
+        guardRemoval(
+          this.#db,
+          page,
+          this.#resolve(page.project, page.app, page.action).app.actions.filter((a) => a.kind === 'records'),
+        )
       this.#db.prepare('DELETE FROM project_pages WHERE id=?').run(c.id)
       return c.id
     }
@@ -150,6 +159,7 @@ export class ProjectApps {
       const op = ops[c.operation]
       if (agent && op.access !== 'edit') throw new InputError('에이전트에 허용되지 않은 작업입니다.')
       page.items = op.apply(page.items, c.input, page.definition)
+      if (page.definition.kind === 'records') recordLinks(this.#db, page, page.definition, page.items, true)
     } else {
       const change = serverHost.get('kind', page.definition.kind).change
       if (!change) throw new InputError('항목을 수정할 수 없는 페이지입니다.')
@@ -161,10 +171,18 @@ export class ProjectApps {
     return page.id
   }
   // Called inside the host transaction, after checking the live turn's project and grant.
-  tool(project: string, run: string, call: PageCall, grants?: ReadonlyMap<string, string>): string {
-    const scoped = (id: string) => {
-      if (!this.#db.prepare('SELECT 1 FROM project_pages WHERE id=? AND project=?').get(id, project))
-        throw new InputError('이 프로젝트에 해당 페이지가 없습니다.')
+  tool(project: string, run: string, call: PageCall, grants?: Grants): string {
+    const live = this.packages.grants(project)
+    const allowed = (app: string) => permit(grants, live, app)
+    const check = (app: string, operation?: string) => {
+      if (!permit(grants, live, app, operation))
+        throw new InputError('이번 실행에서는 이 플러그인에 접근할 수 없습니다.')
+      return app
+    }
+    const scoped = (id: string, operation?: string) => {
+      const row = this.#db.prepare('SELECT app FROM project_pages WHERE id=? AND project=?').get(id, project)
+      if (!row) throw new InputError('이 프로젝트에 해당 페이지가 없습니다.')
+      check(String(row.app), operation)
       return id
     }
     if (call.tool === 'orbit_pages') {
@@ -172,17 +190,20 @@ export class ProjectApps {
       if (!parsed.success) throw new InputError('페이지 id 또는 app과 action을 함께 지정하세요.')
       if ('actions' in parsed.data) return JSON.stringify(this.actions(scoped(parsed.data.id), true, grants))
       const { offset = 0 } = parsed.data
-      if ('search' in parsed.data) return JSON.stringify(this.search(project, parsed.data.search, offset))
+      if ('search' in parsed.data)
+        return JSON.stringify(this.search(project, parsed.data.search, offset, allowed))
       if ('app' in parsed.data)
-        return agentView(this.inspect(project, parsed.data.app, parsed.data.action), offset)
+        return agentView(this.inspect(project, check(parsed.data.app), parsed.data.action), offset)
       const { id } = parsed.data
-      if (!id) return JSON.stringify(this.search(project, '', offset))
+      if (!id) return JSON.stringify(this.search(project, '', offset, allowed))
       return agentView(this.page(scoped(id)), offset)
     }
     if (call.tool !== 'orbit_update') throw new InputError('지원하지 않는 작업 페이지 도구입니다.')
     const parsed = mutation.safeParse(call.args)
     if (!parsed.success) throw new InputError('작업에 맞는 필드, UUID, 열 번호와 이름을 확인하세요.')
     const args = parsed.data
+    if (args.op === 'create' || args.op === 'board') check(args.app, '@metadata')
+    else scoped(args.id, args.op === 'apply' ? args.operation : '@metadata')
     const fingerprint = createHash('sha256')
       .update(JSON.stringify([project, args]))
       .digest('hex')
@@ -217,8 +238,6 @@ export class ProjectApps {
     } else {
       const page = this.#stored(scoped(args.id))
       if (args.op === 'apply') {
-        if (page.definition.kind === 'records' && grants?.get(page.app) !== JSON.stringify(page.definition))
-          throw new InputError('이번 실행에서는 이 플러그인을 편집할 수 없습니다.')
         id = this.change(
           {
             type: 'page.apply',

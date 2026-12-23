@@ -3,7 +3,7 @@ import type { Records, RecordView } from './contract.ts'
 
 type Field = Records['fields'][number]
 export const display = (value: unknown) =>
-  typeof value === 'boolean' ? (value ? '예' : '아니요') : String(value)
+  value === null ? '—' : typeof value === 'boolean' ? (value ? '예' : '아니요') : String(value)
 export function options(field: Field) {
   return field.type === 'flag' ? [false, true] : field.type === 'choice' ? field.options : []
 }

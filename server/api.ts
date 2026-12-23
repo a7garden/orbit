@@ -71,6 +71,9 @@ export function createAPI(
       ),
     ),
   )
+  app.get('/api/plugins/drafts', (c) =>
+    c.json(engine.drafts(c.req.query('project') ?? '', c.req.query('request'))),
+  )
   app.get('/api/plugins/installed', (c) => c.json(engine.plugins(c.req.query('project') ?? '')))
   app.get('/api/plugins', (c) => c.json({ version: 1, plugins }))
   app.get('/api/things', (c) =>

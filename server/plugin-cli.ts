@@ -15,10 +15,24 @@ function load(path: string) {
 export function pluginCommand(
   sub: string,
   args: string[],
-  flags: { approve?: string; current?: string; json?: string },
+  flags: { app?: string; approve?: string; current?: string; json?: string },
   call: (body?: unknown, path?: string) => Promise<unknown>,
 ) {
   const [project, id, version] = args
+  if (sub === 'draft')
+    return call({
+      type: 'studio.generate',
+      project,
+      thread: id,
+      prompt: args.slice(2).join(' '),
+      request: crypto.randomUUID(),
+      app: flags.app,
+    })
+  if (sub === 'drafts')
+    return call(
+      undefined,
+      'plugins/drafts?' + new URLSearchParams({ project, ...(id ? { request: id } : {}) }),
+    )
   if (sub === 'schema') return z.toJSONSchema(pluginPackage)
   if (!project) throw Error('프로젝트 이름 또는 파일 경로를 입력하세요.')
   if (sub === 'init') {
@@ -46,6 +60,8 @@ export function pluginCommand(
     return call(undefined, 'plugins/release?' + new URLSearchParams({ project, id, version }))
   const current = Number(flags.current ?? 0),
     approve = flags.approve
+  if (sub === 'access')
+    return call({ ...JSON.parse(flags.json ?? '{}'), type: 'plugin.access', project, id, current })
   if (sub === 'disable') return call({ type: 'plugin.disable', project, id, current })
   if (!approve) throw Error('검토한 패키지의 --approve DIGEST가 필요합니다.')
   if (sub === 'install')

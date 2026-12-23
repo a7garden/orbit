@@ -56,6 +56,66 @@
   margin: 10px 0;
   font-size: 13px;
 }
+.studio {
+  margin: 14px 0;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--edge);
+}
+.studio .studio-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 10px;
+}
+.studio .studio-row label,
+.studio-row > span {
+  min-width: 0;
+  flex: 1 1 160px;
+}
+.studio .studio-row small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.studio .studio-row button {
+  font-size: 13px;
+}
+.studio select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+.studio .studio-policy label:has(input) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.studio .studio-policy input {
+  width: auto;
+}
+.studio .studio-draft,
+.studio .studio-release {
+  padding-block: 6px;
+  border-top: 1px solid var(--edge);
+}
+.studio .studio-draft {
+  margin-top: 10px;
+}
+.release-changes {
+  font-size: 13px;
+  line-height: 1.5;
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+.studio pre,
+.release-changes pre {
+  max-height: 250px;
+  overflow: auto;
+  font-size: 12px;
+}
+.studio details {
+  margin-block: 12px;
+}
 .package-preview .preview-name {
   margin: 22px 0 6px;
   overflow-wrap: anywhere;
@@ -83,6 +143,26 @@
   gap: 6px;
   min-width: 0;
   margin: 10px 0;
+}
+.record-editor .record-metric {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 10px 28px 18px 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.record-metric strong {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+}
+.record-note {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .record-editor form {
   display: grid;

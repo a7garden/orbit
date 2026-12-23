@@ -62,7 +62,7 @@ export type AppView = {
   live: boolean
   items: ThingItems
 }
-export type PageContent = WorkPage & AppView
+export type PageContent = WorkPage & AppView & { references?: import('../plugins/records/values.ts').Links }
 
 export const projectApp = z.strictObject({
   version: z.literal(1),
@@ -79,11 +79,26 @@ const approve = z.string().regex(/^[0-9a-f]{64}$/)
 const installed = { project: name, id: appKey, current: z.int().positive() }
 export const command = z.discriminatedUnion('type', [
   z.strictObject({
+    type: z.literal('studio.generate'),
+    request: id,
+    project: name,
+    thread: id,
+    prompt: z.string().trim().min(1).max(4000),
+    app: appKey.optional(),
+  }),
+  z.strictObject({
     type: z.literal('plugin.install'),
     project: name,
     manifest: pluginPackage,
     current: z.int().nonnegative(),
     approve,
+  }),
+  z.strictObject({
+    type: z.literal('plugin.access'),
+    ...installed,
+    revision: z.string().min(1).max(64),
+    access: z.enum(['inherit', 'off', 'read', 'edit']),
+    operations: z.array(appKey).max(48).optional(),
   }),
   z.strictObject({ type: z.literal('plugin.disable'), ...installed }),
   z.strictObject({ type: z.literal('plugin.restore'), ...installed, version: z.int().positive(), approve }),

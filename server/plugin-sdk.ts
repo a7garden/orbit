@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
-import { definition, pluginPackage, type PluginPackage } from '../plugins/records/contract.ts'
+import { migrate } from './migration.ts'
+import { valuesFor } from '../plugins/records/values.ts'
+import { definitions, definition, pluginPackage, type PluginPackage } from '../plugins/records/contract.ts'
 import { recordOperations } from '../plugins/records/server.ts'
 import { InputError } from './input-error.ts'
 import type { Command, ProjectApp } from '../shared/model.ts'
@@ -10,9 +12,32 @@ export const digest = (pkg: PluginPackage) =>
   createHash('sha256')
     .update(JSON.stringify(pluginPackage.parse(pkg)))
     .digest('hex')
-const stored = z.strictObject({ sdk: z.literal(1), enabled: z.boolean(), release: pluginPackage })
+const policy = z.strictObject({
+  access: z.enum(['inherit', 'off', 'read', 'edit']),
+  operations: z.array(z.string()).optional(),
+})
+const stored = z.strictObject({
+  sdk: z.literal(1),
+  enabled: z.boolean(),
+  release: pluginPackage,
+  policy: policy.optional(),
+  revision: z.string().optional(),
+})
+type Grant = { revision: string; read: boolean; edit: boolean; metadata: boolean; operations?: string[] }
+export type Grants = ReadonlyMap<string, Grant>
+export function permit(before: Grants | undefined, live: Grants, app: string, operation?: string) {
+  const actual = live.get(app),
+    start = before?.get(app)
+  if (!actual) return !start
+  if (!actual.read || !start?.read) return false
+  if (!operation) return true
+  if (actual.revision !== start.revision) return false
+  if (operation === '@metadata') return actual.metadata && start.metadata
+  if (!actual.edit || !start.edit) return false
+  return !actual.operations || actual.operations.includes(operation)
+}
 export function asApp(release: PluginPackage): ProjectApp {
-  return { version: 1, id: release.id, name: release.name, actions: [definition(release)] }
+  return { version: 1, id: release.id, name: release.name, actions: definitions(release) }
 }
 export function unpack(raw: unknown) {
   const { release, enabled } = stored.parse(raw)
@@ -30,7 +55,12 @@ export function preview(pkg: PluginPackage, sample?: unknown) {
       input,
       access,
     })),
-    items: sample === undefined ? [] : operations.add.apply([], sample, def),
+    pages: definitions(pkg).map((d) => ({
+      id: d.id,
+      name: d.name,
+      actions: Object.keys(recordOperations(d)),
+    })),
+    items: sample === undefined ? [] : valuesFor(def, operations.add.apply([], sample, def)),
   }
 }
 
@@ -45,10 +75,16 @@ export class PluginStore {
     const rows = this.#db
       .prepare("SELECT manifest FROM project_apps WHERE project=? AND json_extract(manifest,'$.enabled')=1")
       .all(project)
-    const grants = new Map<string, string>()
+    const grants = new Map<string, Grant>()
     for (const row of rows) {
-      const { release } = stored.parse(JSON.parse(String(row.manifest)))
-      if (release.agentEdit) grants.set(release.id, JSON.stringify(definition(release)))
+      const { release, policy, revision } = stored.parse(JSON.parse(String(row.manifest)))
+      grants.set(release.id, {
+        revision: revision ?? digest(release),
+        read: policy?.access !== 'off',
+        metadata: policy?.access !== 'read' && !policy?.operations,
+        edit: release.agentEdit && policy?.access !== 'read' && policy?.access !== 'off',
+        operations: policy?.operations,
+      })
     }
     return grants
   }
@@ -67,7 +103,7 @@ export class PluginStore {
       )
       .all(project)
     return rows.map((row) => {
-      const { release, enabled } = stored.parse(JSON.parse(String(row.manifest)))
+      const { release, enabled, policy, revision } = stored.parse(JSON.parse(String(row.manifest)))
       const versions = this.#db
         .prepare('SELECT version,digest FROM plugin_releases WHERE project=? AND app=? ORDER BY version DESC')
         .all(project, release.id)
@@ -78,6 +114,9 @@ export class PluginStore {
         version: release.version,
         digest: digest(release),
         agentEdit: release.agentEdit,
+        revision: revision ?? digest(release),
+        policy: policy ?? { access: 'inherit' as const },
+        operations: [...new Set(definitions(release).flatMap((d) => Object.keys(recordOperations(d))))],
         versions,
       }
     })
@@ -92,6 +131,25 @@ export class PluginStore {
     if (row && !old) throw new InputError('같은 ID의 앱이 있습니다.')
     const current = old?.release
     if ((current?.version ?? 0) !== c.current) throw new InputError('설치 버전을 다시 확인하세요.')
+    if (c.type === 'plugin.access') {
+      if (!old || !current || c.revision !== (old.revision ?? digest(current)))
+        throw new InputError('권한 설정을 다시 확인하세요.')
+      const names = new Set(definitions(current).flatMap((d) => Object.keys(recordOperations(d))))
+      if (c.operations?.some((name) => !names.has(name)) || (c.operations && c.access !== 'edit'))
+        throw new InputError('허용할 작업 이름과 편집 권한을 확인하세요.')
+      this.#db
+        .prepare('UPDATE project_apps SET manifest=? WHERE project=? AND id=?')
+        .run(
+          JSON.stringify({
+            ...old,
+            revision: randomUUID(),
+            policy: { access: c.access, operations: c.operations },
+          }),
+          project,
+          id,
+        )
+      return id
+    }
     let release: PluginPackage
     if (c.type === 'plugin.install') {
       release = pluginPackage.parse(c.manifest)
@@ -108,14 +166,14 @@ export class PluginStore {
     }
     if (c.type !== 'plugin.disable' && digest(release) !== c.approve)
       throw new InputError('검토한 패키지와 다릅니다. 다시 미리 보세요.')
-    // Do not reinterpret existing records or drop fields on downgrade.
-    if (
-      current &&
-      JSON.stringify(current.fields) !== JSON.stringify(release.fields) &&
-      this.#db.prepare('SELECT 1 FROM project_pages WHERE project=? AND app=?').get(project, id)
-    )
-      throw new InputError('작업 페이지가 있으면 필드 구성을 변경할 수 없습니다.')
-    const head = JSON.stringify({ sdk: 1, enabled: c.type !== 'plugin.disable', release })
+    if (current) migrate(this.#db, project, current, release)
+    const head = JSON.stringify({
+      sdk: 1,
+      enabled: c.type !== 'plugin.disable',
+      release,
+      policy: old?.policy,
+      revision: randomUUID(),
+    })
     this.#db
       .prepare(
         'INSERT INTO project_apps(project,id,manifest) VALUES(?,?,?) ON CONFLICT(project,id) DO UPDATE SET manifest=excluded.manifest',

@@ -1,3 +1,4 @@
+import { matches, valuesFor } from './values.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { InputError } from '../../server/input-error.ts'
@@ -16,6 +17,7 @@ export function recordOperations(def: Records) {
       (items, { id }) => {
         const row = items.find((item) => item.id === id)
         if (!row) throw new InputError('항목을 찾을 수 없습니다.')
+        if (!matches(row, action.when)) throw new InputError('이 항목은 작업 조건에 맞지 않습니다.')
         row[field] = value
         return items
       },
@@ -48,7 +50,7 @@ export default {
   kind: {
     records: {
       live: false,
-      read: ({ items }) => items,
+      read: ({ items }, def) => (def.kind === 'records' ? valuesFor(def, items) : items),
       listError: '작업 페이지를 만들어 열어 주세요.',
       operationsFor(def) {
         if (def.kind !== 'records') throw new InputError('항목 정의를 확인하세요.')

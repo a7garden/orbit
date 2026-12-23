@@ -1,3 +1,4 @@
+import { matches } from './values.ts'
 import { useState } from 'react'
 import type { ThingItems } from '../../shared/thing.ts'
 import type { Records, RecordView, Shortcut } from './contract.ts'
@@ -80,31 +81,39 @@ export function Collection({
                     onClick={() => edit(id)}
                   >
                     <strong>{title}</strong>
-                    {details.map((f) => (
-                      <span key={f.key}>
-                        <small>{f.label}</small> {display(row[f.key])}
-                      </span>
-                    ))}
+                    {details
+                      .filter(
+                        (f) =>
+                          view.visibility?.every((rule) => rule.field !== f.key || matches(row, rule.when)) ??
+                          true,
+                      )
+                      .map((f) => (
+                        <span key={f.key}>
+                          <small>{f.label}</small> {display(row[f.key])}
+                        </span>
+                      ))}
                     <small className="record-edit">{editing === id ? '수정 중' : '수정'}</small>
                   </button>
                   {view.actions?.length ? (
                     <div className="record-shortcuts">
-                      {view.actions.map((action) => {
-                        const target = lookup.get(action.field)!
-                        const effect = target.label + ' → ' + display(action.value)
-                        return (
-                          <button
-                            type="button"
-                            key={action.id}
-                            disabled={busy || !!editing || row[action.field] === action.value}
-                            aria-label={title + ' · ' + action.label + ' (' + effect + ')'}
-                            title={effect}
-                            onClick={() => void quick(action, id)}
-                          >
-                            {action.label}
-                          </button>
-                        )
-                      })}
+                      {view.actions
+                        .filter((action) => matches(row, action.when))
+                        .map((action) => {
+                          const target = lookup.get(action.field)!
+                          const effect = target.label + ' → ' + display(action.value)
+                          return (
+                            <button
+                              type="button"
+                              key={action.id}
+                              disabled={busy || !!editing || row[action.field] === action.value}
+                              aria-label={title + ' · ' + action.label + ' (' + effect + ')'}
+                              title={effect}
+                              onClick={() => void quick(action, id)}
+                            >
+                              {action.label}
+                            </button>
+                          )
+                        })}
                     </div>
                   ) : null}
                 </div>

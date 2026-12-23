@@ -89,6 +89,82 @@ test(
 )
 
 test(
+  'Studio generates and validates a package on a tool-free, separate Durable session before any project work',
+  { timeout: 60000 },
+  async () => {
+    const seen: number[] = []
+    const preview = await makePreview((_, tools) => {
+      seen.push(tools)
+    })
+    const db = new Workspace(join(preview.dir, 'studio.sqlite'))
+    const runtime = new LocalPi(join(preview.dir, 'sessions'), { preview: preview.env })
+    const switches = new EventEmitter()
+    const engine = new Engine(
+      db,
+      join(preview.dir, 'new-staff'),
+      runtime,
+      () => {
+        const row = db.view('preview').runs.at(-1)
+        if (row?.finished) switches.emit('done', row)
+      },
+      true,
+    )
+    try {
+      preview.seed(db)
+      engine.start()
+      const target = db.view('preview').threads.find((t) => t.project === 'Moonlight')!
+      const generate = async (app?: string) => {
+        const request = crypto.randomUUID()
+        const signal = once(switches, 'done', { signal: AbortSignal.timeout(24000) })
+        await engine.execute({
+          type: 'studio.generate',
+          project: 'Moonlight',
+          thread: target.id,
+          request,
+          prompt: 'Generate the package',
+          app,
+        })
+        const [row] = await signal
+        assert.equal(row.phase, 'done', row.result)
+        const task = db.run(request)
+        assert.ok(db.session(task)?.startsWith('pi:durable:'))
+        assert.equal(db.target(target.id).session, null)
+        assert.equal(
+          db.pageBridge(task, db.session(task)!, () => {}),
+          undefined,
+        )
+        assert.notEqual(
+          db.executionFolder(task, join(preview.dir, 'new-staff')),
+          db.project('Moonlight').folder,
+        )
+        const proposal = db.drafts('Moonlight', request)[0]
+        assert.ok('preview' in proposal && proposal.preview, JSON.stringify(proposal).slice(0, 400))
+        return proposal.preview
+      }
+      const draft = await generate()
+      assert.equal(draft.manifest.version, 1)
+      assert.deepEqual(db.plugins('Moonlight'), [])
+      db.execute({
+        type: 'plugin.install',
+        project: 'Moonlight',
+        manifest: draft.manifest,
+        approve: draft.digest,
+        current: 0,
+      })
+      const next = await generate(draft.manifest.id)
+      assert.equal(next.manifest.version, 2)
+      assert.equal(db.plugins('Moonlight')[0].version, 1)
+      assert.deepEqual(seen, [0, 0])
+    } finally {
+      await engine.close()
+      db.close()
+      await runtime.close()
+      preview.close()
+    }
+  },
+)
+
+test(
   'SDK catalog, Durable progress, tool restriction, lost history and cancellation',
   { timeout: 30000 },
   async (t) => {

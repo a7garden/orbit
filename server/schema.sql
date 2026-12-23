@@ -115,6 +115,15 @@ CREATE TABLE IF NOT EXISTS runs (
   unread INTEGER NOT NULL DEFAULT 0,
   finished INTEGER
 ) STRICT;
+CREATE TABLE IF NOT EXISTS isolated_runs (
+  run TEXT PRIMARY KEY REFERENCES runs(id),
+  project TEXT NOT NULL REFERENCES projects(id),
+  kind TEXT NOT NULL CHECK(kind IN ('studio','event')),
+  session TEXT UNIQUE,
+  app TEXT,
+  version INTEGER
+) STRICT;
+CREATE INDEX IF NOT EXISTS isolated_by_project ON isolated_runs(project,kind);
 CREATE TABLE IF NOT EXISTS bot_offers (
   id TEXT PRIMARY KEY,
   run TEXT NOT NULL REFERENCES runs(id),
