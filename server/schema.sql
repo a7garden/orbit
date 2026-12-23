@@ -37,6 +37,17 @@ CREATE TABLE IF NOT EXISTS project_pages (
   revision TEXT NOT NULL,
   items TEXT NOT NULL DEFAULT '[]'
 ) STRICT;
+CREATE TABLE IF NOT EXISTS page_trash (
+  id TEXT PRIMARY KEY,
+  project TEXT NOT NULL REFERENCES projects(id),
+  app TEXT NOT NULL,
+  action TEXT NOT NULL,
+  name TEXT NOT NULL,
+  revision TEXT NOT NULL,
+  items TEXT NOT NULL,
+  definition TEXT NOT NULL,
+  removed INTEGER NOT NULL
+) STRICT;
 -- Project mutation and its Durable task receipt commit in the same transaction.
 CREATE TABLE IF NOT EXISTS page_tool_receipts (
   run TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
@@ -90,6 +101,7 @@ CREATE TABLE IF NOT EXISTS automations (
   prompt TEXT NOT NULL,
   schedule TEXT NOT NULL,
   approval INTEGER NOT NULL,
+  archived INTEGER NOT NULL DEFAULT 0,
   paused INTEGER NOT NULL DEFAULT 0,
   due INTEGER
 ) STRICT;
@@ -106,6 +118,9 @@ CREATE TABLE IF NOT EXISTS runs (
   round_id TEXT,
   speaker TEXT REFERENCES threads(id),
   speaker_name TEXT,
+  connector INTEGER NOT NULL DEFAULT 0,
+  parent_run TEXT REFERENCES runs(id),
+  depth INTEGER NOT NULL DEFAULT 0,
   prompt TEXT NOT NULL,
   context TEXT NOT NULL,
   created INTEGER NOT NULL,
@@ -168,6 +183,7 @@ CREATE INDEX IF NOT EXISTS offers_by_run ON bot_offers(run);
 CREATE UNIQUE INDEX IF NOT EXISTS single_writer ON runs(thread) WHERE phase IN ('starting','running');
 CREATE INDEX IF NOT EXISTS queue ON runs(phase,thread);
 CREATE INDEX IF NOT EXISTS latest_automation ON runs(automation) WHERE automation IS NOT NULL;
+CREATE INDEX IF NOT EXISTS completed_runs ON runs(finished) WHERE finished IS NOT NULL;
 CREATE INDEX IF NOT EXISTS unread_runs ON runs(unread) WHERE unread=1;
 CREATE INDEX IF NOT EXISTS conversation_runs ON runs(thread);
 CREATE INDEX IF NOT EXISTS thread_runs ON runs(thread,created);

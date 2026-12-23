@@ -1,4 +1,12 @@
 import { z } from 'zod'
+export function terminalCopy(text: string, trim: boolean) {
+  if (!trim) return text
+  const lines = text.split(/\r?\n/)
+  const prefixes = lines.filter((line) => line.trim()).map((line) => line.match(/^[ \t]*/)?.[0] ?? '')
+  let common = prefixes[0] ?? ''
+  for (const p of prefixes) while (!p.startsWith(common)) common = common.slice(0, -1)
+  return lines.map((line) => (line.startsWith(common) ? line.slice(common.length) : line)).join('\n')
+}
 const color = z.string().regex(/^#[0-9a-f]{6}$/i)
 export const terminalStyle = z.strictObject({
   font: z

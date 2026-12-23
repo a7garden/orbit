@@ -1,13 +1,16 @@
 import { useState } from 'react'
 import { ArrowRight, Clock3, History, Pause, Pencil, Play, Plus, ShieldCheck, Zap } from 'lucide-react'
 import { pending, formatKST, repeatLabel } from '../../shared/model.ts'
+import { forThread } from '../../shared/preferences.ts'
 import { Avatar, Empty, Icon, Time, useOrbit } from '../../web/ui.tsx'
 
 import { Phase } from '../activity/operations.tsx'
 export function Automations() {
   const { state, busy, execute, go, edit } = useOrbit()
   const [last, setLast] = useState('')
-  const automations = state.automations.filter((a) => !state.threads.find((t) => t.id === a.thread)?.archived)
+  const automations = state.automations.filter(
+    (a) => !a.archived && !state.threads.find((t) => t.id === a.thread)?.archived,
+  )
   const activeCount = automations.filter((a) => !a.paused).length
   return (
     <article className="page">
@@ -46,6 +49,7 @@ export function Automations() {
           {automations.map((a) => {
             const t = state.threads.find((t) => t.id === a.thread)!
             const latest = state.runs.findLast((r) => r.automation === a.id)
+            const review = a.approval || state.policy?.requireApproval || forThread(state, t).approve
             const awaitingApproval = latest?.phase === 'approval'
             const isRunning = !!latest && pending(latest.phase) && !awaitingApproval
             const disabled = !!a.paused || !!t.paused
@@ -69,9 +73,9 @@ export function Automations() {
                     <b>{a.name}</b>
                     <small className="schedule-meta">
                       <span>{t.name}</span>
-                      <span className={'auto-badge ' + (a.approval ? 'gated' : 'direct')}>
-                        {a.approval ? <ShieldCheck /> : <Zap />}
-                        {a.approval ? '승인 필요' : '바로 실행'}
+                      <span className={'auto-badge ' + (review ? 'gated' : 'direct')}>
+                        {review ? <ShieldCheck /> : <Zap />}
+                        {review ? '승인 필요' : '바로 실행'}
                       </span>
                     </small>
                   </span>

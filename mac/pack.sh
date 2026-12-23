@@ -14,7 +14,7 @@ cp shared/*.ts "$stage/shared/"
 mkdir "$stage/plugins"
 for dir in plugins/*/; do
   mkdir "$stage/$dir"
-  for file in "$dir"*.ts "$dir"*.tsx "$dir"plugin.json; do
+  for file in "$dir"*.ts "$dir"*.tsx "$dir"*.css "$dir"plugin.json; do
     if [ -f "$file" ]; then cp "$file" "$stage/$dir"; fi
   done
 done

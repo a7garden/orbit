@@ -1,3 +1,7 @@
+import { BackgroundAlerts } from './background.ts'
+import { hostname, homedir } from 'node:os'
+import { join } from 'node:path'
+import { readFile, realpath, lstat } from 'node:fs/promises'
 import { pluginPackage } from '../plugins/records/contract.ts'
 import { preview as previewPlugin } from './plugin-sdk.ts'
 import { plugins } from '../shared/plugins.ts'
@@ -10,6 +14,8 @@ import { bodyLimit } from 'hono/body-limit'
 import { streamSSE } from 'hono/streaming'
 import type { BrowserManager } from './browser.ts'
 import { agentInput } from '../shared/browser.ts'
+import { mcpRequest, changeConnector, connectors, inspectConnector } from './connections.ts'
+import { searchQuery } from '../shared/preferences.ts'
 import { command } from '../shared/model.ts'
 import { InputError } from '../workspace.ts'
 import type { Engine } from './engine.ts'
@@ -21,8 +27,21 @@ export function createAPI(
   dist: string,
   browser?: BrowserManager,
   tailnet?: Tailnet,
+  storage?: import('./storage.ts').Storage,
+  background?: { root: string; feed: () => import('./background.ts').BackgroundEvent[] },
 ) {
   const app = new Hono()
+  // In-memory event streams, not a device fingerprint or a list of authorized accounts.
+  const clients = new Set<{ kind: string; remote: boolean; since: number }>()
+  if (background) {
+    const alerts = new BackgroundAlerts(background.root, background.feed())
+    events.addEventListener('change', () =>
+      alerts.change(
+        background.feed(),
+        [...clients].some((c) => !c.remote && c.kind === 'Mac 앱'),
+      ),
+    )
+  }
   // Loopback by default. Tailscale Serve is a separately enabled, trusted proxy.
   app.use('*', async (c, next) => {
     const socketOrigin = allowOrigin(authority, c.req.raw.headers, tailnet)
@@ -31,7 +50,8 @@ export function createAPI(
     }
     c.header(
       'Content-Security-Policy',
-      "default-src 'self'; connect-src 'self' " +
+      // xterm generates theme and glyph styles at runtime; never allow inline scripts.
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' " +
         socketOrigin +
         "; img-src 'self' blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     )
@@ -113,6 +133,21 @@ export function createAPI(
     const stream = engine.progress(c.req.param('id'))
     return stream ? c.body(stream, 200, { 'Content-Type': 'application/x-ndjson' }) : c.body(null, 204)
   })
+  app.get('/api/project-branch', async (c) => {
+    const root = engine.projectRoot(c.req.query('id') ?? '')
+    const path = join(root, '.git', 'HEAD')
+    try {
+      const info = await lstat(path)
+      if (info.isFile() && info.nlink === 1 && info.size <= 512 && (await realpath(path)) === path) {
+        const head = (await readFile(path, 'utf8')).trim()
+        if (/^ref: refs\/heads\/[^\x00-\x20\x7f]+$/.test(head)) return c.json({ branch: head.slice(16) })
+        if (/^[a-f0-9]{40,64}$/.test(head)) return c.json({ branch: head.slice(0, 10) })
+      }
+    } catch {
+      /* A project can just be a folder. */
+    }
+    return c.json({ branch: null })
+  })
   app.get('/api/folder', async (c) =>
     c.json(await engine.folder(c.req.query('id') ?? '', c.req.query('path') ?? '')),
   )
@@ -122,14 +157,105 @@ export function createAPI(
     return c.json(engine.tools)
   })
   app.get('/api/deployment', (c) => c.json(engine.rollout()))
+  if (storage) {
+    app.get('/api/storage/health', async (c) => c.json(await storage.health()))
+    app.get('/api/storage', async (c) => c.json(await storage.info()))
+    app.post('/api/storage/backup', async (c) => c.json({ id: await storage.create() }))
+    app.post('/api/storage/prune/:id', async (c) => {
+      const id = c.req.param('id')
+      if (c.req.header('Host') !== authority || c.req.header('X-Orbit-Confirm') !== id)
+        return c.json({ error: '호스트에서 삭제 대상을 확인하세요.' }, 403)
+      return c.json({ id: await storage.remove(id) })
+    })
+    app.post('/api/storage/restore/:id', async (c) =>
+      c.json({ folder: await storage.restore(c.req.param('id')) }),
+    )
+  }
+  app.get('/api/connectors', async (c) =>
+    c.json(await connectors(engine.projectRoot(c.req.query('project') ?? ''))),
+  )
+  app.post('/api/connectors/:name/config', bodyLimit({ maxSize: 2048 }), async (c) => {
+    if (c.req.header('Host') !== authority)
+      return c.json({ error: '호스트 Mac에서만 설정할 수 있습니다.' }, 403)
+    if (c.req.header('Content-Type')?.split(';')[0] !== 'application/json')
+      return c.json({ error: 'JSON 요청이 필요합니다.' }, 415)
+    if (engine.rollout().held) return c.json({ error: '업데이트 후 다시 시도하세요.' }, 409)
+    await changeConnector(
+      engine.projectRoot(c.req.query('project') ?? ''),
+      c.req.param('name'),
+      c.req.header('X-Orbit-Confirm') ?? '',
+      await c.req.json().catch(() => null),
+    )
+    return c.json({ ok: true })
+  })
+  app.post('/api/connectors/:name/ask', bodyLimit({ maxSize: 16384 }), async (c) => {
+    if (c.req.header('Host') !== authority) return c.json({ error: '호스트에서만 요청할 수 있습니다.' }, 403)
+    if (c.req.header('Content-Type')?.split(';')[0] !== 'application/json')
+      return c.json({ error: 'JSON 요청이 필요합니다.' }, 415)
+    const input = mcpRequest.safeParse(await c.req.json().catch(() => null))
+    if (!input.success) return c.json({ error: '조회할 봇과 입력값을 확인하세요.' }, 400)
+    return c.json({
+      id: await engine.askConnector(
+        c.req.query('project') ?? '',
+        c.req.param('name'),
+        c.req.header('X-Orbit-Confirm') ?? '',
+        input.data,
+      ),
+    })
+  })
+  app.post('/api/connectors/:name/check', async (c) => {
+    if (c.req.header('Host') !== authority)
+      return c.json({ error: '호스트 Mac에서만 점검할 수 있습니다.' }, 403)
+    return c.json(
+      await inspectConnector(
+        engine.projectRoot(c.req.query('project') ?? ''),
+        c.req.param('name'),
+        c.req.header('X-Orbit-Confirm') ?? '',
+      ),
+    )
+  })
+  app.get('/api/messages', (c) => {
+    const query = searchQuery.safeParse(c.req.query())
+    if (!query.success) return c.json({ error: '검색 조건을 확인하세요.' }, 400)
+    return c.json(engine.messages(query.data))
+  })
+  app.get('/api/transcript/:id', (c) => {
+    c.header('Content-Disposition', 'attachment; filename="orbit-conversation.json"')
+    return c.json(engine.transcript(c.req.param('id')))
+  })
   app.get('/api/state', (c) => {
     const count = Number(c.req.query('limit') ?? 100)
     const thread = c.req.query('thread')
     if (!Number.isSafeInteger(count) || count < 1 || count > 1000000 || (thread && thread.length > 64))
       return c.json({ error: '잘못된 조회 범위입니다.' }, 400)
     return c.json({
-      ...engine.view(count, thread),
+      ...engine.view(count, thread, c.req.query('focus')),
       serveUrl: tailnet ? 'https://' + tailnet.host + '/' : undefined,
+    })
+  })
+  app.get('/api/connections', async (c) => {
+    const installed = engine.mode !== 'preview' && engine.deployment?.release
+    let update: { status: string; checkedAt: number } | undefined
+    if (installed) {
+      try {
+        const value = JSON.parse(
+          await readFile(join(homedir(), '.local/share/orbit/updates/status.json'), 'utf8'),
+        )
+        const checkedAt = Date.parse(value.checkedAt)
+        if (
+          typeof value.status === 'string' &&
+          /^[a-z-]{1,72}$/.test(value.status) &&
+          Number.isFinite(checkedAt)
+        )
+          update = { status: value.status, checkedAt }
+      } catch {
+        /* The independent updater may not be enrolled. */
+      }
+    }
+    return c.json({
+      machine: engine.mode === 'preview' ? 'Preview' : hostname(),
+      clients: [...clients],
+      update,
     })
   })
   // EventSource is only a change signal. Content is loaded through the same-origin API.
@@ -139,11 +265,23 @@ export function createAPI(
         void stream.writeSSE({ data: 'change' }).catch(() => {})
       }
       const closed = new Promise<void>((resolve) => stream.onAbort(resolve))
+      const client = {
+        kind:
+          c.req.query('app') === 'mac'
+            ? 'Mac 앱'
+            : /iPhone|iPad|Android|Mobile/i.test(c.req.header('User-Agent') ?? '')
+              ? '모바일 웹'
+              : '웹',
+        remote: c.req.header('Host') !== authority,
+        since: Date.now(),
+      }
+      clients.add(client)
       events.addEventListener('change', signal)
       try {
         await stream.writeSSE({ data: engine.instance })
         await closed
       } finally {
+        clients.delete(client)
         events.removeEventListener('change', signal)
       }
     }),
@@ -162,10 +300,21 @@ export function createAPI(
       return c.json({ id: await engine.execute(data.data) })
     },
   )
+  app.post('/api/browser/:id/clear', async (c) => {
+    if (!browser || c.req.header('Host') !== authority)
+      return c.json({ error: '호스트 Mac에서만 정리할 수 있습니다.' }, 403)
+    const id = c.req.param('id')
+    if (c.req.header('X-Orbit-Confirm') !== id) return c.json({ error: '대화 ID 확인이 필요합니다.' }, 400)
+    engine.browserAllowed(id)
+    await browser.clear(id)
+    return c.json({ ok: true })
+  })
   app.post('/api/browser/:id', bodyLimit({ maxSize: 4096 }), async (c) => {
     if (!browser) return c.json({ error: '브라우저를 사용할 수 없습니다.' }, 404)
     const input = agentInput.safeParse(await c.req.json().catch(() => null))
     if (!input.success) return c.json({ error: '지원하지 않는 브라우저 명령입니다.' }, 400)
+    if (!engine.browserAllowed(c.req.param('id')))
+      return c.json({ error: '브라우저 제어가 차단되었습니다.' }, 403)
     return c.json(await browser.agent(c.req.param('id'), input.data))
   })
   app.onError((error, c) => {

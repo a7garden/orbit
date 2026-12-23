@@ -1,3 +1,5 @@
+import { configure, useDevice, currentDevice, matches, binding, keyLabel } from './preferences.ts'
+import { Notifications } from './notifications.tsx'
 import { createRoot } from 'react-dom/client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronRight, Layers3, Search, X } from 'lucide-react'
@@ -10,24 +12,29 @@ import { ProjectWorkspace } from './workspace.tsx'
 import { Workbench, WindowTabs } from './workbench.tsx'
 import { Forms } from './forms.tsx'
 import { Setup } from './setup.tsx'
-import { preference } from './device.tsx'
+import { mac, preference } from './device.tsx'
 import './style.css'
 import './setup.css'
 import './bench.css'
 import './orbit.css'
 import './rooms.css'
 import './rail.css'
+import './preferences.css'
 import { RailLists } from './rail.tsx'
 
 function route() {
-  const [p, key] = location.hash.slice(1).split('/')
+  const [p, key, focus] = location.hash.slice(1).split('/')
   try {
     if (Object.hasOwn(labels, p))
-      return { page: p as Page, current: key ? decodeURIComponent(key) : undefined }
+      return {
+        page: p as Page,
+        current: key ? decodeURIComponent(key) : undefined,
+        focus: p === 'thread' && /^[a-f0-9-]{36}$/.test(focus) ? focus : undefined,
+      }
   } catch {
     /* malformed location: fall back to the inbox */
   }
-  return { page: 'inbox' as Page, current: undefined }
+  return { page: 'inbox' as Page, current: undefined, focus: undefined }
 }
 
 function Sidebar({
@@ -42,9 +49,10 @@ function Sidebar({
   focus: number
 }) {
   const { state, edit, go, page } = useOrbit()
+  const device = useDevice()
   function activityBar(position: 'top' | 'bottom') {
     return navigation()
-      .filter((a) => a.activity === position)
+      .filter((a) => a.activity === position && !device.hidden['nav:' + a.id])
       .map(({ id, label, icon: Symbol, badge }) => {
         const notice = badge?.(state)
         return (
@@ -87,21 +95,21 @@ function Sidebar({
         <button
           className="plain rail-search"
           type="button"
-          aria-label="빠른 이동 (⌘K)"
+          aria-label={'빠른 이동 (' + keyLabel(binding('switch')) + ')'}
           onClick={() => edit({ kind: 'switch' })}
         >
           <Search />
-          검색<kbd>⌘K</kbd>
+          검색<kbd>{keyLabel(binding('switch'))}</kbd>
         </button>
         <RailLists focus={focus} />
         <div className="base">
-          {!!windows?.length && (
+          {device.quotaMode !== 'hidden' && !!windows?.length && (
             <button
               className="quota-brief plain"
               onClick={() => go('settings', 'agent')}
-              title="ChatGPT 계정 한도 · 남은 비율"
+              title="ChatGPT 계정 한도"
             >
-              <span>남은 한도</span>
+              <span>{device.quotaMode === 'left' ? '남은 한도' : '사용한 한도'}</span>
               {windows.map((w, i) => (
                 <b key={i}>
                   {w.minutes % 1440 === 0
@@ -109,7 +117,7 @@ function Sidebar({
                     : w.minutes % 60 === 0
                       ? w.minutes / 60 + '시간'
                       : w.minutes + '분'}{' '}
-                  {Number((100 - w.used).toFixed(1))}%
+                  {Number((device.quotaMode === 'used' ? w.used : 100 - w.used).toFixed(1))}%
                 </b>
               ))}
             </button>
@@ -135,7 +143,8 @@ function Sidebar({
 
 function App() {
   const [state, setState] = useState<View>()
-  const [{ page, current }, navigate] = useState(route)
+  const device = useDevice()
+  const [{ page, current, focus }, navigate] = useState(route)
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [busy, setBusy] = useState(false)
   const [controls, setControls] = useState<HTMLDivElement | null>(null)
@@ -158,9 +167,10 @@ function App() {
   const refresh = useCallback(async () => {
     const latest = ++sequence.current
     try {
-      const { page, current } = route()
+      const { page, current, focus } = route()
       const query = new URLSearchParams({ limit: String(limit.current) })
       if (page === 'thread' && current) query.set('thread', current)
+      if (focus) query.set('focus', focus)
       const response = await fetch('/api/state?' + query, { headers: { 'X-Orbit-Client': '1' } })
       if (!response.ok) throw Error()
       const data: View = await response.json()
@@ -182,7 +192,10 @@ function App() {
           history.replaceState(null, '', '#setup')
           navigate(route())
         } else if (!location.hash && main && data.mode !== 'preview') {
-          history.replaceState(null, '', '#thread/' + main.id)
+          const resume =
+            currentDevice().restore &&
+            data.threads.find((t) => !t.archived && t.id === preference('recentThread'))
+          history.replaceState(null, '', '#thread/' + (resume || main).id)
           navigate(route())
         }
         setState(data)
@@ -194,7 +207,9 @@ function App() {
   }, [])
   useEffect(() => {
     void refresh()
-    const events = new EventSource('/api/events')
+    const warning = (e: Event) => warn((e as CustomEvent<string>).detail)
+    window.addEventListener('orbit-warning', warning)
+    const events = new EventSource('/api/events' + (mac ? '?app=mac' : ''))
     events.onmessage = () => void refresh()
     events.onerror = () => connect(false)
     const resize = (e: MediaQueryListEvent) => {
@@ -214,6 +229,7 @@ function App() {
     }
     window.addEventListener('hashchange', changed)
     return () => {
+      window.removeEventListener('orbit-warning', warning)
       events.close()
       mq.removeEventListener('change', resize)
       window.removeEventListener('hashchange', changed)
@@ -222,13 +238,61 @@ function App() {
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (route().page === 'setup') return
-      if (e.metaKey && e.key === ',' && !sheet) {
+      if (!sheet && matches(e, 'sidebar')) {
+        e.preventDefault()
+        toggle((v) => !v)
+        return
+      }
+      if (
+        !sheet &&
+        !e.defaultPrevented &&
+        !e.isComposing &&
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        ['=', '+', '-', '0'].includes(e.key) &&
+        !(e.target instanceof Element && e.target.closest('.xterm,[data-record-key],.browser-panel'))
+      ) {
+        e.preventDefault()
+        const zoom = e.key === '0' ? 1 : currentDevice().zoom + (e.key === '-' ? -0.05 : 0.05)
+        configure({ zoom: Math.max(0.8, Math.min(1.3, Math.round(zoom * 100) / 100)) })
+        return
+      }
+      if (!sheet && (matches(e, 'find') || matches(e, 'search'))) {
+        e.preventDefault()
+        if (matches(e, 'find') && page === 'settings') {
+          window.dispatchEvent(new Event('orbit-search-settings'))
+          return
+        }
+        edit({ kind: 'search', thread: matches(e, 'find') && page === 'thread' ? current : undefined })
+        return
+      }
+      if (!sheet && matches(e, 'dashboard')) {
+        e.preventDefault()
+        location.hash = 'settings/execution'
+        return
+      }
+      const newTerminal = matches(e, 'newTerminal')
+      if (!sheet && (matches(e, 'session') || newTerminal)) {
+        e.preventDefault()
+        edit({
+          kind: 'session',
+          surface: newTerminal ? 'terminal' : undefined,
+          project:
+            page === 'project'
+              ? current
+              : page === 'thread'
+                ? (state?.threads.find((t) => t.id === current)?.project ?? undefined)
+                : undefined,
+        })
+        return
+      }
+      if (matches(e, 'settings') && !sheet) {
         e.preventDefault()
         location.hash = 'settings'
         return
       }
       if (e.key === 'Escape' && compact && !sheet) toggle(false)
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !sheet) {
+      if (matches(e, 'switch') && !sheet) {
         e.preventDefault()
         if (compact) toggle(false)
         setSheet({ kind: 'switch' })
@@ -236,7 +300,45 @@ function App() {
     }
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
-  }, [compact, sheet])
+  }, [compact, sheet, page, current, state?.threads])
+  useEffect(() => {
+    if (current && page === 'thread' && state?.threads.some((t) => t.id === current && !t.archived))
+      preference('recentThread', current)
+  }, [current, page, state?.threads])
+  useEffect(() => {
+    const root = document.documentElement
+    root.style.zoom = String(device.zoom)
+    root.dataset.uiFont = device.uiFont
+    root.dataset.orbitFont = device.font
+    for (const [k, v] of Object.entries({
+      size: device.size + 'px',
+      code: device.codeSize + 'px',
+      leading: String(device.leading),
+      width: device.width + 'px',
+    }))
+      root.style.setProperty('--chat-' + k, v)
+    root.classList.toggle('less-motion', device.reduce)
+    root.classList.toggle('dense', device.dense)
+    root.classList.toggle('high-contrast', device.contrast)
+  }, [device])
+  const protect = !!(
+    device.confirmClose &&
+    page === 'thread' &&
+    state?.runs.some((r) => r.thread === current && ['queued', 'starting', 'running'].includes(r.phase))
+  )
+  useEffect(() => {
+    if (mac) {
+      void mac.postMessage({ confirmClose: protect }).catch(() => {})
+      return
+    }
+    if (!protect) return
+    const before = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = true
+    }
+    window.addEventListener('beforeunload', before)
+    return () => window.removeEventListener('beforeunload', before)
+  }, [protect])
   function edit(s: Sheet | null) {
     warn('')
     setSheet(s)
@@ -252,7 +354,7 @@ function App() {
     // Focusing a neighboring surface is not a navigation: do not dismiss its just-opened sheet.
     history.replaceState(null, '', '#' + target + '/' + encodeURIComponent(id))
     limit.current = 100
-    navigate({ page: target, current: id })
+    navigate({ page: target, current: id, focus: undefined })
     warn('')
     void refresh()
   }
@@ -301,6 +403,7 @@ function App() {
         page,
         sheet,
         current,
+        focus,
         showThreads,
         go,
         edit,
@@ -314,6 +417,7 @@ function App() {
         },
       }}
     >
+      <Notifications connected={connected} />
       {page === 'setup' ? (
         <Setup connected={connected} />
       ) : (

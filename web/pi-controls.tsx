@@ -1,3 +1,5 @@
+import { forThread } from '../shared/preferences.ts'
+import { useDevice, matches } from './preferences.ts'
 import { chatCommands } from '../shared/plugins.ts'
 import { navigationCommands } from './navigation.tsx'
 import { useEffect, useState, type KeyboardEvent } from 'react'
@@ -9,7 +11,7 @@ import type { PiCatalog } from '../shared/pi.ts'
 
 let cached: PiCatalog | undefined
 let loading: Promise<PiCatalog> | undefined
-function usePi() {
+export function usePi() {
   const { state } = useOrbit()
   const [data, set] = useState(cached)
   const [problem, error] = useState(false)
@@ -43,7 +45,8 @@ function usePi() {
 
 export function ModelDialog({ thread }: { thread: Thread }) {
   const { data, problem, busy, reload } = usePi()
-  const { edit, execute, busy: saving } = useOrbit()
+  const { state, edit, execute, busy: saving } = useOrbit()
+  const inherited = forThread(state, { ...thread, model: null }).model
   const [query, set] = useState('')
   const options =
     data?.models.filter((m) => (m.key + ' ' + m.name).toLowerCase().includes(query.trim().toLowerCase())) ??
@@ -74,8 +77,8 @@ export function ModelDialog({ thread }: { thread: Thread }) {
           onClick={() => void save(null)}
         >
           <div>
-            <b>Pi 기본 모델</b>
-            <small>{data?.defaultModel || '기본 설정 사용'}</small>
+            <b>상위 설정 따르기</b>
+            <small>{inherited || data?.defaultModel || 'Pi 기본 모델'}</small>
           </div>
           {!thread.model && <Check />}
         </button>
@@ -242,12 +245,27 @@ export function AgentPreferences() {
 
 type Command = { key: string; title: string; run: () => void }
 export function useComposer(thread: Thread, draft: string, replace: (s: string) => void, disabled: boolean) {
-  const { state, edit, go, execute, showThreads } = useOrbit()
+  const { state, edit, go, execute, showThreads, sheet } = useOrbit()
   const { data } = usePi()
   const pi = state.mode === 'pi'
   const [index, move] = useState(0)
   const [closed, hide] = useState('')
   const slash = draft.startsWith('/') && !/\s/.test(draft) && draft !== closed && !disabled
+  useEffect(() => {
+    if (disabled || sheet || (draft && draft !== '/')) return
+    function quick(e: globalThis.KeyboardEvent) {
+      if (
+        !matches(e, 'quick') ||
+        (e.target instanceof Element && e.target.closest('input,[contenteditable],.browser-panel,.xterm'))
+      )
+        return
+      e.preventDefault()
+      hide('')
+      replace(slash ? '' : '/')
+    }
+    window.addEventListener('keydown', quick)
+    return () => window.removeEventListener('keydown', quick)
+  }, [disabled, sheet, draft, slash, replace])
   const query = draft.slice(1).toLowerCase()
   const running =
     state.runs.find(
@@ -282,6 +300,9 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
     })
   add('help', '슬래시 명령어 보기', () => replace('/'))
   add('status', '사용량과 현재 설정', () => (pi ? usage() : go('settings')))
+  const { templates } = useDevice()
+  for (const item of templates)
+    list.push({ key: '내:' + item.name, title: item.text.slice(0, 70), run: () => replace(item.text) })
   const reserved = new Set(list.map((c) => c.key))
   if (pi && thread.kind !== 'room')
     for (const c of data?.commands ?? []) {
@@ -330,7 +351,7 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
     }
     return false
   }
-  const active = thread.model || data?.defaultModel
+  const active = forThread(state, thread).model || data?.defaultModel
   const label =
     data?.models.find((m) => m.key === active)?.name ||
     active?.split('/').slice(1).join('/') ||

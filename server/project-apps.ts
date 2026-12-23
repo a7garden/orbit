@@ -75,6 +75,32 @@ export class ProjectApps {
     if (error) throw new InputError(error)
     return view.items
   }
+  trash() {
+    return this.#db
+      .prepare('SELECT id,project,app,action,name,revision,removed FROM page_trash ORDER BY removed DESC')
+      .all() as unknown as (WorkPage & { removed: number })[]
+  }
+  recover(id: string, revision: string, purge: boolean) {
+    const row = this.#db.prepare('SELECT * FROM page_trash WHERE id=? AND revision=?').get(id, revision)
+    if (!row) throw new InputError('이미 처리된 항목입니다.')
+    if (!purge) {
+      const { action } = this.#resolve(String(row.project), String(row.app), String(row.action))
+      if (JSON.stringify(action) !== row.definition)
+        throw new InputError('삭제할 때의 앱 버전과 구성이 필요합니다.')
+      this.#db
+        .prepare(
+          `INSERT INTO project_pages(id,project,app,action,name,revision,items)
+        SELECT id,project,app,action,name,?,items FROM page_trash WHERE id=?`,
+        )
+        .run(randomUUID(), id)
+      if (action.kind === 'records') {
+        const restored = this.#stored(id)
+        recordLinks(this.#db, restored, action, restored.items, true)
+      }
+    }
+    this.#db.prepare('DELETE FROM page_trash WHERE id=?').run(id)
+    return id
+  }
   pages(project?: string) {
     return this.#db
       .prepare(
@@ -149,6 +175,12 @@ export class ProjectApps {
           page,
           this.#resolve(page.project, page.app, page.action).app.actions.filter((a) => a.kind === 'records'),
         )
+      this.#db
+        .prepare(
+          `INSERT INTO page_trash(id,project,app,action,name,revision,items,definition,removed)
+        SELECT id,project,app,action,name,?,items,?,? FROM project_pages WHERE id=?`,
+        )
+        .run(randomUUID(), JSON.stringify(page.definition), Date.now(), c.id)
       this.#db.prepare('DELETE FROM project_pages WHERE id=?').run(c.id)
       return c.id
     }

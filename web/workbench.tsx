@@ -1,6 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { openingSurface } from '../shared/preferences.ts'
+import {
+  binding,
+  keyLabel,
+  lastSurface,
+  requestedSurface,
+  opened,
+  chooseSurface,
+  matches,
+  currentDevice,
+} from './preferences.ts'
 import { createPortal } from 'react-dom'
-import { Minimize2, Maximize2, PanelLeft, PanelRight, Plus, X } from 'lucide-react'
+import { MessageSquare, Search, Minimize2, Maximize2, PanelLeft, PanelRight, Plus, X } from 'lucide-react'
 import { Icon, useOrbit } from './ui.tsx'
 import { ProjectMark } from './marks.tsx'
 import { preference, mac } from './device.tsx'
@@ -116,20 +127,78 @@ export function WindowTabs({
   )
 }
 
+function SurfacePrompt({ name, choose }: { name: string; choose: (terminal: boolean) => void }) {
+  const popup = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    const dialog = popup.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  return (
+    <dialog
+      ref={popup}
+      aria-labelledby="surface-title"
+      onCancel={(e) => {
+        e.preventDefault()
+        choose(false)
+      }}
+    >
+      <h2 id="surface-title">{name} 열기</h2>
+      <p>어느 쪽을 선택해도 같은 Pi 대화에서 이어집니다.</p>
+      <div className="actions">
+        <button onClick={() => choose(false)}>채팅으로 열기</button>
+        <button onClick={() => choose(true)}>터미널로 열기</button>
+      </div>
+    </dialog>
+  )
+}
 export function Workbench({
   thread,
   project,
   controls,
   children,
 }: Target & { controls: HTMLDivElement | null; children: ReactNode }) {
-  const { sheet } = useOrbit()
+  const { sheet, state, edit, focus } = useOrbit()
+  const initialSurface = () =>
+    thread && !focus
+      ? openingSurface(state, thread, lastSurface(thread.id), requestedSurface(thread.id))
+      : ('chat' as const)
+  const [initial] = useState(initialSurface)
+  const [owner, setOwner] = useState(thread?.id)
+  const startTerminal = initial === 'terminal'
+  const [choosing, ask] = useState(initial === 'ask')
   const enabled = !!(thread || project)
   const home: Tool = thread ? 'info' : 'files'
   const [panel, setPanel] = useState<Tool | null>(() =>
-    !enabled || innerWidth < 1100 || preference('panel') === 'off' ? null : home,
+    startTerminal ? 'terminal' : !enabled || innerWidth < 1100 || preference('panel') === 'off' ? null : home,
   )
-  const [wide, expand] = useState(false)
-  const [retained, keep] = useState<Tool[]>([])
+  const [wide, expand] = useState(startTerminal)
+  const [retained, keep] = useState<Tool[]>(startTerminal ? ['terminal'] : [])
+  // The workspace stays mounted across tab changes. Reset thread-bound state before any
+  // retained socket can render under a different conversation.
+  if (owner !== thread?.id) {
+    const surface = initialSurface()
+    const terminal = surface === 'terminal'
+    setOwner(thread?.id)
+    ask(surface === 'ask')
+    expand(terminal)
+    keep(terminal ? ['terminal'] : [])
+    setPanel(
+      terminal ? 'terminal' : !enabled || innerWidth < 1100 || preference('panel') === 'off' ? null : home,
+    )
+  }
+  useEffect(() => {
+    if (thread) opened(thread.id)
+  }, [thread?.id])
+  useEffect(() => {
+    if (!focus) return
+    expand(false)
+    setPanel(null)
+  }, [focus])
+  useEffect(() => {
+    if (!thread || thread.archived || focus || choosing) return
+    chooseSurface(thread.id, panel === 'terminal' ? 'terminal' : 'chat')
+  }, [thread?.id, thread?.archived, panel, focus, choosing])
   const frame = useRef<HTMLDivElement>(null)
   const [width, size] = useState(() => Number(preference('width')) || 314)
   const [toolWidth, sizeTool] = useState(() => Number(preference('toolWidth')) || 500)
@@ -159,13 +228,26 @@ export function Workbench({
     if (item && 'retain' in item && item.retain)
       keep((ids) => (ids.includes(item.id) ? ids : [...ids, item.id]))
     if (!tab) expand(false)
+    if (thread && tab === 'terminal') chooseSurface(thread.id, 'terminal')
     setPanel(tab)
     if (innerWidth >= 1100) preference('panel', tab ? 'on' : 'off')
   }
   useEffect(() => {
-    if (!enabled || sheet) return
+    if (!enabled || sheet || choosing) return
     function key(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
+      if (thread && !thread.archived && matches(e, 'surface')) {
+        e.preventDefault()
+        if (panel === 'terminal') select(null)
+        else {
+          select('terminal')
+          expand(true)
+        }
+      }
+      if (thread && !thread.archived && matches(e, 'browser')) {
+        e.preventDefault()
+        select('browser')
+      }
+      if (matches(e, 'panel')) {
         e.preventDefault()
         select(panel ? null : home)
       }
@@ -174,15 +256,31 @@ export function Workbench({
     }
     function open(e: Event) {
       const id = (e as CustomEvent).detail
-      if (available.some((a) => 'slash' in a && a.id === id)) select(id)
+      if (available.some((a) => ('slash' in a || id === 'files') && a.id === id)) select(id)
     }
+    function reveal() {
+      expand(false)
+      setPanel(null)
+    }
+    window.addEventListener('orbit-refocus', reveal)
     window.addEventListener('orbit-panel', open)
     window.addEventListener('keydown', key)
     return () => {
       window.removeEventListener('keydown', key)
+      window.removeEventListener('orbit-refocus', reveal)
       window.removeEventListener('orbit-panel', open)
     }
-  }, [enabled, sheet, panel, home, thread?.archived, !!project])
+  }, [enabled, sheet, panel, home, thread?.id, thread?.archived, !!project, choosing])
+  function confirmEnd(id: Tool) {
+    return (
+      !(
+        id === 'terminal' &&
+        thread &&
+        currentDevice().confirmClose &&
+        state.runs.some((r) => r.thread === thread.id && ['running', 'starting', 'queued'].includes(r.phase))
+      ) || confirm('터미널 연결을 닫을까요? 실행 중인 작업은 계속됩니다.')
+    )
+  }
   function resize(next: number) {
     const px = Math.round(Math.max(285, Math.min(next, room - 365)))
     if (isTool) sizeTool(px)
@@ -192,10 +290,32 @@ export function Workbench({
   const dockWidth = Math.max(285, Math.min(room - 365, isTool ? toolWidth : width))
   return (
     <div className={'stage' + (panel ? ' showing' : '') + (wide ? ' expanded' : '')} ref={frame}>
+      {choosing && thread && !focus && !thread.archived && (
+        <SurfacePrompt
+          name={thread.name}
+          choose={(terminal) => {
+            ask(false)
+            if (terminal) {
+              select('terminal')
+              expand(true)
+            }
+          }}
+        />
+      )}
       {controls &&
         enabled &&
         createPortal(
           <>
+            {thread && (
+              <Icon label="현재 대화에서 찾기" onClick={() => edit({ kind: 'search', thread: thread.id })}>
+                <Search />
+              </Icon>
+            )}
+            {thread && panel === 'terminal' && (
+              <Icon label="채팅으로 전환" onClick={() => select(null)}>
+                <MessageSquare />
+              </Icon>
+            )}
             {actions.map(({ id, title }) => {
               const Symbol = webHost.get('panel', id).icon
               const held = retained.includes(id)
@@ -212,7 +332,7 @@ export function Workbench({
               )
             })}
             <Icon
-              label={panel ? '우측 패널 닫기 (⌘J)' : '우측 패널 열기 (⌘J)'}
+              label={(panel ? '우측 패널 닫기' : '우측 패널 열기') + ' (' + keyLabel(binding('panel')) + ')'}
               aria-pressed={!!panel}
               onClick={() => select(panel ? null : home)}
             >
@@ -274,6 +394,18 @@ export function Workbench({
                 )
               })}
             </div>
+            {panel === 'terminal' && (
+              <Icon
+                label="터미널 연결 종료"
+                onClick={() => {
+                  if (!confirmEnd('terminal')) return
+                  keep((ids) => ids.filter((id) => id !== 'terminal'))
+                  select(null)
+                }}
+              >
+                <X />
+              </Icon>
+            )}
             <Icon
               className="icon enlarge"
               label={wide ? '분할 보기' : '패널 확대'}
@@ -299,6 +431,7 @@ export function Workbench({
                   project,
                   select,
                   close: () => {
+                    if (!confirmEnd(id)) return
                     keep((ids) => ids.filter((t) => t !== id))
                     if (panel === id) select(null)
                   },

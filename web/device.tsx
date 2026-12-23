@@ -16,7 +16,28 @@ import {
 import { useOrbit } from './ui.tsx'
 
 type Action =
-  'revision' | 'apply-update' | 'folder' | 'accessibility' | 'screen' | 'driver' | { grip: [number, number] }
+  | { confirmClose: boolean }
+  | { backgroundAlerts: string }
+  | { badge: number }
+  | {
+      notify: {
+        title: string
+        body: string
+        sound: boolean
+        thread?: string
+        run?: string
+        approval?: boolean
+      }
+    }
+  | { exportConversation: string }
+  | 'request-notifications'
+  | 'revision'
+  | 'apply-update'
+  | 'folder'
+  | 'accessibility'
+  | 'screen'
+  | 'driver'
+  | { grip: [number, number] }
 type Bridge = { postMessage: (action: Action) => Promise<unknown> }
 export const mac = (window as Window & { webkit?: { messageHandlers?: { orbitMac?: Bridge } } }).webkit
   ?.messageHandlers?.orbitMac

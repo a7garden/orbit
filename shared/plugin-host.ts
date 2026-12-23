@@ -24,6 +24,7 @@ type Slot =
     }
   | { slot: 'app' | 'kind' | 'socket' }
   | { slot: 'tool'; id: CodingTool }
+  | { slot: 'tool'; id: 'orbit_mcp'; access: 'mcp' }
   | { slot: 'tool'; id: PageTool; access: Exclude<PageAccess, 'off'> }
 export type Contribution = Slot & { id: string }
 export type Plugin = {

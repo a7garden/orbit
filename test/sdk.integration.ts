@@ -4,12 +4,13 @@ import { join } from 'node:path'
 import { once, EventEmitter } from 'node:events'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { backupCommand } from '../server/backups.ts'
+import { backupCommand } from '../server/snapshot-cli.ts'
 import { digest } from '../server/plugin-sdk.ts'
 import { pluginPackage } from '../plugins/records/contract.ts'
 import { LocalPi } from '../server/local-pi.ts'
 import { makePreview, previewReply } from '../server/preview.ts'
 import { Workspace } from '../workspace.ts'
+import { connectors, inspectConnector } from '../server/connections.ts'
 import { Engine } from '../server/engine.ts'
 
 test(
@@ -270,10 +271,33 @@ test(
     const calls: { name: string; args: object }[] = []
     const exposed: string[][] = []
     const replies: string[] = []
+    const mcpCalls: unknown[] = []
     const server = createServer(async (req, res) => {
       let input = ''
       for await (const part of req) input += part
       const body = JSON.parse(input)
+      if (req.url === '/mcp') {
+        if (!body.id) {
+          res.writeHead(202)
+          res.end()
+          return
+        }
+        if (body.method === 'tools/call') mcpCalls.push(body.params)
+        const result =
+          body.id === 1
+            ? { protocolVersion: '2025-06-18' }
+            : body.id === 2
+              ? {
+                  tools: [
+                    { name: 'lookup', annotations: { readOnlyHint: true } },
+                    { name: 'write', annotations: { destructiveHint: true } },
+                  ],
+                }
+              : { content: [{ type: 'text', text: 'MCP response verified' }] }
+        res.setHeader('content-type', 'application/json')
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, result }))
+        return
+      }
       counts.push(body.tools?.length ?? 0)
       history.push(body.messages.length)
       exposed.push((body.tools ?? []).map((t: { function: { name: string } }) => t.function.name))
@@ -487,6 +511,40 @@ test(
       await send('off')
       assert.equal(runtime.idleWorker(db.target(bot).session!), pid)
       assert.deepEqual(exposed.at(-1), [])
+      const url = 'http://127.0.0.1:' + address.port + '/mcp'
+      mkdirSync(join(folder, '.pi'), { recursive: true })
+      writeFileSync(
+        join(folder, '.pi', 'mcp.json'),
+        JSON.stringify({ mcpServers: { local: { url, exposure: 'direct' } } }),
+      )
+      const root = db.project('Test').folder
+      const serverInfo = (await connectors(root))[0]
+      const available = (await inspectConnector(root, 'local', url)).available
+      assert.deepEqual(
+        available.map((t) => t.name),
+        ['lookup'],
+      )
+      const input = {
+        thread: bot,
+        revision: serverInfo.revision!,
+        tool: 'lookup',
+        signature: available[0].signature,
+        arguments: { query: 'exact' },
+        prompt: 'Check local lookup',
+      }
+      await assert.rejects(engine.askConnector('Test', 'local', url, input), /읽기/)
+      db.execute({ type: 'project.tools', project: 'Test', enabled: ['read'] })
+      const done = once(events, 'answer', { signal: AbortSignal.timeout(15000) })
+      calls.push({ name: 'orbit_mcp', args: {} }, { name: 'orbit_mcp', args: {} })
+      await engine.askConnector('Test', 'local', url, input)
+      const [run] = await done
+      assert.equal(run.phase, 'done')
+      assert.deepEqual(exposed.at(-1), ['orbit_mcp'])
+      assert.ok(replies.some((t) => t.includes('MCP response verified')))
+      assert.deepEqual(mcpCalls, [{ name: 'lookup', arguments: { query: 'exact' } }])
+      await send('off')
+      assert.deepEqual(exposed.at(-1), ['read'])
+      assert.ok(db.view('pi').usage?.[bot]?.models?.['offline/orbit-model'])
     } finally {
       await engine.close()
       db.close()

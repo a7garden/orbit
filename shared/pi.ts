@@ -18,7 +18,9 @@ export const quotaWindow = z.strictObject({
 export const quotaInfo = z.array(quotaWindow).min(1).max(2)
 export type QuotaWindow = z.infer<typeof quotaWindow>
 export type AccountUsage = { at: number; windows: QuotaWindow[] }
+export type TokenTotals = { input: number; output: number; total: number }
 export type SessionUsage = {
+  models?: Record<string, TokenTotals>
   model: string
   total: number
   input: number

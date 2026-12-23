@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { policyCommands, type HostPolicy, type Override } from './preferences.ts'
 import { codingTools, pageAccess, type PageAccess, type CodingTool } from './plugins.ts'
 import { modelKey, type AccountUsage, type SessionUsage } from './pi.ts'
 
@@ -90,6 +91,11 @@ export const command = z.discriminatedUnion('type', [
     prompt: z.string().trim().min(1).max(4000),
     app: appKey.optional(),
   }),
+  ...policyCommands,
+  z.strictObject({ type: z.literal('trash.restore'), id, revision: id }),
+  z.strictObject({ type: z.literal('trash.purge'), id, revision: id }),
+  z.strictObject({ type: z.literal('session.archive'), id, archived: z.boolean() }),
+  z.strictObject({ type: z.literal('run.delegate'), id, thread: id, prompt, request: id }),
   z.strictObject({
     type: z.literal('plugin.install'),
     project: name,
@@ -180,6 +186,7 @@ export const command = z.discriminatedUnion('type', [
     roomRevision: id.optional(),
   }),
   automation,
+  z.strictObject({ type: z.literal('automation.archive'), id, archived: z.boolean() }),
   z.strictObject({ type: z.literal('automation.pause'), id, paused: z.boolean() }),
   z.strictObject({ type: z.literal('automation.run'), id, request: id }),
   z.strictObject({
@@ -196,6 +203,7 @@ export type AutomationInput = z.infer<typeof automation>
 export type Group = { id: string; instructions: string; parent: string | null }
 export type Pack = Pick<Group, 'id' | 'instructions'>
 export type Project = {
+  policy?: Override
   codingTools?: CodingTool[]
   pageAccess?: PageAccess
   icon?: string | null
@@ -205,6 +213,7 @@ export type Project = {
   packs: string[]
 }
 export type Thread = {
+  policy?: Override
   main?: number
   model?: string | null
   id: string
@@ -224,14 +233,20 @@ export type Automation = {
   name: string
   prompt: string
   schedule: Schedule
+  archived?: number
   approval: number
   paused: number
   due: number | null
 }
 export type Phase =
   'approval' | 'queued' | 'starting' | 'running' | 'done' | 'failed' | 'cancelled' | 'rejected' | 'uncertain'
+export type AlertRun = Pick<Run, 'id' | 'thread' | 'title' | 'prompt' | 'phase' | 'automation' | 'resume_at'>
 export type ThreadPreview = Pick<Run, 'thread' | 'created' | 'phase' | 'prompt' | 'title'>
 export type Run = {
+  isolated?: 'event' | 'studio' | null
+  connector?: number
+  parent_run?: string | null
+  depth?: number
   round_id?: string | null
   speaker?: string | null
   speaker_name?: string | null
@@ -264,6 +279,7 @@ export type HostTools = {
 export type Progress = { text: string; tool: string | null; actions: number }
 export type FileListView = { entries: { name: string; folder: boolean }[]; truncated: boolean }
 export type View = {
+  policy?: HostPolicy
   release?: { version: string; revision: string }
   autoContinue?: boolean
   intelligence?: boolean
@@ -277,9 +293,11 @@ export type View = {
   groups: Group[]
   packs: Pack[]
   pages?: WorkPage[]
+  trash?: (WorkPage & { removed: number })[]
   projects: Project[]
   threads: Thread[]
   latest?: ThreadPreview[]
+  completed?: AlertRun[]
   automations: Automation[]
   runs: Run[]
 }

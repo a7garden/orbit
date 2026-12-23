@@ -14,6 +14,7 @@ export function attachPanels(
   deployment?: import('./deployment.ts').Deployment,
 ) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 })
+  let terminals = 0
   const authority = '127.0.0.1:' + port
   server.on('upgrade', (req, socket, head) => {
     const parsed = /^\/api\/([a-z][a-z0-9-]*)\/([\da-f-]{36})$/.exec(req.url ?? '')
@@ -40,13 +41,20 @@ export function attachPanels(
       return
     }
     sockets.handleUpgrade(req, socket, head, (ws) => {
+      ws.on('error', () => ws.terminate())
+      if (parsed[1] === 'console') {
+        if (terminals >= db.policy().terminalLimit) return ws.close(1013, 'terminal limit')
+        terminals++
+        ws.once('close', () => {
+          terminals--
+        })
+      }
       if (deployment) {
         deployment.panels++
         ws.once('close', () => {
           deployment.panels--
         })
       }
-      ws.on('error', () => ws.terminate())
       void attach({ ws, id, port, manualOnly, browser }).catch(() => ws.close(1011))
     })
   })

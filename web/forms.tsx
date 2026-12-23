@@ -1,3 +1,6 @@
+import { forThread } from '../shared/preferences.ts'
+import { SearchMessages, Delegate } from './search.tsx'
+import { openAs, surfaceValue } from './preferences.ts'
 import { RoomForm } from './rooms.tsx'
 import { ModelDialog, Usage } from './pi-controls.tsx'
 import { useState, type FormEvent } from 'react'
@@ -60,6 +63,8 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
   const { state, edit, go, execute } = useOrbit()
   const [confirmArchive, confirm] = useState(false)
   const [botName, setBotName] = useState('')
+  if (s.kind === 'search') return <SearchMessages thread={s.thread} initial={s.query} />
+  if (s.kind === 'delegate') return <Delegate run={s.run} />
   if (s.kind === 'room') return <RoomForm room={s.room} initial={s.initial} />
   if (s.kind === 'model') return <ModelDialog thread={s.thread} />
   if (s.kind === 'usage')
@@ -273,7 +278,19 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
               <small>기존 봇 대화와 분리된 새 Pi 세션을 사용합니다.</small>
             </label>
           )}
-          <Name label="대화 이름" placeholder="예: 입력 처리 개선" />
+          <Name
+            label="대화 이름"
+            placeholder="예: 입력 처리 개선"
+            value={state.policy?.autoTitle ? '새 세션' : undefined}
+          />
+          <label>
+            열기 방식
+            <select name="surface" defaultValue={s.surface ?? ''}>
+              <option value="">설정 따르기</option>
+              <option value="chat">채팅으로 열기</option>
+              <option value="terminal">터미널로 열기</option>
+            </select>
+          </label>
         </>
       )
   }
@@ -324,6 +341,11 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
     }
     const id = await execute(command)
     if (!id) return
+    const surface = surfaceValue(field(data, 'surface'))
+    if (s.kind === 'session') {
+      const project = state.projects.find((p) => p.id === (s.project || field(data, 'project')))
+      openAs(id, surface ?? project?.policy?.surface ?? state.policy?.surface ?? 'chat')
+    }
     if (s.kind === 'staff' && s.inviteToRoom) edit({ kind: 'room', initial: [s.inviteToRoom, id] })
     else if (s.kind === 'session' || s.kind === 'staff') go('thread', id)
     else if (s.kind === 'project' && s.project) edit(null)
@@ -358,6 +380,9 @@ function AutomationForm({ sheet: s }: { sheet: Extract<Sheet, { kind: 'automatio
   const when = a?.schedule
   const [kind, set] = useState<Schedule['kind']>(when?.kind ?? 'weekdays')
   const [approval, ask] = useState(a ? !!a.approval : true)
+  const [owner, pick] = useState(a?.thread ?? s.thread ?? employees[0]?.id)
+  const selected = employees.find((t) => t.id === owner)
+  const required = state.policy?.requireApproval || (selected && forThread(state, selected).approve)
   const time = when && when.kind !== 'once' && when.kind !== 'manual' ? when.at : '09:00'
   const date = when?.kind === 'once' ? new Date(when.at + 32400000).toISOString().slice(0, 16) : ''
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -397,7 +422,7 @@ function AutomationForm({ sheet: s }: { sheet: Extract<Sheet, { kind: 'automatio
           <Name label="업무 이름" value={a?.name} placeholder="예: 일일 업무 보고" />
           <label>
             담당 봇
-            <select name="thread" required defaultValue={a?.thread ?? s.thread}>
+            <select name="thread" required value={owner} onChange={(e) => pick(e.target.value)}>
               {employees.map((t) => (
                 <option value={t.id} key={t.id}>
                   {t.name}
@@ -466,11 +491,31 @@ function AutomationForm({ sheet: s }: { sheet: Extract<Sheet, { kind: 'automatio
             <input type="checkbox" checked={approval} onChange={(e) => ask(e.target.checked)} />
             실행 전 받은함에서 승인받기
           </label>
-          {!approval && <small>담당 봇에게 승인 없이 바로 요청을 보냅니다.</small>}
+          {required ? (
+            <small>상위 설정에 따라 항상 승인이 필요합니다.</small>
+          ) : (
+            !approval && <small>담당 봇에게 승인 없이 바로 요청을 보냅니다.</small>
+          )}
           {a && (
             <small>저장하면 이 자동화의 대기 중인 요청이 취소됩니다. 이미 시작한 작업은 계속됩니다.</small>
           )}
           <Save label={a ? '변경 저장' : '자동화 만들기'} />
+          {a && (
+            <button
+              type="button"
+              onClick={async () => {
+                if (
+                  confirm(
+                    a.name + ' 자동화를 보관할까요? 대기 중인 요청을 취소하고 기존 기록은 보존합니다.',
+                  ) &&
+                  (await execute({ type: 'automation.archive', id: a.id, archived: true }))
+                )
+                  edit(null)
+              }}
+            >
+              자동화 보관
+            </button>
+          )}
         </form>
       )}
     </Dialog>

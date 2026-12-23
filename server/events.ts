@@ -44,7 +44,7 @@ export class EventHub {
   rules(project: string): Subscription[] {
     return this.#db
       .prepare(
-        `SELECT s.*,e.status AS last,p.at AS at FROM event_rules s LEFT JOIN event_effects e ON e.rule=s.id AND e.event=(SELECT MAX(event) FROM event_effects WHERE rule=s.id) LEFT JOIN project_events p ON p.seq=e.event WHERE s.project=? ORDER BY s.rowid DESC`,
+        `SELECT s.*,coalesce(r.phase,e.status) AS last,p.at AS at FROM event_rules s LEFT JOIN event_effects e ON e.rule=s.id AND e.event=(SELECT MAX(event) FROM event_effects WHERE rule=s.id) LEFT JOIN runs r ON r.id=e.run LEFT JOIN project_events p ON p.seq=e.event WHERE s.project=? ORDER BY s.rowid DESC`,
       )
       .all(project)
       .map((row) => ({
@@ -207,7 +207,7 @@ export class EventHub {
             status = 'pending'
           else {
             run = this.#bot(project, rule, event)
-            status = effect.approval ? 'approval' : 'queued'
+            status = String(this.#db.prepare('SELECT phase FROM runs WHERE id=?').get(run)!.phase)
           }
         } else {
           if (effect.page === subject || this.#checkTarget(project, rule) !== sub.target)

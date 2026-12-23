@@ -1,3 +1,4 @@
+import { WebLink } from './links.tsx'
 import { Interactive } from './intelligence.tsx'
 import { parseWidget } from '../shared/intelligence.ts'
 import { Fragment, memo, useEffect, useState, type ReactNode } from 'react'
@@ -123,7 +124,7 @@ function blocks(tokens: Token[], depth = 0, interactive = false): ReactNode {
       case 'link':
         return (
           <span className="answer-link" title={t.href}>
-            {inner()}
+            <WebLink href={t.href}>{inner()}</WebLink>
             {t.href !== t.text && <CopyText label="링크 복사" text={t.href} />}
           </span>
         )

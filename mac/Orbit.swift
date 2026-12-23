@@ -1,5 +1,6 @@
 import AppKit
 import WebKit
+import UserNotifications
 import UniformTypeIdentifiers
 
 // Keep native window buttons, full-screen and the system window manager. Only the
@@ -23,7 +24,7 @@ private final class OrbitWindow: NSWindow {
 
 @main
 @MainActor
-final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
+final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate {
     private var window: OrbitWindow!
     private var webView: WKWebView!
     private var address: URL!
@@ -34,9 +35,31 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
     private var permissionDrop: PermissionDrop?
     private let update = AppUpdate()
     private var reopening = false
+    private var confirmClose = false
 
     static func main() {
         let app = NSApplication.shared
+        if let action = CommandLine.arguments.dropFirst().first,
+           ["--background-alert", "--notification-status"].contains(action) {
+            app.setActivationPolicy(.prohibited)
+            Task { @MainActor in
+                let center = UNUserNotificationCenter.current()
+                let permission = await center.notificationSettings().authorizationStatus
+                if action == "--notification-status" {
+                    print(permission == .authorized ? "authorized" : permission == .notDetermined ? "not-requested" : "unavailable")
+                    exit(0)
+                }
+                guard permission == .authorized else { exit(2) }
+                guard let data = try? FileHandle.standardInput.read(upToCount: 2048),
+                      let request = Notices.request(data) else { exit(3) }
+                do {
+                    try await center.add(request)
+                    exit(0)
+                } catch { exit(4) }
+            }
+            app.run()
+            return
+        }
         let delegate = Orbit()
         app.delegate = delegate
         app.setActivationPolicy(.regular)
@@ -45,6 +68,7 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let args = CommandLine.arguments
+        UNUserNotificationCenter.current().delegate = self
         var port = 47821
         if let i = args.firstIndex(of: "--port"), i + 1 < args.count,
            let value = Int(args[i + 1]), (1024...65535).contains(value) {
@@ -86,6 +110,7 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         let size = NSRect(x: 0, y: 0, width: 1180, height: 780)
         window = OrbitWindow(contentRect: size, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
+        window.delegate = self
         window.title = "orbit"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -145,9 +170,78 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
             reply(true, nil)
             return
         }
+        if let data = message.body as? [String: Any] {
+            if let settings = data["backgroundAlerts"] as? String {
+                guard address.port == 47821, update.installed, settings.utf8.count <= 131072 else { reply(false, nil); return }
+                let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".orbit/mac-alerts.json")
+                do {
+                    if settings.isEmpty {
+                        if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+                    } else {
+                        try Data(settings.utf8).write(to: file, options: .atomic)
+                        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+                    }
+                    reply(true, nil)
+                } catch { reply(false, nil) }
+                return
+            }
+            if let protect = data["confirmClose"] as? Bool {
+                confirmClose = protect
+                reply(true, nil)
+                return
+            }
+            if let count = data["badge"] as? Int, count >= 0 {
+                Notices.badge(count, on: NSApp.dockTile)
+                reply(true, nil)
+                return
+            }
+            if let note = data["notify"] as? [String: Any],
+               let title = note["title"] as? String, let body = note["body"] as? String {
+                let content = UNMutableNotificationContent()
+                content.title = String(title.prefix(80))
+                content.body = String(body.prefix(180))
+                if note["sound"] as? Bool == true { content.sound = .default }
+                if let thread = UUID(uuidString: note["thread"] as? String ?? ""),
+                   let run = UUID(uuidString: note["run"] as? String ?? "") {
+                    content.userInfo = ["thread": thread.uuidString.lowercased(),
+                                        "run": run.uuidString.lowercased(),
+                                        "approval": note["approval"] as? Bool == true]
+                }
+                Task { @MainActor in
+                    let center = UNUserNotificationCenter.current()
+                    let settings = await center.notificationSettings()
+                    guard settings.authorizationStatus == .authorized else { reply(false, nil); return }
+                    do {
+                        try await center.add(UNNotificationRequest(identifier: UUID().uuidString,
+                                                                   content: content, trigger: nil))
+                        reply(true, nil)
+                    } catch { reply(false, nil) }
+                }
+                return
+            }
+            if let text = data["exportConversation"] as? String, window.attachedSheet == nil,
+               text.utf8.count <= 64 * 1024 * 1024 {
+                let panel = NSSavePanel()
+                panel.nameFieldStringValue = "orbit-conversation.json"
+                panel.allowedContentTypes = [.json]
+                panel.beginSheetModal(for: window) { result in
+                    guard result == .OK, let url = panel.url else { reply(false, nil); return }
+                    do {
+                        try Data(text.utf8).write(to: url, options: .atomic)
+                        reply(true, nil)
+                    } catch { reply(nil, "Save failed") }
+                }
+                return
+            }
+        }
         guard let action = message.body as? String else { reply(nil, "Invalid request"); return }
         // No URLs, paths, or commands from JavaScript. Only the owner can select a folder or grant access.
         switch action {
+        case "request-notifications":
+            Task { @MainActor in
+                let granted = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+                reply(granted == true, nil)
+            }
         case "revision":
             reply(update.installed && address.port == 47821 ? update.revision : nil, nil)
         case "apply-update":
@@ -156,7 +250,7 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
             reopening = true
             let prefix = "thread/"
             let fragment = webView.url?.fragment ?? ""
-            let id = fragment.hasPrefix(prefix) ? String(fragment.dropFirst(prefix.count)) : nil
+            let id = fragment.hasPrefix(prefix) ? fragment.dropFirst(prefix.count).split(separator: "/").first.map(String.init) : nil
             update.reopen(thread: id) { [weak self] opened in
                 self?.reopening = false
                 reply(opened, nil)
@@ -247,15 +341,77 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         webView.load(URLRequest(url: address, cachePolicy: .reloadIgnoringLocalCacheData))
     }
 
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard confirmClose && !reopening else { return true }
+        let alert = NSAlert()
+        alert.messageText = "작업 중인 Orbit 창을 닫을까요?"
+        alert.informativeText = "호스트에서 실행 중인 업무는 계속됩니다."
+        alert.addButton(withTitle: "취소")
+        alert.addButton(withTitle: "닫기")
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let window, window.isVisible else { return .terminateNow }
+        return windowShouldClose(window) ? .terminateNow : .terminateCancel
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { window.makeKeyAndOrderFront(nil) }
         return true
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completion: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completion([.banner, .sound])
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completion: @escaping () -> Void) {
+        let info = response.notification.request.content.userInfo
+        let thread = UUID(uuidString: info["thread"] as? String ?? "")?.uuidString.lowercased()
+        let run = UUID(uuidString: info["run"] as? String ?? "")?.uuidString.lowercased()
+        let approval = info["approval"] as? Bool == true
+        DispatchQueue.main.async { [weak self] in
+            defer { completion() }
+            guard let self else { return }
+            self.window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            if let thread, let run {
+                if self.webView.isLoading || self.webView.url == nil {
+                    let path = approval ? "#inbox" : "#thread/\(thread)/\(run)"
+                    if let url = URL(string: path, relativeTo: self.address) {
+                        self.webView.load(URLRequest(url: url.absoluteURL))
+                    }
+                    return
+                }
+                let js = approval
+                    ? "window.dispatchEvent(new CustomEvent('orbit-approval',{detail:'\(run)'}))"
+                    : "location.hash='thread/\(thread)/\(run)'"
+                self.webView.evaluateJavaScript(js)
+            } else { self.webView.evaluateJavaScript("location.hash='inbox'") }
+        }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        guard frame.isMainFrame, window.attachedSheet == nil else { completionHandler(false); return }
+        let alert = NSAlert()
+        alert.messageText = String(message.prefix(500))
+        alert.addButton(withTitle: "확인")
+        alert.addButton(withTitle: "취소")
+        alert.beginSheetModal(for: window) { result in completionHandler(result == .alertFirstButtonReturn) }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         let url = action.request.url
         let local = url?.scheme == address.scheme && url?.host == address.host && url?.port == address.port
+        if !local, action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
+           let url, ["https","http"].contains(url.scheme ?? ""), url.host != nil,
+           url.user == nil, url.password == nil {
+            NSWorkspace.shared.open(url)
+        }
         decisionHandler(local && action.targetFrame?.isMainFrame == true ? .allow : .cancel)
     }
 

@@ -9,7 +9,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { quotaInfo, type AccountUsage } from '../shared/pi.ts'
 import { usageMeter } from './pi-meter.ts'
-import { sessionStats, usageReset } from './pi-catalog.ts'
+import { modelUsage, sessionStats, usageReset } from './pi-catalog.ts'
 import type { Job, Reply } from './local-pi.ts'
 
 type Turn = Extract<Job, { type: 'turn' }>
@@ -54,7 +54,13 @@ export async function durableTurn(
     )
   const registry = createRegistry()
   const allowed = enabledTools(restricted, job.tools)
-  if (!restricted) installAgentTools(registry, [...allowed, ...(job.pageTools ?? [])], send, token)
+  if (!restricted)
+    installAgentTools(
+      registry,
+      [...allowed, ...(job.pageTools ?? []), ...(job.connector ? ['orbit_mcp'] : [])],
+      send,
+      token,
+    )
   const cwd = process.cwd()
   const harness = await Harness.open(
     await openNodeSqliteStorage(file),
@@ -154,6 +160,7 @@ export async function durableTurn(
     const result = await submission.wait(ctx)
     await watch.stop()
     const usage = await harness.usage(ctx)
+    const breakdown = modelUsage(Object.entries(usage.models))
     const tokens = Object.values(usage.models).reduce(
       (sum, m) => ({
         total: sum.total + m.totalTokens,
@@ -169,7 +176,7 @@ export async function durableTurn(
         provider === 'openai-codex' && failure?.reason === 'model_error'
           ? usageReset(failure.detail, quota?.windows ?? [])
           : undefined
-      const stats = sessionStats(model, { tokens, contextUsage: { contextWindow: capacity } })
+      const stats = sessionStats(model, { tokens, contextUsage: { contextWindow: capacity } }, breakdown)
       return {
         type: 'result',
         value: {
@@ -193,10 +200,14 @@ export async function durableTurn(
       .join('\n')
       .trim()
     render(answer)
-    const stats = sessionStats(model, {
-      tokens,
-      contextUsage: { contextWindow: capacity, tokens: message.usage.totalTokens || null },
-    })
+    const stats = sessionStats(
+      model,
+      {
+        tokens,
+        contextUsage: { contextWindow: capacity, tokens: message.usage.totalTokens || null },
+      },
+      breakdown,
+    )
     return {
       type: 'result',
       value: {

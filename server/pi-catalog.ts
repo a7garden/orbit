@@ -37,10 +37,36 @@ function natural(value: unknown) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0
 }
 
-export function sessionStats(model: string, stats: any): SessionUsage | undefined {
+export type Counts = {
+  input?: number
+  output?: number
+  cacheRead?: number
+  cacheWrite?: number
+  totalTokens?: number
+}
+export function modelUsage(entries: Iterable<[string, Counts]>, sdk = false) {
+  const sums = new Map<string, import('../shared/pi.ts').TokenTotals>()
+  for (const [model, c] of entries) {
+    const key = modelKey.safeParse(model).success ? model : 'unknown'
+    const row = sums.get(key) ?? { input: 0, output: 0, total: 0 }
+    row.input += natural(c.input)
+    row.output += natural(c.output)
+    row.total += sdk
+      ? natural(c.input) + natural(c.output) + natural(c.cacheRead) + natural(c.cacheWrite)
+      : natural(c.totalTokens)
+    sums.set(key, row)
+  }
+  return Object.fromEntries(sums)
+}
+export function sessionStats(
+  model: string,
+  stats: any,
+  models?: SessionUsage['models'],
+): SessionUsage | undefined {
   if (!stats?.tokens || !modelKey.safeParse(model).success) return
   return {
     model,
+    ...(models && Object.keys(models).length ? { models } : {}),
     total: natural(stats.tokens.total),
     input: natural(stats.tokens.input),
     output: natural(stats.tokens.output),

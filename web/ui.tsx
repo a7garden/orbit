@@ -1,3 +1,4 @@
+import { forThread } from '../shared/preferences.ts'
 import {
   createContext,
   useContext,
@@ -50,8 +51,10 @@ export type Sheet =
   | { kind: 'pack'; pack?: string }
   | { kind: 'group'; group?: Group; parent?: string }
   | { kind: 'project'; project?: Project; parent?: string }
-  | { kind: 'session'; project?: string }
+  | { kind: 'session'; project?: string; surface?: 'terminal' | 'chat' }
   | { kind: 'permissions'; enable: () => void }
+  | { kind: 'search'; thread?: string; query?: string }
+  | { kind: 'delegate'; run: Run }
   | { kind: 'switch' }
   | { kind: 'run'; id: string }
 
@@ -60,6 +63,7 @@ export const Context = createContext<{
   page: Page
   sheet: Sheet | null
   current?: string
+  focus?: string
   showThreads: () => void
   go: (page: Page, id?: string) => void
   edit: (sheet: Sheet | null) => void
@@ -276,6 +280,13 @@ export function Switcher() {
       click: () => go('group', g.id),
     })),
     {
+      id: 'search-contents',
+      group: '검색',
+      label: query ? '“' + query + '” 전체 대화에서 찾기' : '전체 대화 내용 검색',
+      icon: <Search />,
+      click: () => edit({ kind: 'search', query }),
+    },
+    {
       id: 'act-session',
       group: '만들기',
       label: '새 세션 시작',
@@ -413,6 +424,7 @@ export function Review({ run }: { run: Run }) {
     if (await execute({ type: 'run.review', id: run.id, revision: run.revision, decision })) edit(null)
   }
   const thread = state.threads.find((t) => t.id === run.thread)!
+  const grants = forThread(state, thread)
   return (
     <div className="review-box">
       {run.context && (
@@ -425,7 +437,18 @@ export function Review({ run }: { run: Run }) {
         </details>
       )}
       <div className="review-footer">
-        <p className="hint">승인 시 {thread.name} 기존 대화에서 실행 · 도구 제한 없음</p>
+        <p className="hint">
+          승인 시 {thread.name} · {run.isolated ? '별도 세션에서 실행' : '기존 대화에서 실행'} ·{' '}
+          {run.isolated
+            ? '도구 없음'
+            : run.connector
+              ? 'MCP 조회 1회만 허용'
+              : state.mode === 'preview'
+                ? '미리보기 · 외부 도구 없음'
+                : '코딩 도구: ' + (grants.tools.join(', ') || '없음')}
+          {run.native_app ? ' · Mac 앱 제어 요청' : ''}
+          {run.parent_run ? ' · 위임 ' + run.depth + '단계' : ''}
+        </p>
         <div className="actions">
           <button disabled={busy} onClick={() => void decide('reject')}>
             반려

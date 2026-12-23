@@ -1,7 +1,9 @@
+import { useDevice } from '../../web/preferences.ts'
+import { forThread } from '../../shared/preferences.ts'
 import { RoomEmpty, RoomHeader, useRecipients } from '../../web/rooms.tsx'
 import { useComposer } from '../../web/pi-controls.tsx'
 import { OfferCard } from '../bots/team.tsx'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowUp,
   ArrowUpRight,
@@ -30,8 +32,34 @@ export function subscribeDrafts(notify: () => void) {
 }
 
 export function Chat({ thread: t }: { thread: Thread }) {
-  const { state, execute, edit, busy, go, earlier, passive } = useOrbit()
-  const rows = state.runs.filter((r) => r.thread === t.id && r.phase !== 'approval' && r.phase !== 'rejected')
+  const { state, execute, edit, busy, go, earlier, focus, passive } = useOrbit()
+  const device = useDevice()
+  const [branch, setBranch] = useState('')
+  useEffect(() => {
+    if (!device.folder || !t.project) return
+    const project = t.project
+    const controller = new AbortController()
+    function refresh() {
+      void fetch('/api/project-branch?' + new URLSearchParams({ id: project }), {
+        signal: controller.signal,
+        headers: { 'X-Orbit-Client': '1' },
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => setBranch(data?.branch ?? ''))
+        .catch(() => {})
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => {
+      controller.abort()
+      window.removeEventListener('focus', refresh)
+    }
+  }, [device.folder, t.project])
+  const allowed = forThread(state, t)
+  const [newer, notify] = useState(false)
+  const rows = state.runs.filter(
+    (r) => r.thread === t.id && r.phase !== 'approval' && (r.phase !== 'rejected' || r.id === focus),
+  )
   const awaiting = state.runs.filter((r) => r.thread === t.id && r.phase === 'approval')
   const [draft, set] = useState(() => drafts.get(t.id)?.text || '')
   const [nativeApp, setNative] = useState<string | null>(() => drafts.get(t.id)?.nativeApp ?? null)
@@ -43,6 +71,23 @@ export function Chat({ thread: t }: { thread: Thread }) {
   }, [t.id, draft, nativeApp])
   const scroll = useRef<HTMLDivElement>(null)
   const sticky = useRef(true)
+  const changed = useRef('')
+  const position = useRef<{ height: number; top: number; count: number } | null>(null)
+  const first = useRef(true)
+  const targeted = focus && rows.some((r) => r.id === focus)
+  useLayoutEffect(() => {
+    const reveal = () => {
+      const turn = scroll.current?.querySelector<HTMLElement>('[data-turn="' + focus + '"]')
+      if (turn) {
+        sticky.current = false
+        turn.scrollIntoView({ block: 'center' })
+        turn.focus({ preventScroll: true })
+      }
+    }
+    if (targeted) reveal()
+    window.addEventListener('orbit-refocus', reveal)
+    return () => window.removeEventListener('orbit-refocus', reveal)
+  }, [targeted, focus])
   const input = useRef<HTMLTextAreaElement>(null)
   const disabled = !!t.paused || state.mode === 'offline'
   const nativeMissing = nativeApp !== null && (!nativeApp.trim() || !state.tools?.cuaReady)
@@ -81,14 +126,27 @@ export function Chat({ thread: t }: { thread: Thread }) {
   useLayoutEffect(() => {
     const view = scroll.current
     if (!view) return
+    const paginating = !!position.current
+    if (position.current && rows.length !== position.current.count) {
+      view.scrollTop = position.current.top + view.scrollHeight - position.current.height
+      position.current = null
+    }
     const follow = () => {
       if (sticky.current && view.clientHeight) view.scrollTop = view.scrollHeight
     }
+    const revision = last ? last.id + ':' + last.phase : ''
+    if (!first.current && !paginating && changed.current !== revision) {
+      if (device.follow === 'always') sticky.current = true
+      if (!sticky.current) notify(true)
+    }
+    changed.current = revision
+    first.current = false
     const observer = new ResizeObserver(follow)
     observer.observe(view)
     follow()
+    if (device.follow === 'never') sticky.current = false
     return () => observer.disconnect()
-  }, [rows.length, last?.phase, activeRun?.id])
+  }, [rows.length, last?.id, last?.phase, activeRun?.id, device.follow])
   async function send() {
     if (!draft.trim() || disabled || busy || nativeMissing) return
     if (controls.submit()) return
@@ -108,13 +166,17 @@ export function Chat({ thread: t }: { thread: Thread }) {
         window.dispatchEvent(new Event('orbit-drafts'))
       }
       if (request.current !== sent || !input.current?.isConnected) return
-      if (nativeApp) {
+      if (nativeApp || allowed.approve) {
         setNative(null)
         edit({ kind: 'run', id })
       }
       set((current) => (current === draft ? '' : current))
       request.current = crypto.randomUUID()
-      sticky.current = true
+      if (device.jump && scroll.current) {
+        sticky.current = device.follow !== 'never'
+        scroll.current.scrollTop = scroll.current.scrollHeight
+        notify(false)
+      }
       input.current?.focus()
     }
   }
@@ -126,13 +188,18 @@ export function Chat({ thread: t }: { thread: Thread }) {
         className="transcript"
         onScroll={(e) => {
           const v = e.currentTarget
-          sticky.current = v.scrollHeight - v.scrollTop - v.clientHeight < 80
+          const end = v.scrollHeight - v.scrollTop - v.clientHeight < 80
+          sticky.current = device.follow !== 'never' && end
+          if (end) notify(false)
         }}
       >
         {state.earlier && (
           <button
             className="plain more"
             onClick={() => {
+              const view = scroll.current
+              if (view)
+                position.current = { height: view.scrollHeight, top: view.scrollTop, count: rows.length }
               sticky.current = false
               earlier()
             }}
@@ -146,7 +213,14 @@ export function Chat({ thread: t }: { thread: Thread }) {
               const bot = r.speaker ? (state.threads.find((b) => b.id === r.speaker) ?? t) : t
               const sameQuestion = !!r.round_id && rows[i - 1]?.round_id === r.round_id
               return (
-                <div className={'turn' + (sameQuestion ? ' next-speaker' : '')} key={r.id}>
+                <div
+                  className={
+                    'turn' + (sameQuestion ? ' next-speaker' : '') + (r.id === focus ? ' found-turn' : '')
+                  }
+                  key={r.id}
+                  data-turn={r.id}
+                  tabIndex={-1}
+                >
                   {r.automation ? (
                     <button className="inline-event plain" onClick={() => edit({ kind: 'run', id: r.id })}>
                       <Clock3 />
@@ -163,6 +237,26 @@ export function Chat({ thread: t }: { thread: Thread }) {
                         <Avatar thread={bot} />
                         <b>{r.speaker_name ?? t.name}</b>
                         <Time at={r.finished ?? r.created} />
+                        {r.phase === 'done' &&
+                          !room &&
+                          !t.archived &&
+                          state.mode !== 'offline' &&
+                          (r.depth ?? 0) < (state.policy?.delegation ?? 1) &&
+                          state.threads.some(
+                            (bot) =>
+                              bot.id !== t.id &&
+                              bot.kind === 'staff' &&
+                              bot.project === t.project &&
+                              !bot.archived &&
+                              !bot.paused,
+                          ) && (
+                            <button
+                              className="plain handoff"
+                              onClick={() => edit({ kind: 'delegate', run: r })}
+                            >
+                              위임
+                            </button>
+                          )}
                       </div>
                       {r.result ? (
                         r.phase === 'done' ? (
@@ -175,6 +269,8 @@ export function Chat({ thread: t }: { thread: Thread }) {
                         ) : (
                           <p className="copy">{r.result}</p>
                         )
+                      ) : !device.tools ? (
+                        <span role="status">작업 중…</span>
                       ) : (
                         <Working
                           run={r}
@@ -342,11 +438,22 @@ export function Chat({ thread: t }: { thread: Thread }) {
           </Empty>
         )}
       </div>
+      {newer && (
+        <button
+          className="latest-button"
+          onClick={() => {
+            if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
+            notify(false)
+          }}
+        >
+          새 메시지 ↓
+        </button>
+      )}
       <div className="composer">
         {t.archived ? (
           <div className="composer-banner">
             <span>
-              {room ? '보관된 단체방입니다.' : '보관된 봇입니다.'} 복원하면 대화를 이어갈 수 있습니다.
+              {room ? '보관된 단체방입니다.' : '보관한 대화입니다.'} 복원하면 대화를 이어갈 수 있습니다.
             </span>
             <button
               className="primary"
@@ -355,11 +462,13 @@ export function Chat({ thread: t }: { thread: Thread }) {
                 void execute(
                   room
                     ? { type: 'room.archive', id: t.id, revision: t.roomRevision!, archived: false }
-                    : { type: 'staff.archive', id: t.id, archived: false },
+                    : t.kind === 'project'
+                      ? { type: 'session.archive', id: t.id, archived: false }
+                      : { type: 'staff.archive', id: t.id, archived: false },
                 )
               }
             >
-              봇 복원
+              대화 복원
             </button>
           </div>
         ) : t.paused ? (
@@ -406,6 +515,8 @@ export function Chat({ thread: t }: { thread: Thread }) {
           <textarea
             aria-label="메시지"
             rows={2}
+            spellCheck={device.spell}
+            autoCorrect={device.spell ? 'on' : 'off'}
             ref={input}
             disabled={disabled}
             value={draft}
@@ -429,7 +540,12 @@ export function Chat({ thread: t }: { thread: Thread }) {
             }}
             onKeyDown={(e) => {
               if (audience.keydown(e) || controls.keydown(e)) return
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              if (
+                e.key === 'Enter' &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing &&
+                (device.enter || e.metaKey || e.ctrlKey)
+              ) {
                 e.preventDefault()
                 void send()
               }
@@ -439,14 +555,21 @@ export function Chat({ thread: t }: { thread: Thread }) {
             <div className="editor-context">
               {!disabled && controls.controls}
               {audience.trigger}
-              {t.project && (
-                <button className="plain project-link" onClick={() => go('project', t.project!)}>
+              {device.folder && t.project && (
+                <button
+                  className="plain project-link"
+                  title={state.projects.find((p) => p.id === t.project)?.folder}
+                  onClick={() => go('project', t.project!)}
+                >
                   <Folder />
-                  <span className="truncate">{t.project}</span>
+                  <span className="truncate">
+                    {t.project}
+                    {branch ? ' · ' + branch : ''}
+                  </span>
                 </button>
               )}
             </div>
-            {!room && state.mode === 'pi' && !disabled && (
+            {!room && (allowed.native || nativeApp) && state.mode === 'pi' && !disabled && (
               <Icon
                 label={
                   nativeApp !== null
@@ -467,7 +590,8 @@ export function Chat({ thread: t }: { thread: Thread }) {
             )}
             {!disabled && draft.trim() && (
               <span className="composer-hint" aria-hidden="true">
-                {activeRun ? '대기열 추가 · ⏎' : '⏎ 전송'}
+                {activeRun ? '대기열 추가 · ' : ''}
+                {device.enter ? '⏎' : '⌘⏎'} 전송
               </span>
             )}
             {round && !draft ? (
@@ -489,7 +613,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
               </Icon>
             ) : (
               <Icon
-                label="보내기 (Enter)"
+                label={device.enter ? '보내기 (Enter)' : '보내기 (⌘Enter)'}
                 className="icon primary send"
                 disabled={disabled || busy || !draft.trim() || nativeMissing || !!audience.error}
                 onClick={() => void send()}
@@ -515,11 +639,13 @@ export function ThreadTools({ thread: t }: { thread: Thread }) {
           void execute(
             t.kind === 'room'
               ? { type: 'room.archive', id: t.id, revision: t.roomRevision!, archived: false }
-              : { type: 'staff.archive', id: t.id, archived: false },
+              : t.kind === 'project'
+                ? { type: 'session.archive', id: t.id, archived: false }
+                : { type: 'staff.archive', id: t.id, archived: false },
           )
         }
       >
-        {t.kind === 'room' ? '단체방 복원' : '봇 복원'}
+        {t.kind === 'room' ? '단체방 복원' : t.kind === 'project' ? '대화 복원' : '봇 복원'}
       </button>
     )
   return (
