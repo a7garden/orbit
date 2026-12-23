@@ -18,11 +18,14 @@ const existing = { id: uuid, revision: uuid }
 const offset = z.int().min(0).optional()
 export const query = z.union([
   z.strictObject({ id: uuid.optional(), offset }),
+  z.strictObject({ id: uuid, actions: z.literal(true) }),
+  z.strictObject({ search: z.string().trim().min(1).max(120), offset }),
   z.strictObject({ app: key, action: key, offset }),
 ])
 export const mutation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('board'), app: key, name, columns: z.array(name).min(2).max(6) }),
   z.strictObject({ op: z.literal('create'), app: key, action: key, name }),
+  z.strictObject({ op: z.literal('apply'), ...existing, operation: key, input: z.json() }),
   z.strictObject({ op: z.literal('rename'), ...existing, name }),
   z.strictObject({
     op: z.literal('item'),

@@ -6,7 +6,7 @@ import { agentInput } from '../shared/browser.ts'
 import { command } from '../shared/model.ts'
 
 const usage =
-  'orbit [--port PORT] doctor|state|updates|update|bots|rooms|room NAME BOT_ID BOT_ID ...|offers|accept ID|dismiss ID|projects|plugins|apps PROJECT|app install PROJECT --json JSON|app remove PROJECT APP|app view PROJECT APP ACTION|app inspect PROJECT APP ACTION|app run PROJECT APP ACTION THREAD [INPUT]|agents|code PROJECT [durable [THREAD]|pi|claude|codex]|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
+  'orbit [--port PORT] doctor|state|updates|update|bots|rooms|room NAME BOT_ID BOT_ID ...|offers|accept ID|dismiss ID|projects|plugins|things PROJECT [QUERY] [OFFSET]|thing get ID|thing actions ID|thing create PROJECT APP ACTION NAME|thing apply ID REVISION OPERATION --json INPUT|apps PROJECT|app install PROJECT --json JSON|app remove PROJECT APP|app view PROJECT APP ACTION|app inspect PROJECT APP ACTION|app run PROJECT APP ACTION THREAD [INPUT]|agents|code PROJECT [durable [THREAD]|pi|claude|codex]|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { port: { type: 'string' }, json: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
@@ -81,6 +81,25 @@ async function main() {
       return (await call()).threads.filter((t: { kind: string }) => t.kind === 'staff')
     case 'plugins':
       return call(undefined, 'plugins')
+    case 'things':
+      if (!target) throw Error(usage)
+      return call(
+        undefined,
+        'things?' + new URLSearchParams({ project: target, q: args[0] ?? '', offset: args[1] ?? '0' }),
+      )
+    case 'thing': {
+      if (target === 'create') {
+        const [project, app, action, ...name] = args
+        return call({ type: 'page.create', project, app, action, name: name.join(' ') })
+      }
+      const [id, revision, operation] = args
+      if (!id) throw Error(usage)
+      if (target === 'apply')
+        return call({ type: 'page.apply', id, revision, operation, input: JSON.parse(values.json ?? '') })
+      if ((target === 'actions' || target === 'get') && /^[a-f0-9-]{36}$/i.test(id))
+        return call(undefined, 'pages/' + id + (target === 'actions' ? '/actions' : ''))
+      throw Error(usage)
+    }
     case 'apps':
       if (!target) throw Error(usage)
       return call(undefined, 'apps?' + new URLSearchParams({ project: target }))

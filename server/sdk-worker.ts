@@ -12,14 +12,12 @@ import { catalogFrom, sessionStats, usageReset } from './pi-catalog.ts'
 import meter from './pi-meter.ts'
 import { quotaInfo, type AccountUsage } from '../shared/pi.ts'
 
-function send(reply: Reply) {
-  process.send?.(reply)
-}
 const failed = (failure: string): Reply => ({
   type: 'result',
   value: { state: 'idle', answers: [], failure },
 })
-async function run(job: Job, preview: boolean): Promise<Reply> {
+async function run(job: Job, preview: boolean, token: string): Promise<Reply> {
+  const send = (reply: Reply) => process.send?.({ ...reply, token })
   const cwd = process.cwd()
   const agentDir = getAgentDir()
   const restricted = preview || (job.type === 'turn' && job.discussion)
@@ -85,7 +83,7 @@ async function run(job: Job, preview: boolean): Promise<Reply> {
       if (session.model?.id !== target.id || session.model.provider !== target.provider)
         await session.setModel(target)
     }
-    if (job.durable) return await durableTurn(session, job, restricted || job.noTools, send)
+    if (job.durable) return await durableTurn(session, job, restricted || job.noTools, send, token)
     const marker = join(job.dir, '.submitted')
     if (
       !session.model ||
@@ -175,10 +173,27 @@ async function run(job: Job, preview: boolean): Promise<Reply> {
 }
 
 process.once('disconnect', () => process.exit(1))
-process.once('message', async ({ job, preview }: { job: Job; preview: boolean }) => {
+let busy = false
+let owner: string | undefined
+const initialCwd = process.cwd()
+process.on('message', async ({ job, preview, token }: { job?: Job; preview: boolean; token: string }) => {
+  if (!job) return // page-tool responses have their own request listener
+  if (
+    busy ||
+    process.cwd() !== initialCwd ||
+    (owner && (job.type !== 'turn' || !job.durable || job.id !== owner))
+  )
+    process.exit(1)
+  busy = true
+  const reusable = job.type === 'turn' && job.durable
+  if (reusable) owner = job.id
   try {
-    const reply = await run(job, preview)
-    process.send!(reply, () => process.exit(0))
+    const reply = await run(job, preview, token)
+    // All per-turn SDK and Harness resources have been released before signalling completion.
+    if (reusable) {
+      busy = false
+      process.send!({ ...reply, token })
+    } else process.send!({ ...reply, token }, () => process.exit(0))
   } catch {
     // Never emit SDK errors containing provider details or prompt text.
     process.exit(1)

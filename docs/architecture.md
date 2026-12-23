@@ -40,7 +40,7 @@ Mac 웹뷰 / 웹 브라우저                     CLI
 - `shared/model.ts`의 `AppView`는 공개 기능 정의(`definition`), 구조화된 데이터(`items`, 중첩 JSON 허용), 페이지 편집 없이도 내용이 바뀌는지(`live`)를 담는다. 저장된 페이지에는 프로젝트·페이지 ID와 `revision`도 붙는다.
 - 작업 페이지가 영속 객체(Thing)다. `shared/thing.ts`의 `ThingRef`가 ID, 프로젝트, 앱·기능, 이름, revision을 담는다. 기존 `project_pages.items`에 JSON 객체 배열을 저장하며 앱의 기능 정의에서 Kind를 찾는다. 기존 행과 세션 형식은 바꾸지 않는다.
 - 새 Kind는 `plugin.json`에 `{"slot":"kind","id":"sample"}`을 등록하고 `contract.ts`에서 `actionFields`와 일치하는 Zod 리터럴을 포함한 `kinds` 튜플을 내보낸다. `server.ts`의 `kind.sample`에 `live`와 `read`를 구현한다. `initial`은 새 페이지의 초기 상태, `operations`는 허용할 변경이다. `server/operation.ts`의 `operation(schema, apply)`로 입력 검증과 상태 반환을 묶는다. 앱 설치만으로 새 Kind가 생기지는 않는다.
-- `page.apply` 명령은 `id`, 최신 `revision`, `operation`, `input`을 받는다. 현재 Kind에 등록된 작업만 실행하고 검증한 결과와 새 revision을 같은 트랜잭션에 저장한다. 기본 제공 Kind는 기존 명령을 그대로 사용한다. 에이전트의 `orbit_update`에는 이 범용 명령을 개방하지 않는다. `test/plugin-host.test.ts`에서 별도 소스 트리에 테스트 Kind를 추가해 저장·재개·공통 조회와 변경 거부를 확인한다.
+- `page.apply` 명령은 `id`, 최신 `revision`, `operation`, `input`을 받는다. 현재 Kind에 등록된 작업만 실행하고 검증한 결과와 새 revision을 같은 트랜잭션에 저장한다. 기존 보드 명령도 유지한다. 작업의 기본 접근 범위는 `host`다. `operation(schema, apply, {description, access: 'edit'})`로 명시한 작업만 에이전트가 발견할 수 있다. 실행하려면 별도로 해당 프로젝트의 편집 권한이 필요하다. 입력 JSON Schema는 Zod 입력에서 생성하며 실행 시 같은 Zod 스키마로 검증한다. 작업은 외부 부수 효과 없이 새 상태를 반환해야 한다. `test/plugin-host.test.ts`에서 별도 소스 트리에 테스트 Kind를 추가해 저장·재개·공통 조회와 변경 거부를 확인한다.
 - `ProjectApps.inspect`는 페이지 없이 앱 기능을 조회하고, `ProjectApps.page`는 페이지 상태를 포함한다. 같은 결과를 API와 `orbit_pages`가 사용하므로 에이전트 코드를 기능별로 추가하지 않는다. 플러그인의 `web.tsx`에 등록하는 `kind` 렌더러는 선택 사항이다. 전용 화면이 없으면 JSON을 텍스트로 표시한다. 화면에서만 계산한 값은 에이전트가 볼 수 없으므로 공유할 값은 호스트에서 계산한다.
 - 조회가 편집·실행 권한을 만들지 않는다. 변경은 별도로 검증한 명령만 허용한다. `live` 화면의 외부 데이터 변화는 페이지 자체의 `revision`을 바꾸지 않는다.
 
@@ -48,7 +48,7 @@ Mac 웹뷰 / 웹 브라우저                     CLI
 
 `work-pages`는 [프로젝트별 권한](project-apps.md#봇의-작업-페이지-권한)에 따라 `orbit_pages`와 `orbit_update`를 제공한다. 코딩 도구를 하나도 허용하지 않아도 사용할 수 있다.
 
-1. `Engine`은 새 요청과 복구 요청에서 `Workspace.pageBridge`를 해당 실행·시도·세션에 연결한다. 워커로는 허용된 도구 이름만 보낸다.
+1. `Engine`은 새 요청과 복구 요청에서 `Workspace.pageBridge`를 해당 실행·시도·세션에 연결한다. 페이지 접근 권한은 허용된 도구 이름으로만 보낸다. [세션 워커](host.md)를 재사용해도 실행마다 새 브리지와 IPC 식별자를 사용한다.
 2. `plugins/work-pages/tools.ts`는 도구명·Durable 작업 번호·인자만 IPC로 호스트에 전달한다. 호스트가 실행 중인지, 프로젝트와 세션이 일치하는지, 시작 시점과 현재 권한이 모두 유효한지 확인한다. 모델은 대상 프로젝트를 지정하지 못한다.
 3. `server/page-bridge.ts`가 정의한 인자만 허용한다. `ProjectApps`는 앱·페이지 목록과 조회 결과의 항목을 각각 30개씩 반환한다. 보드 앱과 첫 페이지 생성은 하나의 트랜잭션이다. 기존 페이지를 바꾸려면 최신 `revision`이 필요하다. 충돌하면 다시 읽어야 한다.
 4. 변경과 `page_tool_receipts`를 같은 SQLite 트랜잭션에 기록하고 커밋 후 클라이언트에 변경을 알린다. 같은 실행·작업 번호와 인자의 재호출은 원래 결과를 반환하고 다른 인자면 거부한다. 모델이 **새 작업 번호**로 비슷한 요청을 다시 생성하는 경우까지 중복을 막지는 않는다.

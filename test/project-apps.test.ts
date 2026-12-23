@@ -132,7 +132,44 @@ test('page tools enforce live project, grant, version and task identity even aft
       args: { op: 'item', ...extra, item: crypto.randomUUID(), title: 'X', column: 0 },
     }),
   )
+  const actions = JSON.parse(edit.invoke({ ...query, args: { id: page.id, actions: true } }))
+  assert.deepEqual(
+    actions.actions.map((op: { operation: string }) => op.operation),
+    ['add', 'update'],
+  )
+  assert.equal(actions.actions[0].input.properties.column.type, 'integer')
+  assert.throws(() => edit.invoke({ ...query, args: { id: other, actions: true } }), /프로젝트/)
+  assert.deepEqual(
+    JSON.parse(edit.invoke({ ...query, args: { search: 'hUmAn' } })).pages.map((p: { id: string }) => p.id),
+    [page.id],
+  )
+  const apply = {
+    ...board,
+    task: 11,
+    args: {
+      op: 'apply',
+      id: page.id,
+      revision: actions.revision,
+      operation: 'update',
+      input: { title: 'Fixed', column: 0, item: created.item },
+    },
+  }
+  for (const invalid of [
+    { operation: 'constructor' },
+    { operation: 'drop' },
+    { input: { ...apply.args.input, column: 5 } },
+    { input: { ...apply.args.input, project: 'B' } },
+    { id: other },
+  ]) {
+    assert.throws(() => edit.invoke({ ...apply, args: { ...apply.args, ...invalid } }))
+  }
+  assert.equal(db.page(page.id).revision, actions.revision)
+  const updated = edit.invoke(apply)
+  assert.equal(edit.invoke(apply), updated)
+  assert.equal(db.page(page.id).items[0].title, 'Fixed')
+  assert.throws(() => edit.invoke({ ...apply, task: 12 }), /변경/)
   grant('read')
+  assert.throws(() => edit.invoke(apply), /권한/)
   assert.throws(() => edit.invoke(board), /권한/)
   grant('off')
   assert.throws(() => edit.invoke(query), /권한/)
@@ -169,6 +206,11 @@ test('authorized agents inspect the same live view as the UI for every app, with
       })
       const id = db.execute({ type: 'page.create', project: 'A', name: action.name, ...target })
       const page = await get('/api/pages/' + id)
+      assert.deepEqual(await get('/api/pages/' + id + '/actions'), inspect({ id, actions: true }))
+      assert.deepEqual(
+        await get('/api/things?project=A&q=' + encodeURIComponent(id)),
+        inspect({ search: id }),
+      )
       const snapshot = inspect({ id })
       assert.deepEqual(snapshot.items, page.items)
       assert.deepEqual(snapshot.definition, action)

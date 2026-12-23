@@ -109,7 +109,9 @@ test(
       assert.ok(stream)
       return new Response(stream).text()
     }
-    const output = await submit('turn')
+    const initial = submit('turn')
+    await assert.rejects(runtime.send(id, 'overlap', 'second', preview.dir, undefined, true), /active/)
+    const output = await initial
     assert.ok(output.includes(previewReply))
     const result = await runtime.read(id)
     assert.equal(result.answers[0]?.text, previewReply)
@@ -260,8 +262,16 @@ test(
     assert.ok(history[4] > history[3])
     const project = await runtime.open()
     await turn(project, false, ['read'])
+    const worker = runtime.idleWorker(project)
+    assert.ok(worker)
     await turn(project, false, [])
+    assert.equal(runtime.idleWorker(project), worker)
     assert.deepEqual(counts.slice(-2), [1, 0])
+    const parallel = await runtime.open()
+    await Promise.all([turn(project, false, []), turn(parallel, false, [])])
+    assert.equal(runtime.idleWorker(project), worker)
+    assert.ok(runtime.idleWorker(parallel))
+    assert.notEqual(runtime.idleWorker(parallel), worker)
 
     // Exercise the real Engine → fork → Durable → IPC → SQLite path using only the loopback model.
     const db = new Workspace(join(preview.dir, 'page-test.sqlite'))
@@ -321,7 +331,25 @@ test(
       })
       await send('edit')
       assert.equal(db.page(page.id).items[0].title, 'Login')
+      const pid = runtime.idleWorker(db.target(bot).session!)
+      assert.ok(pid)
+      calls.push({ name: 'orbit_pages', args: { id: page.id, actions: true } })
+      await send('read')
+      assert.match(replies.at(-1)!, /zero-based/)
+      calls.push({
+        name: 'orbit_update',
+        args: {
+          op: 'apply',
+          id: page.id,
+          revision: db.page(page.id).revision,
+          operation: 'add',
+          input: { title: 'Round trip', column: 0 },
+        },
+      })
+      await send('edit')
+      assert.equal(db.page(page.id).items[1].title, 'Round trip')
       await send('off')
+      assert.equal(runtime.idleWorker(db.target(bot).session!), pid)
       assert.deepEqual(exposed.at(-1), [])
     } finally {
       await engine.close()

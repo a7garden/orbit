@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { accessSync, constants, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { PiCatalog } from '../shared/pi.ts'
+import { SessionWorkers, workerScope } from './session-workers.ts'
 import { LiveTurn } from './progress.ts'
 import type { AgentRuntime } from './runtime.ts'
 import { InputError } from './input-error.ts'
@@ -36,18 +37,24 @@ export type Reply =
   | { type: 'progress'; event: Parameters<LiveTurn['accept']>[0] }
   | { type: 'result'; value: Status }
 
-// Keep each SDK invocation's cwd, extensions and cancellation independent of the host.
+// SDK and catalog jobs are single use. Durable subprocesses belong to one session and cwd.
 export class LocalPi implements AgentRuntime {
   #dir: string
   #options: Options
   #turns = new Map<string, Turn>()
+  #pool = new SessionWorkers()
+  #closing = false
+  idleWorker(session: string) {
+    return this.#pool.pid(session)
+  }
   #workers = new Set<ReturnType<typeof fork>>()
   constructor(directory: string, options: Options = {}) {
     this.#options = options
     this.#dir = directory
     mkdirSync(directory, { recursive: true, mode: 0o700 })
   }
-  #worker(cwd: string, job: Job) {
+  #worker(cwd: string) {
+    if (this.#closing) throw Error('Runtime closed')
     const { ORBIT_SERVE_HOST, ORBIT_SERVE_LOGIN, ...env } =
       this.#options.preview ?? this.#options.env ?? process.env
     const child = fork(join(import.meta.dirname, 'sdk-worker.ts'), [], {
@@ -59,14 +66,14 @@ export class LocalPi implements AgentRuntime {
     this.#workers.add(child)
     child.once('close', () => this.#workers.delete(child))
     child.on('error', () => child.kill('SIGKILL'))
-    child.send({ job, preview: !!this.#options.preview })
     return child
   }
   #catalog?: { at: number; value: Promise<PiCatalog> }
   async catalog(refresh = false) {
     if (!refresh && this.#catalog && Date.now() - this.#catalog.at < 120000) return this.#catalog.value
     const value = new Promise<PiCatalog>((resolve, reject) => {
-      const child = this.#worker(this.#dir, { type: 'catalog' })
+      const child = this.#worker(this.#dir)
+      child.send({ job: { type: 'catalog' }, preview: !!this.#options.preview })
       const timeout = setTimeout(() => child.kill('SIGKILL'), 15000)
       child.on('message', (reply: Reply) => {
         if (reply.type === 'catalog') resolve(reply.value)
@@ -104,6 +111,7 @@ export class LocalPi implements AgentRuntime {
     const durable = session.startsWith('pi:durable:')
     const id = session.slice(durable ? 11 : 3)
     if (
+      this.#closing ||
       !/^pi:(?:durable:)?[0-9a-f-]{36}$/.test(session) ||
       (recover && !durable) ||
       this.#turns.get(session)?.status.state === 'working'
@@ -113,7 +121,10 @@ export class LocalPi implements AgentRuntime {
     accessSync(dir, constants.W_OK)
     const bridge =
       durable && !discussion && !this.#options.preview && !this.#options.noTools ? pages : undefined
-    const child = this.#worker(folder, {
+    const scope = durable ? workerScope(folder, discussion) : ''
+    const child = (durable ? this.#pool.take(session, scope) : undefined) ?? this.#worker(folder)
+    const token = randomUUID()
+    const job: Job = {
       type: 'turn',
       id,
       dir,
@@ -127,7 +138,7 @@ export class LocalPi implements AgentRuntime {
       recover,
       tools,
       pageTools: bridge?.tools,
-    })
+    }
     const live = new LiveTurn(requestId)
     const closed = Promise.withResolvers<void>()
     let final: Status = recover
@@ -146,7 +157,8 @@ export class LocalPi implements AgentRuntime {
       },
     }
     this.#turns.set(session, turn)
-    child.on('message', (reply: Reply) => {
+    const receive = (reply: Reply & { token?: string }) => {
+      if (reply.token !== token) return
       if (reply.type === 'page-tool') {
         const response: PageReply = { type: 'page-result', task: reply.task }
         try {
@@ -156,21 +168,32 @@ export class LocalPi implements AgentRuntime {
         } catch (err) {
           response.error = err instanceof InputError ? err.message : '작업 페이지 요청을 처리하지 못했습니다.'
         }
-        if (child.connected) child.send(response)
+        if (child.connected) child.send({ ...response, token })
       } else if (reply.type === 'ready') {
         clearTimeout(startup)
         // An interrupted submission must not be reported as a safely retryable error.
         final = idle
       } else if (reply.type === 'progress') live.accept(reply.event)
-      else if (reply.type === 'result') final = reply.value
-    })
-    child.once('close', () => {
+      else if (reply.type === 'result') {
+        final = reply.value
+        if (durable && !force && !this.#closing && !final.failure) {
+          this.#pool.park(session, scope, child)
+          finish()
+        } else if (durable) child.kill('SIGKILL')
+      }
+    }
+    const finish = () => {
+      child.off('message', receive)
+      child.off('close', finish)
       clearTimeout(startup)
       clearTimeout(force)
       turn.status = final
       live.close()
       closed.resolve()
-    })
+    }
+    child.on('message', receive)
+    child.once('close', finish)
+    child.send({ job, preview: !!this.#options.preview, token })
   }
   progress(id: string) {
     for (const t of this.#turns.values()) if (t.live.requestId === id) return t.live.stream()
@@ -185,16 +208,27 @@ export class LocalPi implements AgentRuntime {
     if (turn?.status.state !== 'working') return false
     turn.abort()
     await turn.closed
-    this.#turns.delete(session)
+    if (this.#turns.get(session) === turn) this.#turns.delete(session)
     return true
   }
   async close() {
+    this.#closing = true
+    this.#pool.clear()
     await Promise.all(
       Array.from(this.#turns.values(), (turn) => {
         if (turn.status.state === 'working') turn.abort(true)
         return turn.closed
       }),
     )
-    for (const child of this.#workers) child.kill('SIGKILL')
+    await Promise.all(
+      Array.from(
+        this.#workers,
+        (child) =>
+          new Promise<void>((done) => {
+            child.once('close', () => done())
+            child.kill('SIGKILL')
+          }),
+      ),
+    )
   }
 }

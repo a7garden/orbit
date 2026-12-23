@@ -259,6 +259,13 @@ export class Workspace {
     if (!folder.startsWith('/')) throw new InputError('Mac의 절대 경로를 입력하세요.')
     this.#write('INSERT INTO projects VALUES (?, ?, ?)', required(id), directory(folder), group)
   }
+  actions(id: string) {
+    return this.#apps.actions(id)
+  }
+  search(project: string, q: string, offset: number) {
+    this.project(project)
+    return this.#apps.search(project, q, offset)
+  }
   page(id: string) {
     return this.#apps.page(id)
   }

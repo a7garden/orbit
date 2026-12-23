@@ -111,7 +111,7 @@ test('new kind without web or agent code: generated contract, revisioned SQLite 
   )
   writeFileSync(
     join(dir, 'server.ts'),
-    `import {z} from 'zod';import {operation} from '../../server/operation.ts';export default {kind:{sample:{live:false,initial:()=>[{n:1}],read:({items})=>items,operations:{set:operation(z.int(),(_,n)=>[{n}])}}}}`,
+    `import {z} from 'zod';import {operation} from '../../server/operation.ts';export default {kind:{sample:{live:false,initial:()=>[{n:1}],read:({items})=>items,operations:{set:operation(z.int(),(_,n)=>[{n}]),increment:operation(z.int(),(items,n)=>[{n:items[0].n+n}],{access:'edit',description:'Increment value'})}}}}`,
   )
   execFileSync(process.execPath, ['scripts/plugins.mjs'], { cwd })
   execFileSync(
@@ -125,7 +125,7 @@ test('new kind without web or agent code: generated contract, revisioned SQLite 
  import {ProjectApps} from './server/project-apps.ts'
  import {command,projectApp} from './shared/model.ts'
  let db=new DatabaseSync('state.db')
- db.exec('CREATE TABLE project_apps(project,id,manifest); CREATE TABLE project_pages(id,project,app,action,name,revision,items)')
+ db.exec('CREATE TABLE page_tool_receipts(run,task,fingerprint,result); CREATE TABLE project_apps(project,id,manifest); CREATE TABLE project_pages(id,project,app,action,name,revision,items)')
  let apps=new ProjectApps(db)
  apps.install('A',projectApp.parse({version:1,id:'custom',name:'App',actions:[{kind:'sample',id:'test',name:'Test'}]}))
  const id=apps.change({type:'page.create',project:'A',app:'custom',action:'test',name:'Object'})
@@ -140,8 +140,15 @@ test('new kind without web or agent code: generated contract, revisioned SQLite 
  const call={type:'page-tool',tool:'orbit_pages',task:1,args:{id}}
  assert.throws(()=>apps.tool('B','run',call),/프로젝트/)
  const result=JSON.parse(apps.tool('A','run',call))
+ const actions=JSON.parse(apps.tool('A','run',{...call,args:{id,actions:true}}))
+ assert.deepEqual(actions.actions.map(a=>a.operation),['increment'])
+ assert.throws(()=>apps.tool('A','run',{...call,tool:'orbit_update',args:{op:'apply',id,revision:result.revision,operation:'set',input:4}}),/허용/)
  assert.equal(result.kind,'sample');assert.deepEqual(result.items,[{n:2}]);assert.deepEqual(result.items,apps.page(id).items)
  assert.notEqual(result.revision,revision)
+ const update={...call,tool:'orbit_update',args:{op:'apply',id,revision:result.revision,operation:'increment',input:3}}
+ const receipt=apps.tool('A','run',update)
+ assert.equal(apps.tool('A','run',update),receipt)
+ assert.deepEqual(apps.page(id).items,[{n:5}])
  assert.throws(()=>apps.tool('A','run',{...call,tool:'orbit_update',args:{op:'set',id,input:3}}),/필드/)
  db.close()`,
     ],

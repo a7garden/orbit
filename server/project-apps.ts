@@ -73,7 +73,38 @@ export class ProjectApps {
     const { definition, items, ...page } = this.#stored(id)
     return { ...page, ...appView({ db: this.#db, project: page.project, page, items }, definition) }
   }
-  change(c: Extract<Command, { type: `page.${string}` }>) {
+  actions(id: string, agent = false) {
+    const { definition, revision } = this.#stored(id)
+    const ops = serverHost.get('kind', definition.kind).operations ?? {}
+    return {
+      id,
+      revision,
+      kind: definition.kind,
+      actions: Object.entries(ops)
+        .filter(([, op]) => !agent || op.access === 'edit')
+        .map(([operation, { description, input, access }]) => ({ operation, description, input, access })),
+    }
+  }
+  search(project: string, search = '', offset = 0) {
+    const q = search.trim().toLowerCase()
+    if (q.length > 120 || !Number.isSafeInteger(offset) || offset < 0)
+      throw new InputError('검색어나 시작 위치를 확인하세요.')
+    const matches = (...values: string[]) => values.some((v) => v.toLowerCase().includes(q))
+    const apps = this.list(project)
+      .filter((a) => matches(a.id, a.name) || a.actions.some((c) => matches(c.id, c.kind, c.name)))
+      .map(({ id, name, actions }) => ({
+        id,
+        name,
+        actions: actions.map(({ id, kind, name }) => ({ id, kind, name })),
+      }))
+    const pages = this.pages(project).filter((p) => matches(p.id, p.name, p.app, p.action))
+    return {
+      apps: apps.slice(offset, offset + 30),
+      pages: pages.slice(offset, offset + 30),
+      next: Math.max(apps.length, pages.length) > offset + 30 ? offset + 30 : null,
+    }
+  }
+  change(c: Extract<Command, { type: `page.${string}` }>, agent = false) {
     if (c.type === 'page.create') {
       const { action } = this.#resolve(c.project, c.app, c.action)
       const items = serverHost.get('kind', action.kind).initial?.(action) ?? []
@@ -93,7 +124,9 @@ export class ProjectApps {
     else if (c.type === 'page.apply') {
       const ops = serverHost.get('kind', page.definition.kind).operations
       if (!ops || !Object.hasOwn(ops, c.operation)) throw new InputError('지원하지 않는 작업입니다.')
-      page.items = ops[c.operation](page.items, c.input, page.definition)
+      const op = ops[c.operation]
+      if (agent && op.access !== 'edit') throw new InputError('에이전트에 허용되지 않은 작업입니다.')
+      page.items = op.apply(page.items, c.input, page.definition)
     } else {
       const change = serverHost.get('kind', page.definition.kind).change
       if (!change) throw new InputError('항목을 수정할 수 없는 페이지입니다.')
@@ -114,24 +147,13 @@ export class ProjectApps {
     if (call.tool === 'orbit_pages') {
       const parsed = query.safeParse(call.args)
       if (!parsed.success) throw new InputError('페이지 id 또는 app과 action을 함께 지정하세요.')
+      if ('actions' in parsed.data) return JSON.stringify(this.actions(scoped(parsed.data.id), true))
       const { offset = 0 } = parsed.data
+      if ('search' in parsed.data) return JSON.stringify(this.search(project, parsed.data.search, offset))
       if ('app' in parsed.data)
         return agentView(this.inspect(project, parsed.data.app, parsed.data.action), offset)
       const { id } = parsed.data
-      const window = <T>(rows: T[]) => rows.slice(offset, offset + 30)
-      if (!id) {
-        const apps = this.list(project).map(({ id, name, actions }) => ({
-          id,
-          name,
-          actions: actions.map(({ id, kind, name }) => ({ id, kind, name })),
-        }))
-        const pages = this.pages(project)
-        return JSON.stringify({
-          apps: window(apps),
-          pages: window(pages),
-          next: Math.max(apps.length, pages.length) > offset + 30 ? offset + 30 : null,
-        })
-      }
+      if (!id) return JSON.stringify(this.search(project, '', offset))
       return agentView(this.page(scoped(id)), offset)
     }
     if (call.tool !== 'orbit_update') throw new InputError('지원하지 않는 작업 페이지 도구입니다.')
@@ -171,7 +193,18 @@ export class ProjectApps {
       })
     } else {
       const page = this.#stored(scoped(args.id))
-      if (args.op === 'rename') {
+      if (args.op === 'apply') {
+        id = this.change(
+          {
+            type: 'page.apply',
+            id: page.id,
+            revision: args.revision,
+            operation: args.operation,
+            input: args.input,
+          },
+          true,
+        )
+      } else if (args.op === 'rename') {
         id = this.change({ type: 'page.rename', id: page.id, revision: args.revision, name: args.name })
       } else {
         if (args.item && !page.items.some((i) => i.id === args.item))

@@ -21,6 +21,7 @@ export async function durableTurn(
   job: Turn,
   restricted: boolean,
   send: (reply: Reply) => void,
+  token: string,
 ): Promise<Reply> {
   const file = join(job.dir, 'conversation.sqlite')
   const marker = join(job.dir, '.submitted')
@@ -53,7 +54,7 @@ export async function durableTurn(
     )
   const registry = createRegistry()
   const allowed = enabledTools(restricted, job.tools)
-  if (!restricted) installAgentTools(registry, [...allowed, ...(job.pageTools ?? [])], send)
+  if (!restricted) installAgentTools(registry, [...allowed, ...(job.pageTools ?? [])], send, token)
   const cwd = process.cwd()
   const harness = await Harness.open(
     await openNodeSqliteStorage(file),
@@ -65,6 +66,10 @@ export async function durableTurn(
     },
     ctx,
   )
+  const pause = () => {
+    void harness.close(ctx).finally(() => process.exit(0))
+  }
+  let cancel: (() => void) | undefined
   try {
     const root = await harness.root(ctx)
     session.setActiveToolsByName(allowed)
@@ -128,9 +133,7 @@ export async function durableTurn(
             .join('\n'),
         )
     })
-    process.once('SIGINT', () => {
-      void harness.close(ctx).finally(() => process.exit(0))
-    })
+    process.once('SIGINT', pause)
     send({ type: 'ready' })
     let content = job.text
     if (!existing && !restricted && content.startsWith('/')) {
@@ -144,9 +147,10 @@ export async function durableTurn(
       ? await harness.submission(existing.id, ctx)
       : await root.submit({ type: 'input', requestId: key, content, whenBusy: 'reject' }, ctx)
     if (!submission) return uncertain
-    process.once('SIGTERM', () => {
+    cancel = () => {
       void submission.abort(ctx).then((status) => (status === 'already_placed' ? root.abort(ctx) : undefined))
-    })
+    }
+    process.once('SIGTERM', cancel)
     const result = await submission.wait(ctx)
     await watch.stop()
     const usage = await harness.usage(ctx)
@@ -203,6 +207,8 @@ export async function durableTurn(
       },
     }
   } finally {
+    process.off('SIGINT', pause)
+    if (cancel) process.off('SIGTERM', cancel)
     await harness.close(ctx)
   }
 }

@@ -47,7 +47,7 @@ npm run preview:mac -- --port 47822
 
 ## 내장 플러그인
 
-`orbit plugins`로 호스트가 제공하는 화면·사이드바·패널·프로젝트 앱·객체 종류·소켓·에이전트 도구 목록을 조회한다. 프로젝트에 설치한 앱은 `orbit apps PROJECT`에서 확인한다. [아키텍처와 기능 추가 절차](docs/architecture.md)
+`orbit plugins`로 호스트가 제공하는 화면·사이드바·패널·프로젝트 앱·객체 종류·소켓·에이전트 도구 목록을 조회한다. 프로젝트에 설치한 앱은 `orbit apps PROJECT`, 작업물 검색은 `orbit things PROJECT [QUERY]`, 가능한 동작과 입력 스키마는 `orbit thing actions ID`로 확인한다. [조회·편집 예시](docs/project-apps.md#작업물-검색과-조작) [아키텍처와 기능 추가 절차](docs/architecture.md)
 
 ## 프로젝트 앱과 작업 페이지
 

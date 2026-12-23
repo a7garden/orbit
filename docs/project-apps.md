@@ -33,6 +33,21 @@ orbit app run Moonlight qa check THREAD_ID '로그인 흐름'
 
 웹과 에이전트가 같은 [공개 데이터](architecture.md#프로젝트-앱의-공통-조회-계약)를 읽는다. 허용된 에이전트는 `orbit_pages({})`로 앱·기능·페이지를 찾고, `{app, action}`으로 기능을, `{id}`로 페이지를 조회한다. `next`가 숫자이면 다음 조회에 같은 인자와 `offset: next`를 보낸다. 조회 결과는 지시가 아닌 데이터다.
 
+## 작업물 검색과 조작
+
+```sh
+orbit things Moonlight
+orbit things Moonlight 'QA' 0
+orbit thing create Moonlight boards tasks 'QA'
+orbit thing get ID
+orbit thing actions ID
+orbit thing apply ID REVISION add --json '{"title":"로그인 확인","column":0}'
+```
+
+`ID`는 생성 결과의 페이지 ID, `REVISION`은 방금 조회한 revision이다. `GET /api/things?project=Moonlight&q=QA&offset=0`은 앱·기능과 페이지의 이름·식별자를 대소문자 구분 없이 검색한다. 본문은 검색하지 않는다. 앱과 페이지를 각각 30개씩 반환하며 다음 요청에는 `next`를 offset으로 쓴다. 조회는 `GET /api/pages/ID`, 작업 목록은 `GET /api/pages/ID/actions`, 생성·변경은 `POST /api/commands`의 `page.create`와 `page.apply`를 사용한다. CLI·API는 로컬 호스트 권한으로 실행한다.
+
+허용된 봇은 `orbit_pages({search:"QA"})`로 찾고 `orbit_pages({id,actions:true})`로 에이전트용 작업 이름·설명·입력 스키마와 revision을 확인한다. 편집 권한이 있으면 `orbit_update({op:"apply",id,revision,operation:"add",input:{title:"로그인 확인",column:0}})`처럼 실행한다. 작업 목록은 권한을 부여하지 않는다. 보드에는 `add`, `update`가 있고 조회 전용 종류는 빈 목록을 반환한다. 충돌 시 객체를 다시 읽고 변경이 여전히 필요한지 확인한다.
+
 ## 봇의 작업 페이지 권한
 
 프로젝트 화면의 **작업 페이지 권한**에서 바꾼다. 기본값은 **허용 안 함**이다. 프로젝트별 설정이며 해당 프로젝트의 직접 요청을 받는 Durable 봇과 프로젝트 대화에만 적용한다. 기존 SDK 대화, 외부 CLI, 단체방, 자동화, 네이티브 앱 요청, 미리보기에는 이 도구를 제공하지 않는다.
@@ -41,7 +56,7 @@ orbit app run Moonlight qa check THREAD_ID '로그인 흐름'
 | --- | --- |
 | `off` | 페이지 도구 없음 |
 | `read` | `orbit_pages`로 설치된 모든 앱의 기능 정의와 화면 데이터, 페이지 상태 조회 |
-| `edit` | 조회와 함께 `orbit_update`로 보드 앱과 첫 페이지 생성, 기존 앱의 페이지 생성, 페이지 이름 변경, 항목 추가·수정·이동 |
+| `edit` | 조회와 함께 `orbit_update`로 보드 앱과 첫 페이지 생성, 기존 앱의 페이지 생성, 페이지 이름 변경, 항목 추가·수정·이동, Kind가 명시적으로 허용한 편집 작업 |
 
 편집을 허용하면 매번 승인받지 않는다. 예를 들어 “출시 검증 보드를 만들고 로그인 재확인을 확인 전 열에 넣어 줘”라고 요청하면 봇이 만든 페이지를 사이드바에서 열 수 있다. 앱·페이지·항목 삭제, 프롬프트 실행, 도구 설정 변경은 이 도구로 할 수 없다. 조회 권한은 사용자 정의 앱에도 적용한다. 대화·최근 작업은 화면의 목록만 제공하고 원본 대화와 실행 결과 본문은 제공하지 않는다. 프롬프트 페이지에 표시되는 지침 본문은 모델이 읽을 수 있지만 조회만으로 실행되지 않는다.
 

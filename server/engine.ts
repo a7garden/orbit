@@ -62,6 +62,12 @@ export class Engine {
   progress(id: string) {
     return this.#runtime?.progress?.(id)
   }
+  actions(id: string) {
+    return this.#db.actions(id)
+  }
+  search(project: string, q: string, offset: number) {
+    return this.#db.search(project, q, offset)
+  }
   page(id: string) {
     return this.#db.page(id)
   }

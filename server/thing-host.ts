@@ -11,7 +11,7 @@ type Change = Extract<Command, { type: 'page.item' | 'page.drop' }>
 type Items = AppView['items']
 export type Kind = {
   initial?: (definition: Action) => Items
-  operations?: Record<string, (items: Items, input: unknown, definition: Action) => Items>
+  operations?: Record<string, import('./operation.ts').Operation>
   live: boolean
   read: (source: Source, definition: Action) => AppView['items']
   listError?: string
@@ -50,6 +50,12 @@ for (const plugin of plugins) {
     throw Error('Thing kind contracts and manifest disagree: ' + plugin.id)
 }
 export const serverHost = activate<Slots>(plugins, facets, ['kind', 'app', 'socket'])
+for (const { id } of contributions('kind')) {
+  for (const [name, op] of Object.entries(serverHost.get('kind', id).operations ?? {})) {
+    if (!/^[a-z][a-z0-9-]{0,47}$/.test(name) || (op.access === 'edit' && !op.description.trim()))
+      throw Error('Invalid operation: ' + id + ':' + name)
+  }
+}
 export const builtins = contributions('app').map(({ id }) => {
   const app = serverHost.get('app', id)
   if (app.id !== id) throw Error('Mismatched built-in app: ' + id)
