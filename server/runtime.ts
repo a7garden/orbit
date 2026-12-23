@@ -11,6 +11,9 @@ export interface AgentRuntime {
     folder: string,
     model?: string | null,
     discussion?: boolean,
+    attempt?: number,
+    recover?: boolean,
+    tools?: import('../shared/model.ts').CodingTool[],
   ): Promise<void>
   read(session: string): Promise<{
     state: 'working' | 'idle'

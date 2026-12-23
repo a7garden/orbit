@@ -36,7 +36,16 @@ import {
 } from '../shared/model.ts'
 
 export type Page =
-  'threads' | 'setup' | 'inbox' | 'history' | 'automation' | 'thread' | 'project' | 'settings' | 'group'
+  | 'threads'
+  | 'setup'
+  | 'inbox'
+  | 'history'
+  | 'automation'
+  | 'thread'
+  | 'project'
+  | 'page'
+  | 'settings'
+  | 'group'
 import { roomMembers } from '../shared/rooms.ts'
 export type Sheet =
   | { kind: 'room'; room?: Thread; initial?: string[] }

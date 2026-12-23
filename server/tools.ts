@@ -56,7 +56,9 @@ export async function doctor() {
   const installed = await tools()
   return {
     node: process.versions.node,
-    pi: existsSync(join(import.meta.dirname, '../node_modules/@earendil-works/pi-coding-agent/dist/index.js')),
+    pi: ['pi-coding-agent', 'pi-durable'].every((pkg) =>
+      existsSync(join(import.meta.dirname, '../node_modules/@earendil-works', pkg, 'dist/index.js')),
+    ),
     ...installed,
     desktop:
       existsSync('/Applications/orbit.app/Contents/MacOS/orbit') ||

@@ -9,7 +9,7 @@ import type { Workspace } from '../workspace.ts'
 export const previewReply =
   '테스트 모델이 요청을 받았습니다. 실제 도구를 실행하거나 외부 서비스에 접속하지 않았습니다.'
 
-export async function makePreview(onRequest?: (messages: number, tools: number) => void) {
+export async function makePreview(onRequest?: (messages: number, tools: number) => void | Promise<void>) {
   const home = mkdtempSync(join(tmpdir(), 'orbit-'))
   const dir = join(home, 'pi')
   mkdirSync(dir, { mode: 0o700 })
@@ -20,7 +20,7 @@ export async function makePreview(onRequest?: (messages: number, tools: number) 
     // Exercise the same final-answer protocol without calling a real provider.
     try {
       const body = JSON.parse(input)
-      onRequest?.(body.messages?.length ?? 0, body.tools?.length ?? 0)
+      await onRequest?.(body.messages?.length ?? 0, body.tools?.length ?? 0)
       const last = body.messages?.at(-1)?.content
       const text =
         typeof last === 'string' ? last : Array.isArray(last) ? last.map((p) => p.text ?? '').join('') : ''

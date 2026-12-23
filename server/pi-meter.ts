@@ -12,6 +12,15 @@ type MeterAPI = {
   ): void
 }
 export default function meter(pi: MeterAPI, onUsage: (windows: unknown[]) => void) {
+  const callbacks = usageMeter(onUsage)
+  pi.on('after_provider_response', (event, ctx) => {
+    if (ctx.model?.provider === 'openai-codex') callbacks.response(event.headers)
+  })
+  pi.on('provider_stream_event', (event) => {
+    if (event.provider === 'openai-codex') callbacks.stream(event.data)
+  })
+}
+export function usageMeter(onUsage: (windows: unknown[]) => void) {
   function emit(windows: unknown[]) {
     const safe = windows.flatMap((w) => {
       if (!w || typeof w !== 'object') return []
@@ -28,24 +37,23 @@ export default function meter(pi: MeterAPI, onUsage: (windows: unknown[]) => voi
     })
     if (safe.length) onUsage(safe)
   }
-  pi.on('after_provider_response', (event, ctx) => {
-    if (ctx.model?.provider !== 'openai-codex') return
-    const h = event.headers
-    emit(
-      ['primary', 'secondary'].map((k) => ({
-        used_percent: h['x-codex-' + k + '-used-percent'],
-        window_minutes: h['x-codex-' + k + '-window-minutes'],
-        resets_at: h['x-codex-' + k + '-reset-at'],
-      })),
-    )
-  })
-  pi.on('provider_stream_event', (event) => {
-    if (event.provider !== 'openai-codex') return
-    const data = event.data as {
-      type?: string
-      rate_limits?: { primary?: unknown; secondary?: unknown }
-    } | null
-    if (data?.type === 'codex.rate_limits' && data.rate_limits)
-      emit([data.rate_limits.primary, data.rate_limits.secondary])
-  })
+  return {
+    response(h: Record<string, string>) {
+      emit(
+        ['primary', 'secondary'].map((k) => ({
+          used_percent: h['x-codex-' + k + '-used-percent'],
+          window_minutes: h['x-codex-' + k + '-window-minutes'],
+          resets_at: h['x-codex-' + k + '-reset-at'],
+        })),
+      )
+    },
+    stream(value: unknown) {
+      const data = value as {
+        type?: string
+        rate_limits?: { primary?: unknown; secondary?: unknown }
+      } | null
+      if (data?.type === 'codex.rate_limits' && data.rate_limits)
+        emit([data.rate_limits.primary, data.rate_limits.secondary])
+    },
+  }
 }

@@ -6,6 +6,7 @@ import {
 } from '@earendil-works/pi-coding-agent'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { durableTurn } from './durable.ts'
 import type { Job, Reply } from './local-pi.ts'
 import { catalogFrom, sessionStats, usageReset } from './pi-catalog.ts'
 import meter from './pi-meter.ts'
@@ -40,7 +41,7 @@ async function run(job: Job, preview: boolean): Promise<Reply> {
   })
   await resourceLoader.reload()
   function manager() {
-    if (job.type === 'catalog') return SessionManager.inMemory(cwd)
+    if (job.type === 'catalog' || job.durable) return SessionManager.inMemory(cwd)
     const path = SessionManager.findById(cwd, job.id, job.dir)
     if (path) return SessionManager.open(path, job.dir, cwd)
     if (existsSync(join(job.dir, '.submitted'))) throw Error('Missing history')
@@ -84,6 +85,7 @@ async function run(job: Job, preview: boolean): Promise<Reply> {
       if (session.model?.id !== target.id || session.model.provider !== target.provider)
         await session.setModel(target)
     }
+    if (job.durable) return await durableTurn(session, job, restricted || job.noTools, send)
     const marker = join(job.dir, '.submitted')
     if (
       !session.model ||

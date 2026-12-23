@@ -22,6 +22,7 @@ import {
 } from './shared/model.ts'
 
 import { InputError } from './server/input-error.ts'
+import { ProjectApps } from './server/project-apps.ts'
 import { Rooms } from './server/rooms.ts'
 export { InputError }
 function required(value: string) {
@@ -58,9 +59,11 @@ const threadFields =
 
 export class Workspace {
   #db: DatabaseSync
+  #apps: ProjectApps
   #rooms: Rooms
   constructor(path: string) {
     this.#db = new DatabaseSync(path)
+    this.#apps = new ProjectApps(this.#db)
     this.#rooms = new Rooms(
       this.#db,
       (id) => this.target(id),
@@ -254,6 +257,20 @@ export class Workspace {
     if (!folder.startsWith('/')) throw new InputError('Mac의 절대 경로를 입력하세요.')
     this.#write('INSERT INTO projects VALUES (?, ?, ?)', required(id), directory(folder), group)
   }
+  page(id: string) {
+    return this.#apps.page(id)
+  }
+  codingTools(project: string | null): import('./shared/model.ts').CodingTool[] | undefined {
+    if (!project) return
+    const raw = this.#setting('coding-tools:' + project)
+    return raw ? JSON.parse(raw) : undefined
+  }
+  apps(project: string, app?: string, action?: string) {
+    this.project(project)
+    if (app === undefined && action === undefined) return this.#apps.list(project)
+    if (!app || !action) throw new InputError('앱과 기능을 함께 지정하세요.')
+    return this.#apps.view(project, app, action)
+  }
   project(id: string) {
     const project = this.#one<Project>(
       'SELECT ' + projectFields + ' FROM projects WHERE id = ?',
@@ -332,9 +349,11 @@ export class Workspace {
       quota: JSON.parse(this.#setting('quota') ?? 'null') ?? undefined,
       earlier,
       ...this.#rules(),
+      pages: this.#apps.pages(),
       projects: this.#all<Project>('SELECT ' + projectFields + ' FROM projects ORDER BY id').map((p) => ({
         ...p,
         packs: this.#packs(p.id),
+        codingTools: this.codingTools(p.id),
       })),
       threads: this.#all<Thread>('SELECT ' + threadFields + ' FROM threads ORDER BY main DESC,rowid').map(
         (t) => this.#rooms.describe(t),
@@ -406,6 +425,32 @@ export class Workspace {
             c.instructions,
           )
           return c.id
+        case 'project.tools':
+          this.project(c.project)
+          this.#write(
+            'INSERT OR REPLACE INTO settings(id,value) VALUES(?,?)',
+            'coding-tools:' + c.project,
+            JSON.stringify(c.enabled),
+          )
+          return c.project
+        case 'page.create':
+        case 'page.rename':
+        case 'page.remove':
+        case 'page.item':
+        case 'page.drop':
+          return this.#apps.change(c)
+        case 'app.install':
+          this.project(c.project)
+          return this.#apps.install(c.project, c.manifest)
+        case 'app.remove':
+          this.project(c.project)
+          return this.#apps.remove(c.project, c.app)
+        case 'app.run': {
+          const target = this.target(c.thread)
+          if (target.kind !== 'project' || target.project !== c.project)
+            throw new InputError('같은 프로젝트의 대화를 선택하세요.')
+          return this.#enqueue(c.request, c.thread, this.#apps.prompt(c), now)
+        }
         case 'project.add':
         case 'project.edit':
           if (c.type === 'project.add') this.addProject(c.id, c.folder, c.group)

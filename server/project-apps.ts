@@ -1,0 +1,144 @@
+import type { DatabaseSync } from 'node:sqlite'
+import { randomUUID } from 'node:crypto'
+import {
+  projectApp,
+  type WorkPage,
+  type PageContent,
+  type Command,
+  type ProjectApp,
+} from '../shared/model.ts'
+import { InputError } from './input-error.ts'
+
+// A manifest contributes named actions. Only host code implements capabilities.
+// No module, process, filesystem path or SQL is taken from a project or its manifest.
+const builtins: ProjectApp[] = [
+  projectApp.parse({
+    version: 1,
+    id: 'coding',
+    name: '코딩',
+    actions: [
+      { id: 'threads', name: '프로젝트 대화', kind: 'threads' },
+      { id: 'recent', name: '최근 작업', kind: 'runs' },
+      {
+        id: 'review',
+        name: '변경 검토',
+        kind: 'prompt',
+        instructions:
+          '현재 프로젝트의 변경 사항을 검토하고 오류 가능성과 검증이 필요한 부분을 파일별로 보고하세요. 파일을 수정하지 마세요.',
+      },
+    ],
+  }),
+  projectApp.parse({
+    version: 1,
+    id: 'boards',
+    name: '작업 보드',
+    actions: [{ id: 'tasks', kind: 'board', name: '작업 보드', columns: ['할 일', '진행 중', '완료'] }],
+  }),
+]
+
+export class ProjectApps {
+  #db: DatabaseSync
+  constructor(db: DatabaseSync) {
+    this.#db = db
+  }
+  list(project: string) {
+    const rows = this.#db
+      .prepare('SELECT manifest FROM project_apps WHERE project=? ORDER BY id')
+      .all(project)
+    return [...builtins, ...rows.map((r) => projectApp.parse(JSON.parse(String(r.manifest))))]
+  }
+  install(project: string, manifest: ProjectApp) {
+    if (this.list(project).some((m) => m.id === manifest.id)) throw new InputError('이미 등록된 앱입니다.')
+    this.#db
+      .prepare('INSERT INTO project_apps(project,id,manifest) VALUES(?,?,?)')
+      .run(project, manifest.id, JSON.stringify(manifest))
+    return manifest.id
+  }
+  remove(project: string, app: string) {
+    if (this.#db.prepare('SELECT 1 FROM project_pages WHERE project=? AND app=?').get(project, app))
+      throw new InputError('이 앱을 사용하는 작업 페이지가 있습니다.')
+    if (!this.#db.prepare('DELETE FROM project_apps WHERE project=? AND id=?').run(project, app).changes)
+      throw new InputError('삭제할 수 있는 앱이 아닙니다.')
+    return app
+  }
+  #resolve(project: string, id: string, key: string) {
+    const app = this.list(project).find((m) => m.id === id)
+    const action = app?.actions.find((a) => a.id === key)
+    if (!app || !action) throw new InputError('프로젝트 앱 또는 기능을 찾을 수 없습니다.')
+    return { app, action }
+  }
+  view(project: string, id: string, key: string) {
+    const { action } = this.#resolve(project, id, key)
+    switch (action.kind) {
+      case 'threads':
+        return this.#db
+          .prepare(
+            "SELECT id,name,paused FROM threads WHERE project=? AND kind='project' ORDER BY rowid DESC",
+          )
+          .all(project)
+      case 'runs':
+        return this.#db
+          .prepare(
+            "SELECT r.id,r.thread,t.name,r.title,r.phase,r.created,r.finished FROM runs r JOIN threads t ON t.id=r.thread WHERE t.project=? AND t.kind='project' ORDER BY r.rowid DESC LIMIT ?",
+          )
+          .all(project, action.limit)
+      case 'board':
+        throw new InputError('작업 페이지를 만들어 열어 주세요.')
+      case 'prompt':
+        throw new InputError('대화를 지정하고 app.run으로 실행하세요.')
+    }
+  }
+  pages() {
+    return this.#db
+      .prepare('SELECT id,project,name,app,action,revision FROM project_pages ORDER BY rowid')
+      .all() as unknown as WorkPage[]
+  }
+  page(id: string): PageContent {
+    const row = this.#db.prepare('SELECT * FROM project_pages WHERE id=?').get(id) as unknown as
+      (WorkPage & { items: string }) | undefined
+    if (!row) throw new InputError('작업 페이지를 찾을 수 없습니다.')
+    const { action } = this.#resolve(row.project, row.app, row.action)
+    return { ...row, definition: action, items: JSON.parse(row.items) }
+  }
+  change(c: Extract<Command, { type: `page.${string}` }>) {
+    if (c.type === 'page.create') {
+      this.#resolve(c.project, c.app, c.action)
+      const id = randomUUID()
+      this.#db
+        .prepare('INSERT INTO project_pages(id,project,app,action,name,revision) VALUES(?,?,?,?,?,?)')
+        .run(id, c.project, c.app, c.action, c.name, randomUUID())
+      return id
+    }
+    const page = this.page(c.id)
+    if (page.revision !== c.revision) throw new InputError('페이지가 변경됐습니다. 최신 내용을 확인하세요.')
+    if (c.type === 'page.remove') {
+      this.#db.prepare('DELETE FROM project_pages WHERE id=?').run(c.id)
+      return c.id
+    }
+    if (c.type === 'page.rename') page.name = c.name
+    else {
+      if (page.definition.kind !== 'board') throw new InputError('보드가 아닙니다.')
+      const at = page.items.findIndex((item) => item.id === c.item)
+      if (c.type === 'page.drop') {
+        if (at < 0) throw new InputError('항목을 찾을 수 없습니다.')
+        page.items.splice(at, 1)
+      } else {
+        if (c.column >= page.definition.columns.length) throw new InputError('보드 열을 확인하세요.')
+        if (at < 0 && page.items.length >= 500)
+          throw new InputError('한 보드에는 최대 500개까지 등록할 수 있습니다.')
+        page.items[at < 0 ? page.items.length : at] = { id: c.item, title: c.title, column: c.column }
+      }
+    }
+    this.#db
+      .prepare('UPDATE project_pages SET name=?,items=?,revision=? WHERE id=?')
+      .run(page.name, JSON.stringify(page.items), randomUUID(), page.id)
+    return page.id
+  }
+  prompt(c: Extract<Command, { type: 'app.run' }>) {
+    const { app, action } = this.#resolve(c.project, c.app, c.action)
+    if (action.kind !== 'prompt') throw new InputError('조회 전용 기능입니다.')
+    return ['[프로젝트 앱 · ' + app.name + ' / ' + action.name + ']', action.instructions, c.input]
+      .filter(Boolean)
+      .join('\n\n')
+  }
+}

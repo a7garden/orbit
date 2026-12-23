@@ -31,11 +31,11 @@ npm run build:mac
 npm run preview:mac -- --port 47822
 ```
 
-- **미리보기**: 마지막 명령은 임시 폴더의 Pi SDK와 고정 응답을 보내는 로컬 테스트 모델, Mac 앱을 시작한다. 실제 모델을 부르지 않는다. 브라우저는 실제 Chrome이므로 테스트용 정보만 사용한다. 서버를 종료하면 미리보기 데이터가 사라진다. Mac 앱 없이 보려면 `npm run preview -- --port 47822`.
+- **미리보기**: 마지막 명령은 임시 폴더의 Pi Durable과 고정 응답을 보내는 로컬 테스트 모델, Mac 앱을 시작한다. 실제 모델을 부르지 않는다. 브라우저는 실제 Chrome이므로 테스트용 정보만 사용한다. 서버를 종료하면 미리보기 데이터가 사라진다. Mac 앱 없이 보려면 `npm run preview -- --port 47822`.
 - **관리 전용**: `npm start`. 브라우저에서 http://127.0.0.1:47821/ 을 연다. 봇, 지침, 자동화를 저장하지만 메시지나 예약 업무를 실행하지 않는다.
-- **Pi SDK**: `npm start -- --pi --desktop`. 번들에 포함된 `@earendil-works/pi-coding-agent` SDK가 기존 Pi 로그인과 모델 설정을 사용한다. Pi CLI를 실행하지 않는다. Mac 앱을 닫아도 호스트는 계속 실행된다. 수동 호스트는 터미널에서 Ctrl+C로 종료한다.
+- **Pi Durable**: `npm start -- --pi --desktop`. 새 봇·프로젝트 대화·단체방은 `@earendil-works/pi-durable`로 실행한다. Pi SDK로 기존 로그인과 모델 설정을 사용하고, 이전 SDK 세션은 원본 그대로 이어간다. 기본 실행에는 Pi CLI가 필요 없다. Mac 앱을 닫아도 호스트는 계속 실행된다. 수동 호스트는 터미널에서 Ctrl+C로 종료한다.
 - **다른 포트**: `--port 47822`. 실행 중인 호스트에 Mac 앱만 연결하려면 `open -n .build/orbit.app --args --port 47822`. 호스트를 중복 실행하지 않는다.
-- **로컬 진단**: `npm run --silent cli -- doctor`. Pi SDK 설치, Chrome, Cua Driver 버전과 macOS 권한을 확인한다. 로그인 여부는 검사하지 않는다.
+- **로컬 진단**: `npm run --silent cli -- doctor`. Pi Durable과 SDK 설치, Chrome, Cua Driver 버전과 macOS 권한을 확인한다. 로그인 여부는 검사하지 않는다.
 
 ## 처음 할 일
 
@@ -44,6 +44,12 @@ npm run preview:mac -- --port 47822
 3. 채팅과 터미널은 같은 봇 또는 프로젝트 대화를 사용한다. 터미널은 Pi의 기본 TUI를 복제하거나 OS 셸을 주는 대신, Pi Env PTY에서 `orbit chat` 클라이언트를 실행한다. `/exit`로 빠져나온다.
 4. 자동화에서 담당 봇, 업무 지시, 한국 시간 기준 일정과 실행 전 승인 여부를 설정한다. 승인 요청은 받은함에서 정확한 지시와 지침을 검토한다. 결과와 실패는 받은함 및 작업 기록에서 확인한다. 직접 실행도 같은 승인 규칙을 따른다.
 5. 브라우저를 열면 해당 대화만의 별도 Chrome 프로필이 시작된다. 직접 조작이 기본이며 단체방에서는 직접 조작만 가능하다. 제어를 허용하면 현재 페이지의 제목·링크·버튼 확인, 버튼이나 링크 클릭, 스크롤을 봇에게 요청할 수 있다. 입력은 직접 한다. 탭이나 페이지 이동, 회수, 패널 종료 또는 5분 경과 시 허용이 끝난다. 채팅 보기로 접으면 허용 시간이 유지된다.
+
+## 프로젝트 앱과 작업 페이지
+
+프로젝트에서 **새 페이지**를 눌러 작업 보드, 프로젝트 대화 목록, 최근 작업, 변경 검토를 연다. 앱은 기능을 제공하고, 각 페이지에는 고유 주소와 독립된 상태가 있다. 보드에 항목을 입력하고 상태를 선택해 이동한다. 변경 검토는 대상 대화를 고르고 **대화로 보내기**를 눌러야 실행된다.
+
+프로젝트의 **코딩 도구**에서 다음 Durable 요청에 제공할 도구를 선택한다. 별도 CLI는 현재 터미널에서 직접 실행한다. [앱 등록, CLI, API와 실행 경계](docs/project-apps.md)를 참고한다.
 
 ## 봇 단체 채팅방
 
@@ -63,6 +69,9 @@ npm run preview:mac -- --port 47822
 ## CLI
 
 ```sh
+npm run --silent cli -- agents
+npm run --silent cli -- apps PROJECT
+npm run --silent cli -- code PROJECT
 npm run --silent cli -- bots
 npm run --silent cli -- rooms
 npm run --silent cli -- room "출시 회의" <봇-ID-1> <봇-ID-2>
@@ -97,4 +106,4 @@ npm run --silent host:plist -- --pi | plutil -lint -
 
 실제 계정 검증은 별도 명령인 `npm run test:pi`로 실행한다. 도구를 끈 채 기본 모델에 짧은 요청 두 건을 보내므로 사용량이 발생한다. 임시 DB와 세션으로 첫 답변을 확인하고 엔진을 다시 열어 이전 메시지에만 담긴 임의 코드를 기억하는지 검증한다.
 
-`test:sdk`은 가짜 세션 ID를 쓰지 않는다. 임시 홈에서 실제 Pi SDK 워커와 로컬 응답 모델을 시작하고 승인한 업무를 처리한 뒤, 엔진과 DB를 다시 열어 같은 세션에서 다음 메시지와 답변을 확인한다. 실제 모델 품질이나 로그인, 원격 기기 연결, macOS 권한은 별도 검증 대상이다.
+`test:sdk`는 임시 홈과 로컬 모델로 Durable 대화 복원, 진행 표시, 중단·재개, 도구 사용과 제한, 이전 SDK 세션 재개를 검사한다. 실제 계정, 원격 기기, macOS 권한은 별도 검증 대상이다.

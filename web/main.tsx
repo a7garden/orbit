@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Clock3,
   MessageSquare,
+  PanelsTopLeft,
   FolderPlus,
   Inbox,
   Layers3,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react'
 import { active, type Command, type Group, type View, type Project } from '../shared/model.ts'
 import { Avatar, Context, ErrorNote, Icon, useOrbit, type Page, type Sheet } from './ui.tsx'
+import { WorkPageView } from './pages.tsx'
 import { Chat } from './chat.tsx'
 import { UpdateNotice } from './update.tsx'
 import { Workbench, WindowTabs } from './workbench.tsx'
@@ -41,6 +43,7 @@ const labels: Record<Page, string> = {
   history: '작업 기록',
   settings: '설정',
   project: '프로젝트',
+  page: '작업 페이지',
   group: '그룹',
   thread: '대화',
 }
@@ -90,15 +93,20 @@ function NavItem({
 
 function ProjectBranch({ project: p }: { project: Project }) {
   const { state, edit, page, current } = useOrbit()
+  const pages = state.pages?.filter((item) => item.project === p.id) ?? []
   const sessions = state.threads.filter((t) => t.project === p.id && t.kind === 'project' && !t.archived)
   const [expanded, set] = useState(() => preference('project:' + p.id) !== 'closed')
   useEffect(() => {
-    if (page === 'thread' && sessions.some((t) => t.id === current)) set(true)
+    if (
+      (page === 'page' && pages.some((t) => t.id === current)) ||
+      (page === 'thread' && sessions.some((t) => t.id === current))
+    )
+      set(true)
   }, [page, current])
   return (
     <div className="proj-tree">
       <div className="tree-head">
-        {sessions.length > 0 ? (
+        {sessions.length + pages.length > 0 ? (
           <Icon
             label={p.id + (expanded ? ' 접기' : ' 펼치기')}
             aria-expanded={expanded}
@@ -119,8 +127,11 @@ function ProjectBranch({ project: p }: { project: Project }) {
           <Plus />
         </Icon>
       </div>
-      {expanded && sessions.length > 0 && (
+      {expanded && sessions.length + pages.length > 0 && (
         <div className="branch-chats">
+          {pages.map((item) => (
+            <NavItem key={item.id} page="page" id={item.id} label={item.name} icon={<PanelsTopLeft />} />
+          ))}
           {sessions.map((t) => {
             const isRunning = state.runs.some((r) => r.thread === t.id && active(r.phase))
             const isWaiting = state.runs.some((r) => r.thread === t.id && r.phase === 'approval')
@@ -393,6 +404,11 @@ function Body() {
     case 'group':
       if (group) return <GroupPage group={group} />
       break
+    case 'page': {
+      const item = state.pages?.find((p) => p.id === current)
+      if (item) return <WorkPageView key={item.id} page={item} />
+      break
+    }
     case 'project':
       if (project) return <ProjectPage project={project} />
       break
@@ -543,6 +559,7 @@ function App() {
         {!connected && <button onClick={refresh}>다시 연결</button>}
       </div>
     )
+  const workPage = page === 'page' ? state.pages?.find((p) => p.id === current) : undefined
   const thread = page === 'thread' ? state.threads.find((t) => t.id === current) : undefined
   return (
     <Context.Provider
@@ -574,7 +591,11 @@ function App() {
           <main inert={open && compact}>
             <WindowTabs
               controls={setControls}
-              label={page === 'settings' || page === 'history' ? labels[page] : current || labels[page]}
+              label={
+                page === 'settings' || page === 'history'
+                  ? labels[page]
+                  : workPage?.name || current || labels[page]
+              }
               toggle={() => toggle(!open)}
             />
             {!connected && (
@@ -588,7 +609,9 @@ function App() {
               controls={controls}
               key={page === 'settings' ? page : page + '-' + current}
               thread={thread}
-              project={state.projects.find((p) => p.id === (page === 'project' ? current : thread?.project))}
+              project={state.projects.find(
+                (p) => p.id === (page === 'project' ? current : (workPage?.project ?? thread?.project)),
+              )}
             >
               <Body />
             </Workbench>

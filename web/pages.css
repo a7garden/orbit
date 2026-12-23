@@ -1,0 +1,102 @@
+.page-create,
+.page-tools,
+.page-tools label,
+.work-board form,
+.board-item .actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.page-create,
+.page-tools {
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.page-create input {
+  flex: 1 1 170px;
+  min-width: 0;
+}
+.page-create select,
+.page-create input,
+.work-board select {
+  max-width: 100%;
+}
+.page-tools {
+  gap: 18px;
+}
+.page-tools input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ok);
+}
+.work-page h1 {
+  min-width: 0;
+}
+.work-page h1 button.plain {
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+  padding-left: 0;
+}
+.work-page .parent-link {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.work-page > .subhead {
+  margin: 16px 0 24px;
+}
+.work-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(202px, 100%), 1fr));
+  gap: 18px;
+  align-items: start;
+}
+.work-board > section {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+.work-board h2 {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--edge);
+  margin-bottom: 10px;
+}
+.work-board small {
+  color: var(--muted);
+  margin-left: 4px;
+  font-weight: 400;
+}
+.board-item {
+  padding: 10px 12px 7px;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  margin-bottom: 8px;
+}
+.board-item .actions {
+  margin-top: 8px;
+  justify-content: space-between;
+}
+.board-item select {
+  font-size: 12px;
+  min-width: 0;
+  width: auto;
+  height: 28px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.work-board form input {
+  min-width: 0;
+  flex: 1;
+}

@@ -13,6 +13,22 @@ CREATE TABLE IF NOT EXISTS projects (
   folder TEXT UNIQUE NOT NULL,
   group_id TEXT REFERENCES groups_tree(id)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS project_apps (
+  project TEXT NOT NULL REFERENCES projects(id),
+  id TEXT NOT NULL,
+  manifest TEXT NOT NULL,
+  PRIMARY KEY(project,id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS project_pages (
+  id TEXT PRIMARY KEY,
+  project TEXT NOT NULL REFERENCES projects(id),
+  app TEXT NOT NULL,
+  action TEXT NOT NULL,
+  name TEXT NOT NULL,
+  revision TEXT NOT NULL,
+  items TEXT NOT NULL DEFAULT '[]'
+) STRICT;
+CREATE INDEX IF NOT EXISTS pages_by_app ON project_pages(project,app);
 CREATE TABLE IF NOT EXISTS marks (
   owner TEXT PRIMARY KEY,
   icon TEXT NOT NULL,

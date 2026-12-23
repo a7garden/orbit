@@ -62,6 +62,12 @@ export class Engine {
   progress(id: string) {
     return this.#runtime?.progress?.(id)
   }
+  page(id: string) {
+    return this.#db.page(id)
+  }
+  apps(project: string, app?: string, action?: string) {
+    return this.#db.apps(project, app, action)
+  }
   folder(id: string, path: string) {
     return listFolder(this.#db.project(id).folder, path)
   }
@@ -78,7 +84,31 @@ export class Engine {
     // A shutdown between the durable send and its acknowledgement is ambiguous.
     // Do not start a second copy. A confirmed running turn is observed, not replayed.
     for (const row of this.#db.inFlight()) {
-      if (row.phase === 'starting') {
+      const session = this.#db.session(row)
+      if (session?.startsWith('pi:durable:')) {
+        try {
+          const folder = this.#db.workdir(this.#db.target(row.thread), this.#root)
+          this.#db.running(row.id)
+          this.#track(
+            row,
+            this.#runtime
+              .send(
+                session,
+                row.id,
+                '',
+                folder,
+                undefined,
+                !!row.speaker,
+                row.attempts,
+                true,
+                this.#db.codingTools(this.#db.target(row.thread).project),
+              )
+              .catch(() => this.#uncertain(row)),
+          )
+        } catch {
+          this.#uncertain(row)
+        }
+      } else if (row.phase === 'starting') {
         this.#db.finish(row.id, 'uncertain', unknown)
         this.#db.execute({ type: 'thread.pause', id: row.thread, paused: true })
       }
@@ -108,6 +138,7 @@ export class Engine {
     if (
       !this.#runtime &&
       (command.type === 'message.send' ||
+        command.type === 'app.run' ||
         command.type === 'automation.run' ||
         (command.type === 'run.review' && command.decision === 'approve'))
     ) {
@@ -181,7 +212,8 @@ export class Engine {
       let text = context ? context + '\n\n[요청]\n' + row.prompt : row.prompt
       let model = row.model
       if (this.mode === 'pi') {
-        if (!model && existing && runtime.catalog) model = (await this.catalog()).defaultModel || null
+        if (!model && existing && !existing.startsWith('pi:durable:') && runtime.catalog)
+          model = (await this.catalog()).defaultModel || null
         if (row.attempts) {
           text =
             context +
@@ -193,7 +225,17 @@ export class Engine {
         }
       }
       sending = true
-      await runtime.send(session, row.id, text, folder, model, !!row.speaker)
+      await runtime.send(
+        session,
+        row.id,
+        text,
+        folder,
+        model,
+        !!row.speaker,
+        row.attempts,
+        false,
+        this.#db.codingTools(thread.project),
+      )
       this.#db.running(row.id)
     } catch (error) {
       if (sending) this.#uncertain(row)

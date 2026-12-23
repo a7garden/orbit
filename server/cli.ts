@@ -1,3 +1,4 @@
+import { agentCatalog, launchAgent } from './coding-agents.ts'
 import { parseArgs } from 'node:util'
 import { chatConsole } from './console.ts'
 import { doctor } from './tools.ts'
@@ -5,7 +6,7 @@ import { agentInput } from '../shared/browser.ts'
 import { command } from '../shared/model.ts'
 
 const usage =
-  'orbit [--port PORT] doctor|state|updates|update|bots|rooms|room NAME BOT_ID BOT_ID ...|offers|accept ID|dismiss ID|projects|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
+  'orbit [--port PORT] doctor|state|updates|update|bots|rooms|room NAME BOT_ID BOT_ID ...|offers|accept ID|dismiss ID|projects|apps PROJECT|app install PROJECT --json JSON|app remove PROJECT APP|app view PROJECT APP ACTION|app run PROJECT APP ACTION THREAD [INPUT]|agents|code PROJECT [durable [THREAD]|pi|claude|codex]|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { port: { type: 'string' }, json: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
@@ -18,14 +19,17 @@ const port = Number(values.port ?? process.env.ORBIT_PORT ?? 47821)
 if (!Number.isSafeInteger(port) || port < 1024 || port > 65535) throw Error('Invalid port')
 const [action, target, ...args] = positionals
 
-async function call(body?: unknown) {
+async function call(body?: unknown, path?: string) {
   const statePath = action === 'chat' ? 'state?thread=' + encodeURIComponent(target) : 'state'
-  const response = await fetch('http://127.0.0.1:' + port + '/api/' + (body ? 'commands' : statePath), {
-    method: body ? 'POST' : 'GET',
-    headers: { 'X-Orbit-Client': '1', 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(command.parse(body)) : undefined,
-    redirect: 'error',
-  })
+  const response = await fetch(
+    'http://127.0.0.1:' + port + '/api/' + (body ? 'commands' : (path ?? statePath)),
+    {
+      method: body ? 'POST' : 'GET',
+      headers: { 'X-Orbit-Client': '1', 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(command.parse(body)) : undefined,
+      redirect: 'error',
+    },
+  )
   const data = await response.json()
   if (!response.ok) throw Error(data.error)
   return data
@@ -75,6 +79,59 @@ async function main() {
     case 'bots':
     case 'staff':
       return (await call()).threads.filter((t: { kind: string }) => t.kind === 'staff')
+    case 'apps':
+      if (!target) throw Error(usage)
+      return call(undefined, 'apps?' + new URLSearchParams({ project: target }))
+    case 'app': {
+      const [project, app, key, thread, ...rest] = args
+      if (!project) throw Error(usage)
+      switch (target) {
+        case 'install':
+          return call({ type: 'app.install', project, manifest: JSON.parse(values.json ?? '') })
+        case 'remove':
+          return call({ type: 'app.remove', project, app })
+        case 'view':
+          if (!app || !key) throw Error(usage)
+          return call(undefined, 'apps?' + new URLSearchParams({ project, app, action: key }))
+        case 'run':
+          return call({
+            type: 'app.run',
+            project,
+            app,
+            action: key,
+            thread,
+            input: rest.join(' '),
+            request: crypto.randomUUID(),
+          })
+        default:
+          throw Error(usage)
+      }
+    }
+    case 'agents':
+      return agentCatalog()
+    case 'code': {
+      const [agent = 'durable', existing] = args
+      const state = await call()
+      const project = state.projects.find((p: { id: string }) => p.id === target)
+      if (!project || args.length > 2) throw Error(usage)
+      if (agent !== 'durable') {
+        if (existing || state.mode === 'preview') throw Error(usage)
+        return launchAgent(agent, project.folder)
+      }
+      if (state.mode === 'offline') throw Error('Pi를 연결한 뒤 실행하세요.')
+      if (
+        existing &&
+        !state.threads.some(
+          (t: { id: string; project: string; kind: string }) =>
+            t.id === existing && t.project === target && t.kind === 'project',
+        )
+      )
+        throw Error('같은 프로젝트의 대화를 선택하세요.')
+      const thread = existing ?? (await call({ type: 'project.session', project: target, name: '코딩' })).id
+      return chatConsole('http://127.0.0.1:' + port, thread, (body) =>
+        call(body, 'state?thread=' + encodeURIComponent(thread)),
+      )
+    }
     case 'projects':
       return (await call()).projects
     case 'inbox':

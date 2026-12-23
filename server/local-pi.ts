@@ -6,8 +6,9 @@ import type { PiCatalog } from '../shared/pi.ts'
 import { LiveTurn } from './progress.ts'
 import type { AgentRuntime } from './runtime.ts'
 
+type Options = { preview?: NodeJS.ProcessEnv; env?: NodeJS.ProcessEnv; noTools?: boolean }
 type Status = Awaited<ReturnType<AgentRuntime['read']>>
-type Turn = { live: LiveTurn; status: Status; abort: () => void; closed: Promise<void> }
+type Turn = { live: LiveTurn; status: Status; abort: (pause?: boolean) => void; closed: Promise<void> }
 const idle: Status = { state: 'idle', answers: [] }
 export type Job =
   | { type: 'catalog' }
@@ -20,6 +21,10 @@ export type Job =
       selected?: string | null
       discussion: boolean
       noTools: boolean
+      durable: boolean
+      attempt: number
+      recover: boolean
+      tools?: import('../shared/model.ts').CodingTool[]
     }
 export type Reply =
   | { type: 'catalog'; value: PiCatalog }
@@ -30,16 +35,17 @@ export type Reply =
 // Keep each SDK invocation's cwd, extensions and cancellation independent of the host.
 export class LocalPi implements AgentRuntime {
   #dir: string
-  #options: { preview?: NodeJS.ProcessEnv; noTools?: boolean }
+  #options: Options
   #turns = new Map<string, Turn>()
   #workers = new Set<ReturnType<typeof fork>>()
-  constructor(directory: string, options: { preview?: NodeJS.ProcessEnv; noTools?: boolean } = {}) {
+  constructor(directory: string, options: Options = {}) {
     this.#options = options
     this.#dir = directory
     mkdirSync(directory, { recursive: true, mode: 0o700 })
   }
   #worker(cwd: string, job: Job) {
-    const { ORBIT_SERVE_HOST, ORBIT_SERVE_LOGIN, ...env } = this.#options.preview ?? process.env
+    const { ORBIT_SERVE_HOST, ORBIT_SERVE_LOGIN, ...env } =
+      this.#options.preview ?? this.#options.env ?? process.env
     const child = fork(join(import.meta.dirname, 'sdk-worker.ts'), [], {
       cwd,
       env,
@@ -77,7 +83,7 @@ export class LocalPi implements AgentRuntime {
   async open() {
     const id = randomUUID()
     mkdirSync(join(this.#dir, id), { mode: 0o700 })
-    return 'pi:' + id
+    return 'pi:durable:' + id
   }
   async send(
     session: string,
@@ -86,9 +92,17 @@ export class LocalPi implements AgentRuntime {
     folder: string,
     selected?: string | null,
     discussion = false,
+    attempt = 0,
+    recover = false,
+    tools?: import('../shared/model.ts').CodingTool[],
   ) {
-    const id = session.slice(3)
-    if (!/^pi:[0-9a-f-]{36}$/.test(session) || this.#turns.get(session)?.status.state === 'working')
+    const durable = session.startsWith('pi:durable:')
+    const id = session.slice(durable ? 11 : 3)
+    if (
+      !/^pi:(?:durable:)?[0-9a-f-]{36}$/.test(session) ||
+      (recover && !durable) ||
+      this.#turns.get(session)?.status.state === 'working'
+    )
       throw Error('Invalid or active local session')
     const dir = join(this.#dir, id)
     accessSync(dir, constants.W_OK)
@@ -101,19 +115,25 @@ export class LocalPi implements AgentRuntime {
       selected,
       discussion,
       noTools: !!this.#options.noTools,
+      durable,
+      attempt,
+      recover,
+      tools,
     })
     const live = new LiveTurn(requestId)
     const closed = Promise.withResolvers<void>()
-    let final: Status = { ...idle, failure: 'Pi SDK를 시작하지 못했습니다. 로그인과 세션 파일을 확인하세요.' }
+    let final: Status = recover
+      ? idle
+      : { ...idle, failure: 'Pi를 시작하지 못했습니다. 로그인과 세션 파일을 확인하세요.' }
     let force: NodeJS.Timeout | undefined
     const startup = setTimeout(() => child.kill('SIGKILL'), 45000)
     const turn: Turn = {
       live,
       status: { state: 'working', answers: [] },
       closed: closed.promise,
-      abort: () => {
+      abort: (pause) => {
         if (force) return
-        child.kill('SIGTERM')
+        child.kill(pause && durable ? 'SIGINT' : 'SIGTERM')
         force = setTimeout(() => child.kill('SIGKILL'), 6000)
       },
     }
@@ -151,7 +171,12 @@ export class LocalPi implements AgentRuntime {
     return true
   }
   async close() {
-    await Promise.all(Array.from(this.#turns.keys(), (id) => this.stop(id)))
+    await Promise.all(
+      Array.from(this.#turns.values(), (turn) => {
+        if (turn.status.state === 'working') turn.abort(true)
+        return turn.closed
+      }),
+    )
     for (const child of this.#workers) child.kill('SIGKILL')
   }
 }

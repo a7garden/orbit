@@ -50,6 +50,10 @@ export function createAPI(
       return c.json({ error: '로컬 클라이언트만 접속할 수 있습니다.' }, 403)
     await next()
   })
+  app.get('/api/pages/:id', (c) => c.json(engine.page(c.req.param('id'))))
+  app.get('/api/apps', (c) =>
+    c.json(engine.apps(c.req.query('project') ?? '', c.req.query('app'), c.req.query('action'))),
+  )
   app.get('/api/terminal/styles', async (c) => c.json(await importedStyles()))
   app.get('/api/pi', async (c) => c.json(await engine.catalog(c.req.query('refresh') === '1')))
   app.get('/api/progress/:id', (c) => {

@@ -1,3 +1,4 @@
+import { ProjectPages, ProjectTools } from './pages.tsx'
 import { AgentPreferences } from './pi-controls.tsx'
 import { TerminalPreferences } from './terminal-settings.tsx'
 import { ProjectMark } from './marks.tsx'
@@ -63,6 +64,7 @@ export function ProjectPage({ project: p }: { project: Project }) {
           <SlidersHorizontal />
         </Icon>
       </header>
+      <ProjectPages project={p} />
       <section>
         <div className="subhead">
           <h2>
@@ -137,6 +139,7 @@ export function ProjectPage({ project: p }: { project: Project }) {
         </div>
         <Layers items={layers(state, p)} />
       </section>
+      <ProjectTools project={p} />
     </article>
   )
 }

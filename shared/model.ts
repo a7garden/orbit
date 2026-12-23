@@ -56,7 +56,79 @@ export type BotOffer = z.infer<typeof proposalBatch>[number] & {
   status: 'pending' | 'created' | 'dismissed'
   bot: string | null
 }
+const appKey = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)
+const appAction = { id: appKey, name }
+export const codingTools = ['read', 'write', 'edit', 'bash'] as const
+export type CodingTool = (typeof codingTools)[number]
+export type WorkPage = {
+  id: string
+  project: string
+  name: string
+  app: string
+  action: string
+  revision: string
+}
+export type BoardItem = { id: string; title: string; column: number }
+export type PageContent = WorkPage & { definition: ProjectApp['actions'][number]; items: BoardItem[] }
+
+export const projectApp = z.strictObject({
+  version: z.literal(1),
+  id: appKey,
+  name,
+  actions: z
+    .array(
+      z.discriminatedUnion('kind', [
+        z.strictObject({
+          ...appAction,
+          kind: z.literal('board'),
+          columns: z
+            .array(name)
+            .min(2)
+            .max(6)
+            .refine((a) => new Set(a).size === a.length),
+        }),
+        z.strictObject({ ...appAction, kind: z.literal('threads') }),
+        z.strictObject({ ...appAction, kind: z.literal('runs'), limit: z.int().min(1).max(100).default(20) }),
+        z.strictObject({ ...appAction, kind: z.literal('prompt'), instructions: prompt.max(6000) }),
+      ]),
+    )
+    .min(1)
+    .max(16)
+    .refine((actions) => new Set(actions.map((a) => a.id)).size === actions.length),
+})
+export type ProjectApp = z.infer<typeof projectApp>
 export const command = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('project.tools'),
+    project: name,
+    enabled: z
+      .array(z.enum(codingTools))
+      .max(4)
+      .refine((a) => new Set(a).size === a.length),
+  }),
+  z.strictObject({ type: z.literal('page.create'), project: name, app: appKey, action: appKey, name }),
+  z.strictObject({ type: z.literal('page.rename'), id, revision: id, name }),
+  z.strictObject({ type: z.literal('page.remove'), id, revision: id }),
+  z.strictObject({
+    type: z.literal('page.item'),
+    id,
+    revision: id,
+    item: id,
+    title: z.string().trim().min(1).max(240),
+    column: z.int().min(0).max(5),
+  }),
+  z.strictObject({ type: z.literal('page.drop'), id, revision: id, item: id }),
+  z.strictObject({ type: z.literal('app.install'), project: name, manifest: projectApp }),
+  z.strictObject({ type: z.literal('app.remove'), project: name, app: appKey }),
+  z.strictObject({
+    type: z.literal('app.run'),
+    project: name,
+    app: appKey,
+    action: appKey,
+    thread: id,
+    request: id,
+    input: text.max(5000).default(''),
+  }),
   z.strictObject({ type: z.literal('room.add'), name, members: roster }),
   z.strictObject({ type: z.literal('room.edit'), id, name, members: roster, revision: id }),
   z.strictObject({ type: z.literal('room.archive'), id, archived: z.boolean(), revision: id }),
@@ -114,6 +186,7 @@ export type AutomationInput = z.infer<typeof automation>
 export type Group = { id: string; instructions: string; parent: string | null }
 export type Pack = Pick<Group, 'id' | 'instructions'>
 export type Project = {
+  codingTools?: CodingTool[]
   icon?: string | null
   id: string
   folder: string
@@ -191,6 +264,7 @@ export type View = {
   global: string
   groups: Group[]
   packs: Pack[]
+  pages?: WorkPage[]
   projects: Project[]
   threads: Thread[]
   automations: Automation[]
