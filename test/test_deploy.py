@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from mac.deploy import Blocked, Rollout, Gitea, check_url, write, git
+from mac.deploy import Blocked, Rollout, Gitea, check_url, same_source, write, git
 
 
 class Fixture(Rollout):
@@ -163,8 +163,14 @@ class RolloutTests(unittest.TestCase):
             remote.fetch(changed, "f" * 40)
 
     def test_urls(self):
-        for invalid in ["file:///garden/orbit.git", "https://example.invalid/other/orbit.git",
-                        "https://user@example.invalid/garden/orbit.git",
-                        "https://example.invalid/garden/orbit.git?x=1"]:
+        url = "https://example.invalid/a7garden/orbit.git"
+        self.assertEqual(check_url(url), url)
+        self.assertTrue(same_source("https://example.invalid/garden/orbit.git", url))
+        self.assertFalse(same_source("https://elsewhere.invalid/garden/orbit.git", url))
+        self.assertFalse(same_source("http://example.invalid/garden/orbit.git", url))
+        for invalid in ["file:///a7garden/orbit.git", "https://example.invalid/other/orbit.git",
+                        "https://example.invalid/garden/orbit.git",
+                        "https://user@example.invalid/a7garden/orbit.git",
+                        "https://example.invalid/a7garden/orbit.git?x=1"]:
             with self.assertRaisesRegex(Blocked, "invalid-origin"):
                 check_url(invalid)

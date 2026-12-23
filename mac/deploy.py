@@ -81,9 +81,15 @@ def git(repo, *args, reason="git", output=sp.PIPE, timeout=40):
 def check_url(url):
     u = urllib.parse.urlsplit(url)
     require(u.scheme in ("http", "https") and u.hostname and not u.username and not u.password
-            and not u.query and not u.fragment and u.path == "/garden/orbit.git"
+            and not u.query and not u.fragment and u.path == "/a7garden/orbit.git"
             and not re.search(r"[\s@\\]", url), "invalid-origin")
     return url
+
+
+def same_source(previous, url):
+    # Only explicit enrollment can repin the former owner's repository,
+    # and only at the same server, port and protocol.
+    return previous == url or previous == check_url(url).removesuffix("/a7garden/orbit.git") + "/garden/orbit.git"
 
 
 class Gitea:
@@ -447,7 +453,10 @@ def enroll(job, repo):
     current = job.release().get("revision")
     settings = job.work / "source.json"
     if settings.exists():
-        require(read(settings)["origin"] == url, "origin-mismatch")
+        require(same_source(read(settings)["origin"], url), "origin-mismatch")
+        if read(settings)["origin"] != url:
+            require(git(repo, "ls-remote", "--refs", url, MAIN) == revision + "\t" + MAIN,
+                    "main-moved")
     if not current:
         require(read(job.host / "package.json")["version"] == "0.5.0", "unsupported-bootstrap")
         if not job.candidate(revision):
