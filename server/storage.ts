@@ -1,0 +1,319 @@
+import { DatabaseSync, backup } from 'node:sqlite'
+import {
+  lstat,
+  readdir,
+  mkdir,
+  mkdtemp,
+  copyFile,
+  rename,
+  rm,
+  writeFile,
+  readFile,
+  statfs,
+  chmod,
+} from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { InputError } from './input-error.ts'
+import { createHash, randomUUID } from 'node:crypto'
+import { createReadStream } from 'node:fs'
+import type { Engine } from './engine.ts'
+
+const name = /^snapshot-\d{13}-[0-9a-f-]{36}$/
+async function metadata(path: string) {
+  try {
+    return await lstat(path)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return
+    throw err
+  }
+}
+async function size(path: string): Promise<number> {
+  const info = await metadata(path)
+  if (!info || info.isSymbolicLink()) return 0
+  if (!info.isDirectory()) return info.size
+  let sum = 0
+  for (const child of await readdir(path)) sum += await size(join(path, child))
+  return sum
+}
+async function ensureDir(path: string) {
+  await mkdir(path, { mode: 0o700 }).catch((err) => {
+    if (err.code !== 'EEXIST') throw err
+  })
+  if (!(await lstat(path)).isDirectory()) throw new InputError('실제 폴더를 사용하세요.')
+}
+const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
+const allowed = /^(?:conversation\.sqlite|\.submitted|[0-9TZ_.:-]+_[0-9a-f-]{36}\.jsonl)$/i
+const invalid = () => new InputError('백업 파일, 무결성 또는 세션 연결을 확인하세요.')
+async function regular(path: string) {
+  const info = await lstat(path)
+  if (!info.isFile() || info.nlink !== 1) throw new InputError('링크와 특수 파일은 백업할 수 없습니다.')
+  return info
+}
+async function snapshotFile(from: string, to: string) {
+  await regular(from)
+  for (const ext of ['-wal', '-shm', '-journal']) if (await metadata(from + ext)) await regular(from + ext)
+  const db = new DatabaseSync(from, { readOnly: true })
+  try {
+    await backup(db, to)
+  } finally {
+    db.close()
+  }
+  await chmod(to, 0o600)
+  const copy = new DatabaseSync(to)
+  try {
+    copy.exec('PRAGMA journal_mode=DELETE')
+  } finally {
+    copy.close()
+  }
+}
+async function names(path: string) {
+  if (!(await lstat(path)).isDirectory()) throw new InputError('세션 경로에 링크를 사용할 수 없습니다.')
+  return (await readdir(path)).sort()
+}
+async function inventory(root: string, live = false) {
+  const folder = join(root, 'sessions')
+  const paths = ['orbit.sqlite'],
+    sessions: string[] = []
+  if (live && !(await metadata(folder))) return { paths, sessions }
+  for (const id of await names(folder)) {
+    if (live && id === '.DS_Store') continue
+    const dir = join(folder, id)
+    const files = await names(dir)
+    if (!uuid.test(id)) throw invalid()
+    sessions.push(id)
+    for (const file of files) {
+      if (live && (file === '.DS_Store' || /^conversation\.sqlite-(?:wal|shm|journal)$/.test(file))) continue
+      if (!allowed.test(file)) throw invalid()
+      paths.push('sessions/' + id + '/' + file)
+    }
+  }
+  return { paths, sessions }
+}
+async function copySet(source: string, to: string, live: boolean) {
+  const { paths, sessions } = await inventory(source, live)
+  await mkdir(join(to, 'sessions'), { mode: 0o700 })
+  for (const id of sessions) await mkdir(join(to, 'sessions', id), { mode: 0o700 })
+  for (const path of paths) {
+    const file = join(source, path),
+      target = join(to, path)
+    if (live && path.endsWith('.sqlite')) await snapshotFile(file, target)
+    else {
+      await regular(file)
+      await copyFile(file, target)
+      await chmod(target, 0o600)
+    }
+  }
+}
+// The manifest contains only sorted relative paths reconstructed from a closed allow-list.
+async function describe(root: string, created: number) {
+  const { paths, sessions } = await inventory(root)
+  const files = []
+  for (const path of paths) {
+    const file = join(root, path)
+    const bytes = (await regular(file)).size
+    const hash = createHash('sha256')
+    for await (const chunk of createReadStream(file)) hash.update(chunk)
+    files.push({ path, bytes, sha256: hash.digest('hex') })
+  }
+  return { format: 'orbit-workspace', version: 1, created, sessions, files }
+}
+async function validate(root: string, manifest: Awaited<ReturnType<typeof describe>>) {
+  for (const { path } of manifest.files) {
+    if (!path.endsWith('.sqlite')) continue
+    const db = new DatabaseSync(join(root, path), { readOnly: true })
+    try {
+      db.exec('PRAGMA trusted_schema=OFF')
+      if (
+        db.prepare('PRAGMA integrity_check').get()?.integrity_check !== 'ok' ||
+        db.prepare('PRAGMA foreign_key_check').get()
+      )
+        throw invalid()
+      if (path !== 'orbit.sqlite') continue
+      if (db.prepare("SELECT 1 FROM runs WHERE phase IN ('queued','starting','running') LIMIT 1").get())
+        throw new InputError('대기 중이거나 실행 중인 작업을 마친 뒤 백업하세요.')
+      for (const row of db
+        .prepare('SELECT session FROM threads UNION SELECT session FROM room_members')
+        .all()) {
+        if (!row.session) continue
+        const m = String(row.session).match(/^pi:(durable:)?([0-9a-f-]{36})$/)
+        if (!m || !manifest.sessions.includes(m[2])) throw invalid()
+        const prefix = 'sessions/' + m[2] + '/'
+        const files = manifest.files.filter((f) => f.path.startsWith(prefix))
+        if (
+          files.some((f) => f.path === prefix + '.submitted') &&
+          !files.some((f) =>
+            m[1] ? f.path === prefix + 'conversation.sqlite' : f.path.endsWith('_' + m[2] + '.jsonl'),
+          )
+        )
+          throw invalid()
+      }
+    } finally {
+      db.close()
+    }
+  }
+}
+export async function makeSnapshot(root: string) {
+  const base = join(root, 'backups')
+  await ensureDir(base)
+  const created = Date.now(),
+    id = 'snapshot-' + created + '-' + randomUUID()
+  const temp = await mkdtemp(join(base, '.partial-'))
+  try {
+    await copySet(root, temp, true)
+    const manifest = await describe(temp, created)
+    await validate(temp, manifest)
+    await writeFile(join(temp, 'manifest.json'), JSON.stringify(manifest), { mode: 0o600 })
+    await rename(temp, join(base, id))
+    return id
+  } catch (err) {
+    await rm(temp, { recursive: true, force: true })
+    throw err
+  }
+}
+// Copy into a fresh protected folder and verify the copied bytes before opening any database.
+export async function restoreSnapshot(source: string, destination: string) {
+  const from = resolve(source),
+    to = resolve(destination)
+  const id = from.split('/').at(-1)!
+  if (
+    !name.test(id) ||
+    to.startsWith(from + '/') ||
+    (await names(from)).join('|') !== 'manifest.json|orbit.sqlite|sessions'
+  )
+    throw invalid()
+  const file = join(from, 'manifest.json')
+  if ((await regular(file)).size > 16 * 1024 * 1024) throw invalid()
+  const expected = await readFile(file, 'utf8')
+  await mkdir(to, { mode: 0o700 })
+  const lock = new DatabaseSync(join(to, 'host.lock'))
+  try {
+    lock.exec('BEGIN EXCLUSIVE')
+    await copySet(from, to, false)
+    const manifest = await describe(to, Number(id.split('-')[1]))
+    if (JSON.stringify(manifest) !== expected) throw invalid()
+    await validate(to, manifest)
+    const db = new DatabaseSync(join(to, 'orbit.sqlite'))
+    try {
+      db.exec('PRAGMA trusted_schema=OFF; UPDATE automations SET paused=1,due=NULL')
+    } finally {
+      db.close()
+    }
+    return to
+  } catch (error) {
+    await rm(to, { recursive: true, force: true })
+    throw error
+  } finally {
+    lock.close()
+  }
+}
+
+export class Storage {
+  root: string
+  engine: Engine
+  #task?: Promise<string>
+  #lastTry = 0
+  #automatic?: NodeJS.Timeout
+  #error = ''
+  constructor(root: string, engine: Engine) {
+    this.root = root
+    this.engine = engine
+  }
+  async list() {
+    const dir = join(this.root, 'backups')
+    if (!(await metadata(dir))?.isDirectory()) return []
+    return (await readdir(dir, { withFileTypes: true }))
+      .filter((x) => x.isDirectory() && name.test(x.name))
+      .map((x) => x.name)
+      .sort()
+      .reverse()
+  }
+  async health() {
+    const disk = await statfs(this.root)
+    return { free: disk.bavail * disk.bsize, error: this.#error }
+  }
+  async info() {
+    const disk = await statfs(this.root)
+    const [database, wal, transcripts, profiles, staff, backups] = await Promise.all(
+      ['orbit.sqlite', 'orbit.sqlite-wal', 'sessions', 'spaces', 'staff', 'backups'].map((n) =>
+        size(join(this.root, n)),
+      ),
+    )
+    return {
+      root: this.root,
+      free: disk.bavail * disk.bsize,
+      database: database + wal,
+      transcripts,
+      profiles,
+      staff,
+      backups,
+      snapshots: await this.list(),
+      error: this.#error,
+      busy: !!this.#task,
+    }
+  }
+  #closed = false
+  async #exclusive(task: () => Promise<string>) {
+    if (this.#closed || this.#task || !this.engine.beginSnapshot())
+      throw new InputError('실행 중인 업무나 업데이트가 끝난 뒤 다시 시도하세요.')
+    this.#task = task()
+    try {
+      return await this.#task
+    } finally {
+      this.#task = undefined
+      this.engine.endSnapshot()
+    }
+  }
+  create() {
+    return this.#exclusive(async () => {
+      try {
+        const disk = await statfs(this.root)
+        if (
+          disk.bavail * disk.bsize <
+          Math.max(
+            256 * 1024 ** 2,
+            (await size(join(this.root, 'sessions'))) +
+              (await size(join(this.root, 'orbit.sqlite'))) +
+              (await size(join(this.root, 'orbit.sqlite-wal'))),
+          )
+        )
+          throw new InputError('백업할 디스크 공간이 부족합니다.')
+        const id = await makeSnapshot(this.root)
+        this.#error = ''
+        return id
+      } catch (error) {
+        this.#error =
+          error instanceof InputError ? error.message : '백업에 실패했습니다. 저장공간과 권한을 확인하세요.'
+        throw new InputError(this.#error)
+      }
+    })
+  }
+  restore(id: string) {
+    return this.#exclusive(async () => {
+      if (!name.test(id) || !(await this.list()).includes(id)) throw new InputError('복원할 백업이 없습니다.')
+      const dir = join(this.root, 'restored')
+      await ensureDir(dir)
+      return restoreSnapshot(join(this.root, 'backups', id), join(dir, 'copy-' + randomUUID()))
+    })
+  }
+  start(interval: () => number) {
+    this.#automatic = setInterval(() => {
+      const days = interval()
+      if (!days || this.engine.rollout().working || Date.now() - this.#lastTry < 3600000) return
+      this.#lastTry = Date.now()
+      void this.list()
+        .then(async (list) => {
+          if (!list.length || Date.now() - Number(list[0].split('-')[1]) >= days * 86400000)
+            await this.create()
+        })
+        .catch(() => {
+          this.#error ||= '자동 백업을 완료하지 못했습니다.'
+        })
+    }, 60000)
+    this.#automatic.unref()
+  }
+  async close() {
+    this.#closed = true
+    clearInterval(this.#automatic)
+    await this.#task?.catch(() => {})
+  }
+}

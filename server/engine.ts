@@ -1,3 +1,5 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import type { SearchQuery } from '../shared/preferences.ts'
 import { widgetGuide } from '../shared/intelligence.ts'
 import { listFolder } from './tree.ts'
 import { cuaReady, type Tools } from './tools.ts'
@@ -22,6 +24,41 @@ export class Engine {
   #idle = new Set<string>()
   #stopping = new Set<string>()
   #closed = false
+  #snapshot = false
+  beginSnapshot() {
+    if (this.#closed || this.deployment?.held || this.rollout().working) return false
+    this.#snapshot = true
+    return true
+  }
+  endSnapshot() {
+    this.#snapshot = false
+  }
+  #awake?: ChildProcess
+  #power(on: boolean) {
+    if (!on) {
+      this.#awake?.kill()
+      this.#awake = undefined
+      return
+    }
+    if (this.#awake || process.platform !== 'darwin' || this.mode !== 'pi') return
+    const child = spawn('/usr/bin/caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore' })
+    this.#awake = child
+    const clear = () => {
+      if (this.#awake === child) this.#awake = undefined
+    }
+    child.once('close', clear)
+    child.once('error', clear)
+  }
+  messages(query: SearchQuery) {
+    return this.#db.messages(query)
+  }
+  transcript(id: string) {
+    return this.#db.transcript(id)
+  }
+  browserAllowed(id: string) {
+    const t = this.#db.target(id)
+    return !t.archived && t.kind !== 'room' && this.#db.effective(t).browser
+  }
   readonly mode: View['mode']
   readonly instance = randomUUID()
   readonly deployment?: import('./deployment.ts').Deployment
@@ -31,7 +68,11 @@ export class Engine {
       release: this.deployment?.release,
       held: !!this.deployment?.held,
       panels: this.deployment?.panels ?? 0,
-      working: this.#db.inFlight().length > 0 || this.#checking.size > 0 || this.#stopping.size > 0,
+      working:
+        this.#snapshot ||
+        this.#db.inFlight().length > 0 ||
+        this.#checking.size > 0 ||
+        this.#stopping.size > 0,
     }
   }
 
@@ -83,17 +124,26 @@ export class Engine {
   apps(project: string, app?: string, action?: string) {
     return this.#db.apps(project, app, action)
   }
+  projectRoot(id: string) {
+    return this.#db.project(id).folder
+  }
   folder(id: string, path: string) {
     return listFolder(this.#db.project(id).folder, path)
   }
-  view(limit?: number, thread?: string) {
+  view(limit?: number, thread?: string, focus?: string) {
     return {
-      ...this.#db.view(this.mode, limit, thread),
+      ...this.#db.view(this.mode, limit, thread, focus),
       tools: this.tools,
       release: this.deployment?.held ? undefined : this.deployment?.release,
     }
   }
 
+  #checkGrants(row: Run) {
+    const grants = this.#db.effective(this.#db.target(row.thread))
+    if (row.native_app && !grants.native) throw new InputError('Mac 제어 권한을 회수했습니다.')
+    if ((row.depth ?? 0) > this.#db.policy().delegation) throw new InputError('위임이 차단되었습니다.')
+    return grants
+  }
   start() {
     if (!this.#runtime || this.#timer) return
     // A shutdown between the durable send and its acknowledgement is ambiguous.
@@ -102,6 +152,7 @@ export class Engine {
       const session = this.#db.session(row)
       if (session?.startsWith('pi:durable:')) {
         try {
+          this.#checkGrants(row)
           const folder = this.#db.workdir(this.#db.target(row.thread), this.#root)
           this.#db.running(row.id)
           this.#track(
@@ -116,7 +167,7 @@ export class Engine {
                 !!row.speaker,
                 row.attempts,
                 true,
-                this.#db.codingTools(this.#db.target(row.thread).project),
+                this.#db.allowedTools(this.#db.target(row.thread)),
                 this.mode === 'pi' ? this.#db.pageBridge(row, session, this.#changed) : undefined,
               )
               .catch(() => this.#uncertain(row)),
@@ -135,11 +186,13 @@ export class Engine {
 
   async execute(command: Command) {
     if (this.#closed) throw new InputError('서버가 종료 중입니다.')
-    if (
-      command.type === 'model.pick' &&
-      command.model &&
-      !(await this.catalog()).models.some((m) => m.key === command.model)
-    ) {
+    const selected =
+      command.type === 'model.pick'
+        ? command.model
+        : command.type === 'preferences.host' || command.type === 'preferences.project'
+          ? command.patch.model
+          : null
+    if (selected && !(await this.catalog()).models.some((m) => m.key === selected)) {
       throw new InputError('선택한 Pi 모델을 사용할 수 없습니다.')
     }
     const nativeApp =
@@ -154,6 +207,7 @@ export class Engine {
     if (
       !this.#runtime &&
       (command.type === 'message.send' ||
+        command.type === 'run.delegate' ||
         command.type === 'app.run' ||
         command.type === 'automation.run' ||
         (command.type === 'run.review' && command.decision === 'approve'))
@@ -161,6 +215,7 @@ export class Engine {
       throw new InputError('Pi를 연결한 뒤 실행하세요.')
     }
     // Recheck after any awaited model or permission lookup, before the write.
+    if (this.#snapshot) throw new InputError('백업 중입니다. 잠시 후 다시 시도하세요.')
     if (this.#closed || this.deployment?.held)
       throw new InputError('업데이트 중입니다. 잠시 뒤 다시 시도하세요.')
     if (command.type === 'run.cancel' && this.#db.run(command.id).phase === 'running') {
@@ -178,7 +233,7 @@ export class Engine {
   }
 
   tick(now = Date.now()) {
-    if (!this.#runtime || this.#closed || this.deployment?.held) return
+    if (!this.#runtime || this.#closed || this.#snapshot || this.deployment?.held) return
     if (this.#db.expireWaits(now)) this.#changed()
     if (this.#db.schedule(now).length) this.#changed()
     const rows = this.#db.inFlight()
@@ -187,12 +242,17 @@ export class Engine {
         this.#track(row, this.#observe(row))
       }
     }
-    for (let slots = 3 - rows.length; slots > 0; slots--) {
+    const policy = this.#db.policy()
+    this.#runtime.setIdleSeconds?.(policy.idleSeconds)
+    let working = rows.length
+    for (let slots = policy.parallel - rows.length; slots > 0; slots--) {
       const row = this.#db.claim(now)
       if (!row) break
       this.#changed()
       this.#track(row, this.#dispatch(row))
+      working++
     }
+    this.#power(policy.awake && working > 0)
   }
 
   #track(row: Run, task: Promise<void>) {
@@ -221,7 +281,11 @@ export class Engine {
         )
         this.#db.bind(thread.id, session, row.speaker)
       }
-      const extra = row.automation || row.native_app || row.speaker ? '' : await this.#browser?.(thread.id)
+      const grants = this.#checkGrants(row)
+      const extra =
+        !grants.browser || row.automation || row.native_app || row.speaker
+          ? ''
+          : await this.#browser?.(thread.id)
       const guide = !row.automation && !row.native_app && thread.main ? this.#db.mainGuide() : ''
       const ui = this.#db.intelligence() && !row.automation && !row.native_app ? widgetGuide : ''
       const context = [row.context, extra, guide, ui, history].filter(Boolean).join('\n\n')
@@ -240,6 +304,8 @@ export class Engine {
             text = row.prompt + (context ? '\n\n' + context : '')
         }
       }
+      const current = this.#checkGrants(row)
+      if (extra && !current.browser) throw new InputError('브라우저 제어 권한을 회수했습니다.')
       sending = true
       await runtime.send(
         session,
@@ -250,7 +316,7 @@ export class Engine {
         !!row.speaker,
         row.attempts,
         false,
-        this.#db.codingTools(thread.project),
+        this.#db.allowedTools(thread),
         this.mode === 'pi' ? this.#db.pageBridge(row, session, this.#changed) : undefined,
       )
       this.#db.running(row.id)
@@ -344,6 +410,7 @@ export class Engine {
   async close() {
     this.#closed = true
     clearInterval(this.#timer)
+    this.#power(false)
     await this.settle()
   }
 }

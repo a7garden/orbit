@@ -1,6 +1,7 @@
 import type { AccountUsage, PiCatalog, SessionUsage } from '../shared/pi.ts'
 
 export interface AgentRuntime {
+  setIdleSeconds?(seconds: number): void
   catalog?(refresh?: boolean): Promise<PiCatalog>
   progress?(id: string): ReadableStream<Uint8Array> | undefined
   open(name: string, folder: string): Promise<string>

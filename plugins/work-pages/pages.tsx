@@ -216,7 +216,7 @@ export function WorkPageView({ page }: { page: WorkPage }) {
       </div>
       {removing && (
         <div className="page-create">
-          <span>이 페이지와 항목을 삭제할까요?</span>
+          <span>이 페이지와 항목을 보관함으로 옮길까요?</span>
           <button onClick={() => remove(false)}>취소</button>
           <button
             disabled={busy}

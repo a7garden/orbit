@@ -8,10 +8,15 @@ import {
   Plus,
   Power,
   RotateCw,
+  Search,
   X,
 } from 'lucide-react'
 import type { BrowserInput, BrowserState } from '../../shared/browser.ts'
-import { Icon } from '../../web/ui.tsx'
+import { Icon, useOrbit } from '../../web/ui.tsx'
+import { address } from '../../shared/browser.ts'
+import { useDevice } from '../../web/preferences.ts'
+import { forThread } from '../../shared/preferences.ts'
+import { takeLink } from '../../web/links.tsx'
 
 export function Browser({
   thread,
@@ -22,12 +27,22 @@ export function Browser({
   close: () => void
   manualOnly?: boolean
 }) {
+  const device = useDevice()
+  const view = useOrbit().state
+  const owner = view.threads.find((t) => t.id === thread)
+  const grants = owner ? forThread(view, owner) : undefined
   const [state, update] = useState<BrowserState>()
   const [url, edit] = useState('')
   const [error, warn] = useState('')
   const [confirm, ask] = useState(false)
   const image = useRef<HTMLImageElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
+  const [finding, find] = useState(false)
+  const field = useRef<HTMLInputElement>(null)
+  function lookup(previous = false) {
+    const query = field.current?.value
+    if (query) send({ action: 'find', query, previous })
+  }
   const bar = useRef<HTMLInputElement>(null)
   const channel = useRef<WebSocket | null>(null)
   function send(event: BrowserInput) {
@@ -47,7 +62,7 @@ export function Browser({
       const scale = Math.min(
         1920 / el.clientWidth,
         1440 / el.clientHeight,
-        Math.max(1, 500 / el.clientWidth, 240 / el.clientHeight),
+        Math.max(1 / device.browserZoom, 500 / el.clientWidth, 240 / el.clientHeight),
       )
       send({
         action: 'size',
@@ -55,6 +70,18 @@ export function Browser({
         height: Math.max(200, Math.round(el.clientHeight * scale)),
       })
     }
+    function navigate(home?: string) {
+      const link = takeLink(thread)
+      const url = link ?? home
+      if (url) {
+        send({ action: 'take' })
+        send({ action: link && device.backgroundLink ? 'background' : 'navigate', url })
+      }
+    }
+    const link = (e: Event) => {
+      if (started && (e as CustomEvent).detail === thread) navigate()
+    }
+    window.addEventListener('orbit-link', link)
     const view = new ResizeObserver(fit)
     view.observe(el)
     ws.onmessage = (event) => {
@@ -66,6 +93,7 @@ export function Browser({
         if (!started) {
           started = true
           fit()
+          navigate(location === 'about:blank' ? device.home : undefined)
         }
         return
       }
@@ -80,6 +108,7 @@ export function Browser({
           : '브라우저 연결이 종료됐습니다. Mac의 Chrome 설치를 확인한 뒤 다시 여세요.',
       )
     return () => {
+      window.removeEventListener('orbit-link', link)
       view.disconnect()
       ws.onclose = null
       ws.onmessage = null
@@ -92,8 +121,57 @@ export function Browser({
     return { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height }
   }
   const agent = state?.agent
+  let origin = ''
+  try {
+    origin = new URL(state?.tabs[state.current]?.url ?? '').origin
+  } catch {
+    /* not loaded */
+  }
+  const denied = !grants?.browser || grants.blockedSites.includes(origin)
   return (
-    <section className="browser-panel" aria-label="브라우저 패널">
+    <section
+      className="browser-panel"
+      aria-label="브라우저 패널"
+      onKeyDownCapture={(e) => {
+        if (!state || agent || e.nativeEvent.isComposing) return
+        if (e.key === 'Escape' && finding) {
+          e.preventDefault()
+          e.stopPropagation()
+          find(false)
+          input.current?.focus()
+          return
+        }
+        if (e.metaKey || e.ctrlKey) {
+          switch (e.key.toLowerCase()) {
+            case 'l':
+              bar.current?.select()
+              break
+            case 't':
+              send({ action: 'new' })
+              break
+            case 'r':
+              send({ action: 'reload' })
+              break
+            case '[':
+              send({ action: 'back' })
+              break
+            case ']':
+              send({ action: 'forward' })
+              break
+            case 'f':
+              find(true)
+              field.current?.select()
+              break
+            default:
+              return
+          }
+        } else if (e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key))
+          send({ action: e.key === 'ArrowLeft' ? 'back' : 'forward' })
+        else return
+        e.preventDefault()
+        e.stopPropagation()
+      }}
+    >
       <div className="tabs">
         <div className="tabs-inner">
           {state?.tabs.map((tab, index) => (
@@ -135,7 +213,7 @@ export function Browser({
           if (url.trim())
             send({
               action: 'navigate',
-              url: /^[a-z]+:\/\//i.test(url.trim()) ? url.trim() : 'https://' + url.trim(),
+              url: address(url, device.engine),
             })
         }}
       >
@@ -155,12 +233,39 @@ export function Browser({
           autoCapitalize="off"
           spellCheck={false}
           disabled={!state || agent}
-          placeholder="웹 주소 입력"
+          placeholder="웹 주소 또는 검색어"
           value={url}
           onFocus={(e) => e.target.select()}
           onChange={(e) => edit(e.target.value)}
         />
+        <Icon label="웹 페이지에서 찾기" disabled={!state || agent} onClick={() => find(!finding)}>
+          <Search />
+        </Icon>
       </form>
+      {finding && !agent && (
+        <form
+          className="panel-find"
+          onSubmit={(e) => {
+            e.preventDefault()
+            lookup()
+          }}
+        >
+          <input ref={field} maxLength={180} autoFocus aria-label="웹 페이지 검색어" />
+          <button type="button" onClick={() => lookup(true)}>
+            이전
+          </button>
+          <button>다음</button>
+          <button
+            type="button"
+            onClick={() => {
+              find(false)
+              input.current?.focus()
+            }}
+          >
+            닫기
+          </button>
+        </form>
+      )}
       <div className={'screen' + (agent ? ' hands-off' : '')}>
         {!error && !state && (
           <span className="line">
@@ -242,6 +347,8 @@ export function Browser({
         <footer className="browser-footer">
           {manualOnly ? (
             <span>단체방에서는 직접 조작만 가능합니다.</span>
+          ) : denied && !agent ? (
+            <span>이 대화 또는 사이트의 Pi 제어가 차단되었습니다.</span>
           ) : confirm ? (
             <>
               <span>

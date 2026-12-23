@@ -15,13 +15,7 @@ import {
   Search,
   Settings2,
 } from 'lucide-react'
-import {
-  type Project,
-  type FileListView,
-  layers,
-  active,
-  repeatLabel,
-} from '../../shared/model.ts'
+import { type Project, type FileListView, layers, active, repeatLabel } from '../../shared/model.ts'
 import { roleOf, Avatar, Icon, Time, useOrbit } from '../../web/ui.tsx'
 import { RoomInfo } from '../../web/rooms.tsx'
 import { ProjectMark } from '../../web/marks.tsx'
@@ -30,7 +24,7 @@ import { CopyText } from '../../web/reply.tsx'
 import { Phase } from '../activity/operations.tsx'
 import type { WebFacet, Target } from '../../web/host.ts'
 function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () => void }) {
-  const { state, edit, go } = useOrbit()
+  const { state, edit, go, busy, execute } = useOrbit()
   const jobs = state.automations.filter((a) => a.thread === thread?.id)
   const rules = layers(state, project)
   const peers = project
@@ -93,6 +87,21 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
           {thread.role && <p className="copy">{thread.role}</p>}
           <div className="detail-tools">
             <ThreadTools thread={thread} />
+            {thread.kind === 'project' && !thread.archived && (
+              <button
+                className="plain"
+                disabled={busy}
+                onClick={async () => {
+                  if (
+                    confirm('이 세션을 보관할까요? 기록은 설정의 보관함에서 복원할 수 있습니다.') &&
+                    (await execute({ type: 'session.archive', id: thread.id, archived: true }))
+                  )
+                    go('settings', 'archived')
+                }}
+              >
+                보관
+              </button>
+            )}
             {thread.kind === 'staff' && !thread.archived && (
               <button className="plain" onClick={() => edit({ kind: 'automation', thread: thread.id })}>
                 <Clock3 />

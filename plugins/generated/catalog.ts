@@ -5,7 +5,7 @@ export const catalog = [
   {"id":"projects","version":1,"order":30,"requires":["work-pages","activity"],"contributes":[{"slot":"sidebar","id":"projects","title":"프로젝트"},{"slot":"page","id":"project","title":"프로젝트"},{"slot":"page","id":"group","title":"그룹"}]},
   {"id":"threads","version":1,"order":40,"requires":["projects","bots"],"contributes":[{"slot":"sidebar","id":"threads","title":"스레드","slash":"threads"},{"slot":"page","id":"thread","title":"대화"}]},
   {"id":"automation","version":1,"order":50,"requires":["threads"],"contributes":[{"slot":"page","id":"automation","title":"자동화","activity":"top"}]},
-  {"id":"preferences","version":1,"order":60,"requires":[],"contributes":[{"slot":"page","id":"settings","title":"설정","activity":"bottom","shortcut":"⌘,","slash":"settings"}]},
+  {"id":"preferences","version":1,"order":60,"requires":[],"contributes":[{"slot":"page","id":"usage","title":"사용량","activity":"bottom"},{"slot":"page","id":"settings","title":"설정","activity":"bottom","shortcut":"⌘,","slash":"settings"}]},
   {"id":"inspector","version":1,"order":70,"requires":["threads"],"contributes":[{"slot":"panel","id":"info","title":"정보"},{"slot":"panel","id":"files","title":"파일","requires":"project"},{"slot":"panel","id":"history","title":"작업 기록"}]},
   {"id":"browser","version":1,"order":80,"requires":["threads"],"contributes":[{"slot":"panel","id":"browser","title":"브라우저","toolbar":true,"requires":"liveThread","retain":true,"slash":"browser"},{"slot":"socket","id":"browser"}]},
   {"id":"terminal","version":1,"order":90,"requires":["threads"],"contributes":[{"slot":"panel","id":"terminal","title":"터미널","toolbar":true,"requires":"liveThread","slash":"terminal"},{"slot":"socket","id":"console"}]},

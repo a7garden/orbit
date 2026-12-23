@@ -75,6 +75,7 @@ async function run(job: Job, preview: boolean, token: string): Promise<Reply> {
         }),
       }
     }
+    if (!job.durable && job.tools && !restricted && !job.noTools) session.setActiveToolsByName(job.tools)
     const selected = preview ? 'offline/orbit-model' : job.selected
     if (selected) {
       const at = selected.indexOf('/')

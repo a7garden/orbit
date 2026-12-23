@@ -1,4 +1,6 @@
 import type { AccountUsage, SessionUsage } from './shared/pi.ts'
+import { messages } from './server/history.ts'
+import { hostPolicy, defaults, override, resolvePolicy, type SearchQuery } from './shared/preferences.ts'
 import { autoIcon } from './shared/identity.ts'
 import { proposalGuide, parseOffers, mainRole, legacyRole } from './plugins/bots/offers.ts'
 import type { BotOffer } from './shared/model.ts'
@@ -65,10 +67,14 @@ export class Workspace {
   #rooms: Rooms
   constructor(path: string) {
     this.#db = new DatabaseSync(path)
+    this.#db.function('orbit_lower', { deterministic: true }, (value) => String(value ?? '').toLowerCase())
     this.#apps = new ProjectApps(this.#db)
     this.#rooms = new Rooms(
       this.#db,
-      (id) => this.target(id),
+      (id) => {
+        const bot = this.target(id)
+        return { ...bot, model: this.effective(bot).model }
+      },
       (bot) => this.#context(bot),
     )
     this.#db.exec(readFileSync(new URL('./server/schema.sql', import.meta.url), 'utf8'))
@@ -81,12 +87,21 @@ export class Workspace {
       'round_id TEXT',
       'speaker TEXT REFERENCES threads(id)',
       'speaker_name TEXT',
+      'parent_run TEXT REFERENCES runs(id)',
+      'depth INTEGER NOT NULL DEFAULT 0',
     ]) {
       if (!columns.has(field.split(' ')[0])) this.#db.exec('ALTER TABLE runs ADD COLUMN ' + field)
     }
     this.#db.exec('CREATE INDEX IF NOT EXISTS room_round ON runs(round_id) WHERE round_id IS NOT NULL')
     if (!this.#all<{ name: string }>('PRAGMA table_info(threads)').some((c) => c.name === 'archived')) {
       this.#db.exec('ALTER TABLE threads ADD COLUMN archived INTEGER NOT NULL DEFAULT 0')
+      if (
+        !this.#db
+          .prepare('PRAGMA table_info(automations)')
+          .all()
+          .some((c) => c.name === 'archived')
+      )
+        this.#db.exec('ALTER TABLE automations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0')
     }
   }
   // Bootstrap once per database, not once per window. Only adopt the exact previous onboarding preset.
@@ -129,6 +144,40 @@ export class Workspace {
   recordUsage(thread: string, stats?: SessionUsage, quota?: AccountUsage) {
     if (stats) this.#save('usage:' + thread, JSON.stringify(stats))
     if (quota) this.#save('quota', JSON.stringify(quota))
+  }
+  policy() {
+    const raw = this.#setting('preferences.host')
+    return raw ? hostPolicy.parse({ ...defaults, ...JSON.parse(raw) }) : defaults
+  }
+  #override(scope: 'project' | 'thread', id: string) {
+    const raw = this.#setting('preferences.' + scope + ':' + id)
+    return raw ? override.parse(JSON.parse(raw)) : undefined
+  }
+  effective(t: Thread) {
+    return resolvePolicy(
+      this.policy(),
+      t.project ? this.#override('project', t.project) : undefined,
+      { ...this.#override('thread', t.id), model: t.model },
+      this.codingTools(t.project),
+    )
+  }
+  allowedTools(thread: Thread) {
+    const tools = this.effective(thread).tools
+    return tools.length === 4 && !this.codingTools(thread.project) ? undefined : tools
+  }
+  messages(query: SearchQuery) {
+    return messages(this.#db, query)
+  }
+  transcript(id: string) {
+    const thread = this.target(id)
+    return {
+      name: thread.name,
+      project: thread.project,
+      messages: this.#all(
+        'SELECT id,created,finished,phase,title,speaker_name,prompt,result,model FROM runs WHERE thread=? ORDER BY rowid',
+        id,
+      ),
+    }
   }
   intelligence() {
     return this.#setting('settings.intelligence') !== 'off'
@@ -291,6 +340,7 @@ export class Workspace {
     const thread = this.target(row.thread)
     const project = thread.project
     if (!project || thread.kind === 'room' || thread.archived || thread.session !== session) return
+    if (!this.effective(thread).pages) return
     const tools = pageTools(this.pageAccess(project))
     if (!tools.length) return
     const grants = this.#apps.packages.grants(project)
@@ -310,6 +360,7 @@ export class Workspace {
             current.session !== session ||
             current.archived ||
             current.project !== project ||
+            !this.effective(current).pages ||
             current.kind === 'room' ||
             !Number.isSafeInteger(call.task) ||
             !tools.includes(call.tool) ||
@@ -374,7 +425,7 @@ export class Workspace {
   #automation(id: string) {
     return asAutomation(this.#one<AutomationRow>('SELECT * FROM automations WHERE id=?', id))
   }
-  view(mode: View['mode'], limit = 100, thread?: string): View {
+  view(mode: View['mode'], limit = 100, thread?: string, focus?: string): View {
     const filter = thread ? 'WHERE thread=?' : ''
     const window: SQLInputValue[] = thread ? [thread, limit] : [limit]
     const earlier = !!this.#all(
@@ -382,14 +433,17 @@ export class Workspace {
       ...window,
     ).length
     const runs = this.#all<Run>(
-      `SELECT id,thread,automation,title,native_app,model,resume_at,attempts,round_id,speaker,speaker_name,prompt,created,phase,revision,result,unread,finished,
+      `SELECT id,thread,automation,title,native_app,model,resume_at,attempts,round_id,speaker,speaker_name,parent_run,depth,prompt,created,phase,revision,result,unread,finished,
         CASE WHEN phase='approval' THEN context ELSE '' END AS context FROM runs WHERE rowid IN (
           SELECT rowid FROM (SELECT rowid FROM runs ${filter} ORDER BY rowid DESC LIMIT ?)
+          UNION SELECT rowid FROM runs WHERE id=? AND thread=?
           UNION SELECT rowid FROM runs WHERE unread=1 OR phase IN ('queued','starting','running','approval')
           UNION SELECT rowid FROM runs WHERE id IN (SELECT run FROM bot_offers WHERE status='pending')
           UNION SELECT MAX(rowid) FROM runs WHERE automation IS NOT NULL GROUP BY automation
         ) ORDER BY rowid`,
       ...window,
+      focus ?? null,
+      thread ?? null,
     )
     const byId = new Map(runs.map((r) => [r.id, r]))
     if (runs.length) {
@@ -401,6 +455,13 @@ export class Workspace {
     }
     return {
       mode,
+      policy: this.policy(),
+      // A thread-filtered history would otherwise drop other conversations' completed jobs.
+      completed: this.#all<import('./shared/model.ts').AlertRun>(
+        `SELECT id,thread,title,substr(prompt,1,100) AS prompt,phase,automation,resume_at
+         FROM runs WHERE finished IS NOT NULL AND phase IN ('done','failed','uncertain')
+         ORDER BY finished DESC,rowid DESC LIMIT 40`,
+      ),
       autoContinue: this.#setting('settings.continue') === 'on',
       intelligence: this.intelligence(),
       usage: Object.fromEntries(
@@ -412,8 +473,10 @@ export class Workspace {
       earlier,
       ...this.#rules(),
       pages: this.#apps.pages(),
+      trash: this.#apps.trash(),
       projects: this.#all<Project>('SELECT ' + projectFields + ' FROM projects ORDER BY id').map((p) => ({
         ...p,
+        policy: this.#override('project', p.id),
         packs: this.#packs(p.id),
         codingTools: this.codingTools(p.id),
         pageAccess: this.pageAccess(p.id),
@@ -425,7 +488,7 @@ export class Workspace {
          WHERE t.archived=0`,
       ),
       threads: this.#all<Thread>('SELECT ' + threadFields + ' FROM threads ORDER BY main DESC,rowid').map(
-        (t) => this.#rooms.describe(t),
+        (t) => ({ ...this.#rooms.describe(t), policy: this.#override('thread', t.id) }),
       ),
       automations: this.#all<AutomationRow>('SELECT * FROM automations ORDER BY rowid').map(asAutomation),
       runs,
@@ -447,6 +510,17 @@ export class Workspace {
   execute(c: Command, now = Date.now()): string {
     return this.#transaction(() => {
       switch (c.type) {
+        case 'preferences.host':
+          this.#save(c.type, JSON.stringify(hostPolicy.parse({ ...this.policy(), ...c.patch })))
+          return c.type
+        case 'preferences.project':
+        case 'preferences.thread': {
+          const scope = c.type === 'preferences.project' ? 'project' : 'thread'
+          const key = c.type === 'preferences.project' ? this.project(c.project).id : this.target(c.id).id
+          const data = override.parse({ ...this.#override(scope, key), ...c.patch })
+          this.#save(c.type + ':' + key, JSON.stringify(data))
+          return key
+        }
         case 'settings.continue':
         case 'settings.intelligence':
           this.#save(c.type, c.enabled ? 'on' : 'off')
@@ -506,6 +580,9 @@ export class Workspace {
             JSON.stringify(c.enabled),
           )
           return c.project
+        case 'trash.purge':
+        case 'trash.restore':
+          return this.#apps.recover(c.id, c.revision, c.type === 'trash.purge')
         case 'page.create':
         case 'page.rename':
         case 'page.remove':
@@ -584,10 +661,11 @@ export class Workspace {
           }
           this.#mark('bot:' + c.id, c.icon)
           return c.id
+        case 'session.archive':
         case 'staff.archive': {
           const t = this.target(c.id)
           if (t.main) throw new InputError('메인 봇은 보관할 수 없습니다.')
-          if (t.kind !== 'staff' || !!t.archived === c.archived)
+          if (t.kind !== (c.type === 'staff.archive' ? 'staff' : 'project') || !!t.archived === c.archived)
             throw new InputError('봇 상태를 다시 확인하세요.')
           if (c.archived) {
             const pending = this.#all(
@@ -610,6 +688,24 @@ export class Workspace {
           if (this.target(c.id).archived) throw new InputError('보관된 봇입니다. 설정에서 복원하세요.')
           this.#write('UPDATE threads SET paused=? WHERE id=?', Number(c.paused), c.id)
           return c.id
+        case 'run.delegate': {
+          const parent = this.run(c.id),
+            source = this.target(parent.thread),
+            to = this.target(c.thread)
+          if (
+            parent.phase !== 'done' ||
+            source.kind === 'room' ||
+            source.archived ||
+            to.kind !== 'staff' ||
+            to.id === source.id ||
+            source.project !== to.project ||
+            to.archived
+          )
+            throw new InputError('같은 작업 위치의 다른 봇에게 완료된 작업만 위임할 수 있습니다.')
+          if ((parent.depth ?? 0) >= this.policy().delegation)
+            throw new InputError('허용된 위임 깊이를 넘었습니다.')
+          return this.#enqueue(c.request, c.thread, c.prompt, now, undefined, undefined, parent)
+        }
         case 'message.send': {
           const target = this.target(c.thread)
           if (target.kind === 'room') return this.#rooms.send(target, c, now)
@@ -618,8 +714,33 @@ export class Workspace {
         }
         case 'automation.save':
           return this.#saveAutomation(c, now)
+        case 'automation.archive': {
+          const a = this.#automation(c.id)
+          if (!!a.archived === c.archived) return c.id
+          if (c.archived) {
+            if (
+              this.#all(
+                "SELECT 1 FROM runs WHERE automation=? AND phase IN ('starting','running') LIMIT 1",
+                c.id,
+              ).length
+            )
+              throw new InputError('실행 중인 업무를 마치고 보관하세요.')
+            this.#write(
+              "UPDATE runs SET phase='cancelled',finished=?,unread=0 WHERE automation=? AND phase IN ('approval','queued')",
+              now,
+              c.id,
+            )
+          }
+          this.#write(
+            'UPDATE automations SET archived=?,paused=1,due=NULL WHERE id=?',
+            Number(c.archived),
+            c.id,
+          )
+          return c.id
+        }
         case 'automation.pause': {
           const a = this.#automation(c.id)
+          if (a.archived) throw new InputError('자동화를 먼저 복원하세요.')
           if (this.target(a.thread).archived) throw new InputError('담당 봇을 먼저 복원하세요.')
           const due = c.paused ? null : nextDue(a.schedule, now)
           if (!c.paused && a.schedule.kind === 'once' && !due)
@@ -640,6 +761,10 @@ export class Workspace {
           else {
             const thread = this.target(run.thread)
             if (thread.paused) throw new InputError('봇을 재개한 뒤 승인하세요.')
+            if (run.native_app && !this.effective(thread).native)
+              throw new InputError('Mac 제어가 차단되었습니다.')
+            if ((run.depth ?? 0) > this.policy().delegation)
+              throw new InputError('허용된 위임 깊이를 넘었습니다.')
             if (this.#context(thread, run.native_app) !== run.context)
               throw new InputError('지침이 바뀌었습니다. 반려 후 다시 실행하세요.')
             this.#write("UPDATE runs SET phase='queued',unread=0 WHERE id=?", c.id)
@@ -670,6 +795,7 @@ export class Workspace {
       throw new InputError('담당 봇을 선택하세요.')
     const id = c.id ?? randomUUID()
     const current = c.id ? this.#automation(id) : null
+    if (current?.archived) throw new InputError('자동화를 먼저 복원하세요.')
     const due = nextDue(c.schedule, now)
     if (c.schedule.kind === 'once' && due === null) throw new InputError('미래 시각을 지정하세요.')
     if (current) {
@@ -701,10 +827,12 @@ export class Workspace {
     now: number,
     automation?: Automation,
     nativeApp?: string,
+    parent?: Run,
   ) {
     const prior = this.#all<Run>('SELECT * FROM runs WHERE id=?', id)[0]
     if (prior) {
       if (
+        (prior.parent_run ?? null) !== (parent?.id ?? null) ||
         prior.thread !== threadId ||
         prior.prompt !== prompt ||
         prior.native_app !== (nativeApp ?? null) ||
@@ -716,7 +844,25 @@ export class Workspace {
     }
     const thread = this.target(threadId)
     if (thread.paused) throw new InputError('일시 정지된 대화입니다.')
-    const approval = automation?.approval === 1 || !!nativeApp
+    const policy = this.effective(thread)
+    if (nativeApp && !policy.native) throw new InputError('이 대화에서 Mac 제어가 차단되었습니다.')
+    const approval =
+      !!parent ||
+      policy.approve ||
+      (automation && this.policy().requireApproval) ||
+      automation?.approval === 1 ||
+      !!nativeApp
+    if (
+      thread.kind === 'project' &&
+      this.policy().autoTitle &&
+      thread.name === '새 세션' &&
+      !this.#all('SELECT 1 FROM runs WHERE thread=? LIMIT 1', threadId).length
+    )
+      this.#write(
+        'UPDATE threads SET name=? WHERE id=?',
+        Array.from(prompt.replace(/\s+/gu, ' ')).slice(0, 36).join(''),
+        threadId,
+      )
     this.#write(
       `INSERT INTO runs (id,thread,automation,title,native_app,prompt,context,created,phase,revision,unread,model)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -731,8 +877,16 @@ export class Workspace {
       approval ? 'approval' : 'queued',
       randomUUID(),
       Number(approval),
-      thread.model ?? null,
+      policy.model,
     )
+    if (parent)
+      this.#write(
+        'UPDATE runs SET parent_run=?,depth=?,title=? WHERE id=?',
+        parent.id,
+        (parent.depth ?? 0) + 1,
+        '업무 위임 · ' + this.target(parent.thread).name,
+        id,
+      )
     return id
   }
 

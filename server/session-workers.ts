@@ -18,6 +18,11 @@ export class SessionWorkers {
     this.#ttl = ttl
     this.#limit = limit
   }
+  setTTL(ms: number) {
+    if (ms === this.#ttl) return
+    this.clear()
+    this.#ttl = ms
+  }
   pid(session: string) {
     return this.#idle.get(session)?.child.pid
   }

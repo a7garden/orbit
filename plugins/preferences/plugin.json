@@ -6,6 +6,12 @@
   "contributes": [
     {
       "slot": "page",
+      "id": "usage",
+      "title": "사용량",
+      "activity": "bottom"
+    },
+    {
+      "slot": "page",
       "id": "settings",
       "title": "설정",
       "activity": "bottom",

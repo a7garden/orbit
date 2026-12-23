@@ -1,3 +1,4 @@
+import { rm, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { BrowserContext, CDPSession, Page } from 'playwright-core'
@@ -22,6 +23,7 @@ export function webURL(input: string) {
 // passwords, or remote debugging endpoint is requested by Orbit.
 class Space {
   #context: BrowserContext
+  #background = new WeakSet<Page>()
   #page: Page
   #socket?: WebSocket
   #capture?: CDPSession
@@ -30,7 +32,9 @@ class Space {
   #scope?: string
   #serial = Promise.resolve()
   #shutdown?: ReturnType<typeof setTimeout>
-  constructor(context: BrowserContext) {
+  #permit: (url: string) => boolean
+  constructor(context: BrowserContext, permit: (url: string) => boolean) {
+    this.#permit = permit
     this.#context = context
     this.#page = context.pages()[0]
   }
@@ -44,7 +48,7 @@ class Space {
         void p.close().catch(() => {})
         return
       }
-      this.#queue(() => this.#switch(p))
+      this.#queue(() => (this.#background.has(p) ? this.#state() : this.#switch(p)))
     })
   }
   #watch(page: Page) {
@@ -159,6 +163,7 @@ class Space {
     if (this.#lease) return
     switch (input.action) {
       case 'release': {
+        if (!this.#permit(page.url())) return this.#state('이 대화나 사이트에서는 제어를 허용할 수 없습니다.')
         this.#scope = page.url()
         this.#lease = setTimeout(() => {
           this.#revoke()
@@ -186,6 +191,25 @@ class Space {
       case 'close':
         if (this.#context.pages().length > 1) await this.#context.pages()[input.index]?.close()
         break
+      case 'background': {
+        const url = webURL(input.url)
+        if (this.#context.pages().length >= 12) throw Error('tab limit')
+        const fresh = await this.#context.newPage()
+        this.#background.add(fresh)
+        await page.bringToFront()
+        await fresh.goto(url, { waitUntil: 'commit' })
+        break
+      }
+      case 'find': {
+        const found = await page.evaluate(
+          ({ query, previous }) =>
+            (
+              window as unknown as { find: (q: string, cs: boolean, back: boolean, wrap: boolean) => boolean }
+            ).find(query, false, previous, true),
+          input,
+        )
+        return this.#state(found ? undefined : '찾는 글자가 없습니다.')
+      }
       case 'navigate':
         await page.goto(webURL(input.url), { waitUntil: 'commit' })
         break
@@ -206,14 +230,23 @@ class Space {
     await this.#state()
   }
 
+  get connected() {
+    return !!this.#socket
+  }
+  recheck() {
+    if (this.#lease && !this.#permit(this.#page.url())) {
+      this.#revoke()
+      void this.#state('제어 권한을 회수했습니다.')
+    }
+  }
   get granted() {
+    this.recheck()
     return !!this.#lease && !!this.#socket && this.#scope === this.#page.url()
   }
 
   async agent(input: AgentInput) {
     const page = this.#page
-    if (!this.#socket || !this.#lease || this.#scope !== page.url())
-      throw new InputError('이 대화의 브라우저 패널에서 먼저 Pi에 제어를 허용하세요.')
+    if (!this.granted) throw new InputError('이 대화의 브라우저 패널에서 먼저 Pi에 제어를 허용하세요.')
     if (input.action === 'scroll') {
       await page.mouse.wheel(0, input.direction === 'up' ? -500 : 500)
     } else if (input.action === 'click') {
@@ -254,7 +287,10 @@ class Space {
 export class BrowserManager {
   #spaces = new Map<string, Promise<Space>>()
   #root: string
-  constructor(root: string) {
+  #permit: (id: string, url: string) => boolean
+  #cleaning = new Set<string>()
+  constructor(root: string, permit: (id: string, url: string) => boolean = () => true) {
+    this.#permit = permit
     this.#root = root
   }
   async #open(id: string) {
@@ -272,7 +308,7 @@ export class BrowserManager {
       this.#spaces.delete(id)
     })
     context.setDefaultTimeout(10000)
-    const space = new Space(context)
+    const space = new Space(context, (url) => this.#permit(id, url))
     try {
       await space.start()
       return space
@@ -281,7 +317,28 @@ export class BrowserManager {
       throw err
     }
   }
+  recheck() {
+    for (const space of this.#spaces.values()) void space.then((s) => s.recheck()).catch(() => {})
+  }
+  async clear(id: string) {
+    if (!/^[a-f0-9-]{36}$/.test(id) || this.#cleaning.has(id))
+      throw new InputError('브라우저 프로필을 확인하세요.')
+    this.#cleaning.add(id)
+    try {
+      const space = await this.#spaces.get(id)
+      if (space?.connected) throw new InputError('먼저 브라우저 패널에서 세션을 종료하세요.')
+      await space?.close()
+      if ((await lstat(this.#root).catch(() => null))?.isDirectory())
+        await rm(join(this.#root, id), { force: true, recursive: true })
+    } finally {
+      this.#cleaning.delete(id)
+    }
+  }
   async attach(ws: WebSocket, id: string, manualOnly = false) {
+    if (this.#cleaning.has(id)) {
+      ws.close(1008)
+      return
+    }
     if (!this.#spaces.has(id)) this.#spaces.set(id, this.#open(id))
     try {
       ;(await this.#spaces.get(id)!).attach(ws, manualOnly)

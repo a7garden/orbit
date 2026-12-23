@@ -44,6 +44,9 @@ export class LocalPi implements AgentRuntime {
   #turns = new Map<string, Turn>()
   #pool = new SessionWorkers()
   #closing = false
+  setIdleSeconds(seconds: number) {
+    this.#pool.setTTL(seconds * 1000)
+  }
   idleWorker(session: string) {
     return this.#pool.pid(session)
   }

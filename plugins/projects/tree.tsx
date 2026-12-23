@@ -1,8 +1,17 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ChevronRight, FolderPlus, Layers3, PanelsTopLeft, Plus } from 'lucide-react'
+import {
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  FolderPlus,
+  Layers3,
+  PanelsTopLeft,
+  Plus,
+} from 'lucide-react'
 import type { Group, Project } from '../../shared/model.ts'
 import { Icon, useOrbit, type Page } from '../../web/ui.tsx'
 import { preference } from '../../web/device.tsx'
+import { useDevice } from '../../web/preferences.ts'
 import { ProjectMark } from '../../web/marks.tsx'
 import { Pane } from '../../web/pane.tsx'
 function NavItem({
@@ -34,10 +43,19 @@ function NavItem({
   )
 }
 
+function useExpansion(key: string) {
+  const [expanded, set] = useState(() => preference(key) !== 'closed')
+  useEffect(() => {
+    const sync = () => set(preference(key) !== 'closed')
+    window.addEventListener('orbit-tree', sync)
+    return () => window.removeEventListener('orbit-tree', sync)
+  }, [key])
+  return [expanded, set] as const
+}
 function ProjectBranch({ project: p }: { project: Project }) {
   const { state, edit, page, current } = useOrbit()
   const pages = state.pages?.filter((item) => item.project === p.id) ?? []
-  const [expanded, set] = useState(() => preference('project:' + p.id) !== 'closed')
+  const [expanded, set] = useExpansion('project:' + p.id)
   useEffect(() => {
     if (page === 'page' && pages.some((t) => t.id === current)) set(true)
   }, [page, current])
@@ -79,7 +97,7 @@ function GroupBranch({ group: g }: { group: Group }) {
   const { state, page, current } = useOrbit()
   const hasChildren =
     state.groups.some((s) => s.parent === g.id) || state.projects.some((p) => p.group_id === g.id)
-  const [expanded, set] = useState(() => preference('group:' + g.id) !== 'closed')
+  const [expanded, set] = useExpansion('group:' + g.id)
   useEffect(() => {
     if (page === 'group' && current === g.id) set(true)
   }, [page, current, g.id])
@@ -111,6 +129,7 @@ function GroupBranch({ group: g }: { group: Group }) {
   )
 }
 function Folders({ parent = null }: { parent?: string | null }) {
+  const { hidden } = useDevice()
   const { state } = useOrbit()
   return (
     <>
@@ -120,7 +139,7 @@ function Folders({ parent = null }: { parent?: string | null }) {
           <GroupBranch key={g.id} group={g} />
         ))}
       {state.projects
-        .filter((p) => p.group_id === parent)
+        .filter((p) => p.group_id === parent && !hidden['project:' + p.id])
         .map((p) => (
           <ProjectBranch key={p.id} project={p} />
         ))}
@@ -130,11 +149,22 @@ function Folders({ parent = null }: { parent?: string | null }) {
 
 export function Projects({ title }: { title: string }) {
   const { state, edit } = useOrbit()
+  function expand(all: boolean) {
+    for (const p of state.projects) preference('project:' + p.id, all ? 'open' : 'closed')
+    for (const g of state.groups) preference('group:' + g.id, all ? 'open' : 'closed')
+    window.dispatchEvent(new Event('orbit-tree'))
+  }
   return (
     <Pane
       title={title}
       buttons={
         <>
+          <Icon label="프로젝트 모두 접기" onClick={() => expand(false)}>
+            <ChevronsDownUp />
+          </Icon>
+          <Icon label="프로젝트 모두 펼치기" onClick={() => expand(true)}>
+            <ChevronsUpDown />
+          </Icon>
           <Icon label="그룹 추가" onClick={() => edit({ kind: 'group' })}>
             <FolderPlus />
           </Icon>

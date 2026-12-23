@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { active, phaseLabels, type View } from '../shared/model.ts'
 import { Avatar, useOrbit } from './ui.tsx'
+import { useDevice } from './preferences.ts'
 import { sections } from '../shared/plugins.ts'
 import { webHost } from './host.ts'
 function rows(state: View) {
@@ -88,13 +89,16 @@ export function RailLists({ focus }: { focus: number }) {
     const timer = setInterval(() => set(Date.now()), 60000)
     return () => clearInterval(timer)
   }, [])
-  const all = rows(state)
+  const { hidden } = useDevice()
+  const all = rows(state).filter((r) => !r.t.project || !hidden['project:' + r.t.project])
   return (
     <div className="rail-lists">
-      {sections.map(({ id, title }) => {
-        const SectionView = webHost.get('sidebar', id)
-        return <SectionView key={id} title={title} all={all} now={now} focus={focus} />
-      })}
+      {sections
+        .filter((s) => !hidden['section:' + s.id] || (focus && s.id === 'threads'))
+        .map(({ id, title }) => {
+          const SectionView = webHost.get('sidebar', id)
+          return <SectionView key={id} title={title} all={all} now={now} focus={focus} />
+        })}
     </div>
   )
 }

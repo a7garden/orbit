@@ -1,3 +1,4 @@
+import { Storage } from './storage.ts'
 import { tools } from './tools.ts'
 import { tailnetFrom } from './access.ts'
 import { BrowserManager } from './browser.ts'
@@ -53,7 +54,21 @@ const deployment = new Deployment(root, dist)
 const monitor = deployment.listen(root, events)
 if (values.pi || preview) db.requirePiSessions()
 const runtime = values.pi || preview ? new LocalPi(join(root, 'sessions'), { preview: demo?.env }) : undefined
-const browser = new BrowserManager(join(root, 'spaces'))
+const browser = new BrowserManager(join(root, 'spaces'), (id, url) => {
+  try {
+    const thread = db.target(id),
+      policy = db.effective(thread)
+    return (
+      !thread.archived &&
+      thread.kind !== 'room' &&
+      policy.browser &&
+      !policy.blockedSites.includes(new URL(url).origin)
+    )
+  } catch {
+    return false
+  }
+})
+events.addEventListener('change', () => browser.recheck())
 const engine = new Engine(
   db,
   join(root, 'staff'),
@@ -64,7 +79,8 @@ const engine = new Engine(
   deployment,
 )
 engine.tools = await tools()
-const api = createAPI(engine, host + ':' + port, events, dist, browser, tailnet)
+const storage = new Storage(root, engine)
+const api = createAPI(engine, host + ':' + port, events, dist, browser, tailnet, storage)
 let closing = false
 async function close(code: number) {
   if (closing) return
@@ -75,6 +91,7 @@ async function close(code: number) {
   if ('closeAllConnections' in server) server.closeAllConnections()
   await browser.close()
   await engine.close()
+  await storage.close()
   await runtime?.close()
   serverHost.close()
   db.close()
@@ -87,6 +104,7 @@ const server = serve({ fetch: api.fetch, hostname: host, port }, async () => {
     if (demo) demo.seed(db)
     db.ensureMain()
     engine.start()
+    storage.start(() => db.policy().backupDays)
     console.log('orbit · ' + engine.mode + ' · http://' + host + ':' + port)
     if (values.desktop) {
       const app = fileURLToPath(new URL('../.build/orbit.app', import.meta.url))
