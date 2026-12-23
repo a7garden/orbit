@@ -4,14 +4,13 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 const { values } = parseArgs({
-  options: { roam: { type: 'boolean' }, pi: { type: 'boolean' }, tailnet: { type: 'boolean' } },
+  options: { pi: { type: 'boolean' }, tailnet: { type: 'boolean' } },
 })
 const root = resolve(import.meta.dirname, '..')
 const node = join(root, 'node_modules/.bin/node')
-if (values.pi && values.roam) throw Error('Choose one Pi runtime')
 const tailnet = values.tailnet ? tailnetFrom(process.env) : undefined
 if (values.tailnet && !tailnet) throw Error('Missing Tailscale Serve host and login')
-const args = [node, join(root, 'server/main.ts'), ...(values.pi ? ['--pi'] : values.roam ? ['--roam'] : [])]
+const args = [node, join(root, 'server/main.ts'), ...(values.pi ? ['--pi'] : [])]
 const escape = (value: string) =>
   value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 const home = homedir()

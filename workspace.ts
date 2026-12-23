@@ -680,14 +680,13 @@ export class Workspace {
     if (directory(path) !== path) throw new InputError('프로젝트 경로가 변경되었습니다.')
     return path
   }
-  requireRuntime(mode: 'pi' | 'roam') {
+  requirePiSessions() {
     const other = this.#all(
-      "SELECT session FROM (SELECT session FROM threads UNION ALL SELECT session FROM room_members) WHERE session IS NOT NULL AND (substr(session,1,3)='pi:') != ? LIMIT 1",
-      mode === 'pi' ? 1 : 0,
+      "SELECT session FROM (SELECT session FROM threads UNION ALL SELECT session FROM room_members) WHERE session IS NOT NULL AND substr(session,1,3) != 'pi:' LIMIT 1",
     )
     if (other.length)
       throw new InputError(
-        '기존 대화와 다른 Pi 실행 방식입니다. 원래 옵션 또는 별도의 --data 폴더를 사용하세요.',
+        '기존 대화와 다른 Pi 실행 방식입니다. 이전 설치본 또는 별도의 --data 폴더를 사용하세요.',
       )
   }
   roomHistory(row: Run) {

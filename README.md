@@ -31,12 +31,11 @@ npm run build:mac
 npm run preview:mac -- --port 47822
 ```
 
-- **미리보기**: 마지막 명령은 임시 폴더의 Pi Roam과 고정 응답을 보내는 로컬 테스트 모델, Mac 앱을 시작한다. 실제 모델을 부르지 않는다. 브라우저는 실제 Chrome이므로 테스트용 정보만 사용한다. 서버를 종료하면 미리보기 데이터가 사라진다. Mac 앱 없이 보려면 `npm run preview -- --port 47822`.
+- **미리보기**: 마지막 명령은 임시 폴더의 Pi SDK와 고정 응답을 보내는 로컬 테스트 모델, Mac 앱을 시작한다. 실제 모델을 부르지 않는다. 브라우저는 실제 Chrome이므로 테스트용 정보만 사용한다. 서버를 종료하면 미리보기 데이터가 사라진다. Mac 앱 없이 보려면 `npm run preview -- --port 47822`.
 - **관리 전용**: `npm start`. 브라우저에서 http://127.0.0.1:47821/ 을 연다. 봇, 지침, 자동화를 저장하지만 메시지나 예약 업무를 실행하지 않는다.
-- **기존 Pi**: `npm start -- --pi --desktop`. 이 Mac의 `~/.local/bin/pi`가 직접 로그인과 모델 선택을 처리한다. Mac 앱을 닫아도 호스트는 계속 실행된다. 수동 호스트는 터미널에서 Ctrl+C로 종료한다.
-- **별도 Pi Roam**: [전용 Pi 설정](docs/host.md)이 필요한 선택 모드다. `npm start -- --roam --data ~/.orbit-roam --desktop`을 사용하면 기존 Pi 세션과 분리할 수 있다.
+- **Pi SDK**: `npm start -- --pi --desktop`. 번들에 포함된 `@earendil-works/pi-coding-agent` SDK가 기존 Pi 로그인과 모델 설정을 사용한다. Pi CLI를 실행하지 않는다. Mac 앱을 닫아도 호스트는 계속 실행된다. 수동 호스트는 터미널에서 Ctrl+C로 종료한다.
 - **다른 포트**: `--port 47822`. 실행 중인 호스트에 Mac 앱만 연결하려면 `open -n .build/orbit.app --args --port 47822`. 호스트를 중복 실행하지 않는다.
-- **로컬 진단**: `npm run --silent cli -- doctor`. Pi 설치, Chrome, Cua Driver 버전과 macOS 권한을 확인한다. `roamModelConfig`는 별도 Roam 설정이며, 기존 Pi 로그인 여부와 무관하다.
+- **로컬 진단**: `npm run --silent cli -- doctor`. Pi SDK 설치, Chrome, Cua Driver 버전과 macOS 권한을 확인한다. 로그인 여부는 검사하지 않는다.
 
 ## 처음 할 일
 
@@ -44,7 +43,7 @@ npm run preview:mac -- --port 47822
 2. 봇 옆 +로 이름과 역할을 적는다. 특정 프로젝트에 배정하거나 전용 폴더를 쓴다. 다른 폴더로 이동해 기존 세션의 문맥을 섞지 않도록 작업 위치는 생성 후 고정한다. 이름과 역할은 바꿀 수 있다.
 3. 채팅과 터미널은 같은 봇 또는 프로젝트 대화를 사용한다. 터미널은 Pi의 기본 TUI를 복제하거나 OS 셸을 주는 대신, Pi Env PTY에서 `orbit chat` 클라이언트를 실행한다. `/exit`로 빠져나온다.
 4. 자동화에서 담당 봇, 업무 지시, 한국 시간 기준 일정과 실행 전 승인 여부를 설정한다. 승인 요청은 받은함에서 정확한 지시와 지침을 검토한다. 결과와 실패는 받은함 및 작업 기록에서 확인한다. 직접 실행도 같은 승인 규칙을 따른다.
-5. 브라우저를 열면 해당 대화만의 별도 Chrome 프로필이 시작된다. 직접 조작이 기본이며 단체방에서는 직접 조작만 가능하다. 제어를 허용하면 현재 페이지의 제목·링크·버튼 확인, 버튼이나 링크 클릭, 스크롤을 Pi CLI로 요청할 수 있다. 입력은 직접 한다. 탭이나 페이지 이동, 회수, 패널 종료 또는 5분 경과 시 허용이 끝난다. 채팅 보기로 접으면 허용 시간이 유지된다.
+5. 브라우저를 열면 해당 대화만의 별도 Chrome 프로필이 시작된다. 직접 조작이 기본이며 단체방에서는 직접 조작만 가능하다. 제어를 허용하면 현재 페이지의 제목·링크·버튼 확인, 버튼이나 링크 클릭, 스크롤을 봇에게 요청할 수 있다. 입력은 직접 한다. 탭이나 페이지 이동, 회수, 패널 종료 또는 5분 경과 시 허용이 끝난다. 채팅 보기로 접으면 허용 시간이 유지된다.
 
 ## 봇 단체 채팅방
 
@@ -88,15 +87,14 @@ npm run --silent cli -- command --json '{"type":"group.add","id":"Game Studio","
 ```sh
 npm run check
 npm test
-npm run test:roam
+npm run test:sdk
 npm run test:update
-node_modules/.bin/node node_modules/.bin/pi-roam plugin check ./roam --json
 npm run build
 npm run build:mac
 npm run test:mac
-npm run --silent host:plist -- --roam | plutil -lint -
+npm run --silent host:plist -- --pi | plutil -lint -
 ```
 
 실제 계정 검증은 별도 명령인 `npm run test:pi`로 실행한다. 도구를 끈 채 기본 모델에 짧은 요청 두 건을 보내므로 사용량이 발생한다. 임시 DB와 세션으로 첫 답변을 확인하고 엔진을 다시 열어 이전 메시지에만 담긴 임의 코드를 기억하는지 검증한다.
 
-`test:roam`은 가짜 세션 ID를 쓰지 않는다. 임시 홈에서 실제 Pi Roam 프로세스와 로컬 응답 모델을 시작하고 승인한 업무를 처리한 뒤, 서버 전체를 재시작해 같은 세션에서 다음 메시지와 답변을 확인한다. 실제 모델 품질이나 로그인, 원격 기기 연결, macOS 권한은 별도 검증 대상이다.
+`test:sdk`은 가짜 세션 ID를 쓰지 않는다. 임시 홈에서 실제 Pi SDK 워커와 로컬 응답 모델을 시작하고 승인한 업무를 처리한 뒤, 엔진과 DB를 다시 열어 같은 세션에서 다음 메시지와 답변을 확인한다. 실제 모델 품질이나 로그인, 원격 기기 연결, macOS 권한은 별도 검증 대상이다.

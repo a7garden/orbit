@@ -7,7 +7,7 @@ import { Workspace } from '../workspace.ts'
 import { Engine } from '../server/engine.ts'
 import { createAPI } from '../server/api.ts'
 import { type Command, nextDue } from '../shared/model.ts'
-import type { AgentRuntime } from '../server/roam.ts'
+import type { AgentRuntime } from '../server/runtime.ts'
 
 const now = Date.UTC(2026, 11, 18, 9, 0) // Friday, 18 KST
 function setup(t: TestContext) {

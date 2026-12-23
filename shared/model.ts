@@ -184,7 +184,7 @@ export type View = {
   intelligence?: boolean
   usage?: Record<string, SessionUsage>
   quota?: AccountUsage
-  mode: 'offline' | 'roam' | 'preview' | 'pi'
+  mode: 'offline' | 'preview' | 'pi'
   tools?: HostTools
   serveUrl?: string
   earlier: boolean

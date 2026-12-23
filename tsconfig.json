@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["*.ts", "web", "mac", "roam", "server", "test", "shared"]
+  "include": ["*.ts", "web", "mac", "server", "test", "shared"]
 }

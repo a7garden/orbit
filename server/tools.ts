@@ -1,8 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { existsSync } from 'node:fs'
-import { piPath } from './local-pi.ts'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import type { HostTools } from '../shared/model.ts'
@@ -58,9 +56,7 @@ export async function doctor() {
   const installed = await tools()
   return {
     node: process.versions.node,
-    pi: existsSync(piPath),
-    roam: existsSync(join(import.meta.dirname, '../node_modules/@earendil-works/pi-roam/dist/pi-roam.js')),
-    roamModelConfig: existsSync(join(homedir(), '.orbit/pi/models.json')),
+    pi: existsSync(join(import.meta.dirname, '../node_modules/@earendil-works/pi-coding-agent/dist/index.js')),
     ...installed,
     desktop:
       existsSync('/Applications/orbit.app/Contents/MacOS/orbit') ||

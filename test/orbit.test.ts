@@ -13,7 +13,7 @@ import { importedStyles, parseStyle } from '../server/terminal-style.ts'
 import { parseWidget } from '../shared/intelligence.ts'
 import { command } from '../shared/model.ts'
 import { LiveTurn } from '../server/progress.ts'
-import type { AgentRuntime } from '../server/roam.ts'
+import type { AgentRuntime } from '../server/runtime.ts'
 const fixture = (t: TestContext) => {
   const path = realpathSync(mkdtempSync(join(tmpdir(), 'orbit-04-')))
   t.after(() => rmSync(path, { recursive: true, force: true }))
@@ -197,23 +197,14 @@ test('account limits: the Pi extension emits only numeric windows, not unrelated
     sent.map((s) => JSON.parse(s)),
     [[{ minutes: 300, used: 42.5, resetAt: 1000000 }], [{ minutes: 10080, used: 54, resetAt: 2000000 }]],
   )
-  const catalog = catalogFrom(
-    new Map<string, unknown>([
-      [
-        'get_available_models',
-        { models: [{ provider: 'local', id: 'm', name: 'Model', headers: { private: 'omit' } }] },
-      ],
-      [
-        'get_commands',
-        {
-          commands: [
-            { name: 'danger', source: 'extension' },
-            { name: 'skill:test', source: 'skill', path: 'omit' },
-          ],
-        },
-      ],
-    ]),
-  )
+  const raw = {
+    models: [{ provider: 'local', id: 'm', name: 'Model', headers: { private: 'omit' } }],
+    commands: [
+      { name: 'danger', source: 'extension' },
+      { name: 'skill:test', source: 'skill', path: 'omit' },
+    ],
+  }
+  const catalog = catalogFrom(raw)
   assert.equal(JSON.stringify(catalog).includes('omit'), false)
   assert.deepEqual(
     catalog.commands.map((c) => c.name),
@@ -247,7 +238,6 @@ test('opt-in continuation survives restart, blocks later turns and never resubmi
   const reset = Date.now() + 3600000
   const sends: string[] = []
   const runtime: AgentRuntime = {
-    mode: 'pi',
     catalog: async () => ({ models: [], commands: [], thinking: '', defaultModel: 'test/model' }),
     open: async () => 'pi:' + randomUUID(),
     send: async (session, req, text) => {

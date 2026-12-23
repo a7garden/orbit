@@ -20,8 +20,6 @@ expect_error() {
   install_host || rc=$?
   [[ "$rc" -eq "$1" ]]
 }
-expect_error 10
-ln -s /usr/bin/false "$HOME/.local/bin/pi"
 mkdir -p "$HOME/.orbit"
 touch "$HOME/.orbit/orbit.sqlite"
 expect_error 11
@@ -45,6 +43,6 @@ cmp "$plist" "$box/original"
 cd "$host"
 node=node_modules/.bin/node
 [[ "$("$node" --version)" = v26.15.1 ]]
-"$node" node_modules/.bin/pi-roam plugin check ./roam --json
+"$node" --input-type=module -e 'import {createAgentSession} from "@earendil-works/pi-coding-agent"; if(!createAgentSession) process.exit(1)'
 "$node" --input-type=module -e 'await Promise.all(["api","browser","local-pi","terminal","tools","panels"].map(name=>import("./server/"+name+".ts")))'
-echo "Packaged host verified: missing Pi, existing data, local install, restart, runtime imports."
+echo "Packaged host verified: without Pi CLI, existing data, local install, restart, runtime imports."

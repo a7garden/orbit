@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { InputError, type Workspace } from '../workspace.ts'
 import type { Command, Run, View } from '../shared/model.ts'
-import type { AgentRuntime } from './roam.ts'
+import type { AgentRuntime } from './runtime.ts'
 
 const unknown =
   '전송 또는 결과를 확인하지 못했습니다. 중복 실행을 막기 위해 재전송하지 않았습니다. Pi 작업 상태를 확인하세요.'
@@ -50,7 +50,7 @@ export class Engine {
     this.#runtime = runtime
     this.#root = root
     this.#changed = changed
-    this.mode = preview ? 'preview' : runtime ? (runtime.mode ?? 'roam') : 'offline'
+    this.mode = preview ? 'preview' : runtime ? 'pi' : 'offline'
   }
   async catalog(refresh = false) {
     if (!this.#runtime?.catalog) throw new InputError('로컬 Pi 모드에서 사용할 수 있습니다.')
@@ -102,10 +102,7 @@ export class Engine {
         : command.type === 'run.review' && command.decision === 'approve'
           ? this.#db.run(command.id).native_app
           : null
-    if (
-      nativeApp &&
-      (!this.tools?.cua || !this.tools.cuaReady || (this.mode !== 'roam' && this.mode !== 'pi'))
-    ) {
+    if (nativeApp && (!this.tools?.cua || !this.tools.cuaReady || this.mode !== 'pi')) {
       throw new InputError('이 서버에서 Cua Driver를 사용할 수 없습니다.')
     }
     if (
@@ -184,7 +181,7 @@ export class Engine {
       let text = context ? context + '\n\n[요청]\n' + row.prompt : row.prompt
       let model = row.model
       if (this.mode === 'pi') {
-        if (!model && existing) model = (await this.catalog()).defaultModel || null
+        if (!model && existing && runtime.catalog) model = (await this.catalog()).defaultModel || null
         if (row.attempts) {
           text =
             context +

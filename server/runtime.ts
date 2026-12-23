@@ -1,0 +1,24 @@
+import type { AccountUsage, PiCatalog, SessionUsage } from '../shared/pi.ts'
+
+export interface AgentRuntime {
+  catalog?(refresh?: boolean): Promise<PiCatalog>
+  progress?(id: string): ReadableStream<Uint8Array> | undefined
+  open(name: string, folder: string): Promise<string>
+  send(
+    session: string,
+    requestId: string,
+    text: string,
+    folder: string,
+    model?: string | null,
+    discussion?: boolean,
+  ): Promise<void>
+  read(session: string): Promise<{
+    state: 'working' | 'idle'
+    failure?: string
+    answers: { requestId: string; text: string }[]
+    stats?: SessionUsage
+    quota?: AccountUsage
+    reset?: number
+  }>
+  stop(session: string): Promise<boolean>
+}

@@ -9,17 +9,13 @@ function add(db: Workspace, name: string) {
   return db.execute({ type: 'staff.add', name, role: 'Report', project: null })
 }
 
-test('a bound employee cannot silently switch between Pi and Roam', (t) => {
-  for (const mode of ['pi', 'roam'] as const) {
-    const db = new Workspace(':memory:')
-    t.after(() => db.close())
-    const id = add(db, 'Employee')
-    db.requireRuntime('pi')
-    db.requireRuntime('roam')
-    db.bind(id, (mode === 'pi' ? 'pi:' : '') + randomUUID())
-    db.requireRuntime(mode)
-    assert.throws(() => db.requireRuntime(mode === 'pi' ? 'roam' : 'pi'), /--data/)
-  }
+test('a legacy session cannot silently switch to the SDK', (t) => {
+  const db = new Workspace(':memory:')
+  t.after(() => db.close())
+  const id = add(db, 'Employee')
+  db.requirePiSessions()
+  db.bind(id, randomUUID())
+  assert.throws(() => db.requirePiSessions(), /--data/)
 })
 
 test('recent windows preserve old unread and pending work across threads', (t) => {
@@ -78,7 +74,7 @@ test('archiving waits for outstanding work and restoring never silently restarts
   assert.throws(() => db.execute({ type: 'automation.pause', id: a, paused: false }), /복원/)
   db.execute({ type: 'staff.archive', id, archived: false })
   assert.equal(db.target(id).session, 'keep-me')
-  const automation = db.view('roam').automations[0]
+  const automation = db.view('pi').automations[0]
   assert.equal(automation.paused, 1)
   assert.equal(automation.due, null)
 })
@@ -108,7 +104,7 @@ test('oversized instructions pause only their own automation and record the fail
     )
   }
   db.schedule(3)
-  const view = db.view('roam')
+  const view = db.view('pi')
   assert.deepEqual(
     view.runs.map((r) => [r.thread, r.phase]),
     [

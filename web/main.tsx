@@ -363,9 +363,7 @@ function Sidebar({ close, connected }: { close: () => void; connected: boolean }
                 ? '미리보기'
                 : state.mode === 'pi'
                   ? '로컬 Pi'
-                  : state.mode === 'roam'
-                    ? 'Pi Roam'
-                    : '관리 전용'}
+                  : '관리 전용'}
           </span>
           <ChevronRight />
         </button>

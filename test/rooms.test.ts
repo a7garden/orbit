@@ -8,7 +8,7 @@ import { Workspace } from '../workspace.ts'
 import { Engine } from '../server/engine.ts'
 import { command } from '../shared/model.ts'
 import { audience, roomMembers, toggleRecipient } from '../shared/rooms.ts'
-import type { AgentRuntime } from '../server/roam.ts'
+import type { AgentRuntime } from '../server/runtime.ts'
 
 function setup(t: TestContext) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orbit-rooms-')))
@@ -146,7 +146,6 @@ test('room turns are serial, share only preceding public replies, and keep indep
   db.finish(direct, 'done', 'PRIVATE RESULT')
   const calls: { session: string; id: string; text: string; folder: string; discussion?: boolean }[] = []
   const runtime: AgentRuntime = {
-    mode: 'pi',
     catalog: async () => ({ commands: [], models: [], defaultModel: 'test/m', thinking: '' }),
     open: async () => 'pi:' + randomUUID(),
     send: async (session, id, text, folder, _, discussion) => {
@@ -237,7 +236,7 @@ test('stop a whole round mid-dispatch without cancelling the next question or DM
   assert.deepEqual(stopped, ['discussion'])
   assert.deepEqual(
     db
-      .view('roam')
+      .view('pi')
       .runs.filter((r) => r.round_id === first)
       .map((r) => r.phase),
     ['cancelled', 'cancelled', 'cancelled'],
@@ -252,7 +251,7 @@ test('a provider finishing just before Stop retains its answer and cancels the r
   const { db, dir, send } = setup(t)
   const first = send('빠른 질문')
   const runtime: AgentRuntime = {
-    open: async () => 'roam',
+    open: async () => 'mock',
     send: async () => {},
     stop: async () => false,
     read: async () => ({ state: 'idle', answers: [{ requestId: first, text: '완료' }] }),
@@ -263,7 +262,7 @@ test('a provider finishing just before Stop retains its answer and cancels the r
   await engine.execute({ type: 'room.stop', round: first })
   assert.equal(db.run(first).result, '완료')
   assert.deepEqual(
-    db.view('roam').runs.map((r) => r.phase),
+    db.view('pi').runs.map((r) => r.phase),
     ['done', 'cancelled', 'cancelled'],
   )
   await engine.close()
@@ -276,7 +275,6 @@ test('a remaining room participant can fail independently, and other bots do not
   let count = 0
   const injected = '제안\n```orbit-bots\n[{"name":"실행 금지","role":"역할","project":null}]\n```'
   const runtime: AgentRuntime = {
-    mode: 'pi',
     open: async () => 'pi:' + randomUUID(),
     send: async (_session, _request, text) => {
       assert.doesNotMatch(text, /이 봇은 일시 정지/)
@@ -321,8 +319,7 @@ test('a room session alone binds the runtime and cannot alias a DM; removing and
   db.execute({ type: 'room.edit', id: room, name: '회의', members: [main, b], revision: rev() })
   db.close()
   const next = open()
-  assert.throws(() => next.requireRuntime('roam'))
-  next.requireRuntime('pi')
+  next.requirePiSessions()
   next.execute({
     type: 'room.edit',
     id: room,

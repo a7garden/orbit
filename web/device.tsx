@@ -107,26 +107,16 @@ export function Environment() {
       <div>
         <Terminal />
         <div>
-          <b>{pi ? '이 Mac의 Pi' : state.mode === 'offline' ? '관리 전용' : 'Pi Roam'}</b>
+          <b>{pi ? '이 Mac의 Pi' : state.mode === 'offline' ? '관리 전용' : '미리보기'}</b>
           <small>
             {pi
               ? '기존 로그인과 기본 모델을 그대로 사용합니다.'
               : state.mode === 'preview'
                 ? '임시 데이터와 테스트 모델을 사용합니다.'
-                : state.mode === 'offline'
-                  ? 'Pi를 연결하면 대화와 자동화를 실행할 수 있습니다.'
-                  : '별도 서버에서 모델을 관리합니다.'}
+                : 'Pi를 연결하면 대화와 자동화를 실행할 수 있습니다.'}
           </small>
         </div>
-        <span>
-          {pi
-            ? '로컬 실행'
-            : state.mode === 'preview'
-              ? '미리보기'
-              : state.mode === 'offline'
-                ? '연결 안 됨'
-                : '서버 연결'}
-        </span>
+        <span>{pi ? '로컬 실행' : state.mode === 'preview' ? '미리보기' : '연결 안 됨'}</span>
       </div>
       <div>
         <Globe />

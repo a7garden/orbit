@@ -1,4 +1,4 @@
-// Explicit Pi extension for orbit RPC turns only. Relay just the two numeric
+// Explicit Pi extension for orbit SDK turns only. Relay just the two numeric
 // OpenAI usage windows. No credentials, raw response data or headers leave Pi.
 type MeterContext = { model?: { provider: string }; ui: { setStatus: (id: string, value: string) => void } }
 type MeterAPI = {
@@ -11,7 +11,7 @@ type MeterAPI = {
     handler: (event: { provider: string; data: unknown }, ctx: MeterContext) => void,
   ): void
 }
-export default function meter(pi: MeterAPI) {
+export default function meter(pi: MeterAPI, onUsage?: (windows: unknown[]) => void) {
   function emit(ctx: MeterContext, windows: unknown[]) {
     const safe = windows.flatMap((w) => {
       if (!w || typeof w !== 'object') return []
@@ -26,7 +26,8 @@ export default function meter(pi: MeterAPI) {
         { used: Number(used_percent), minutes: Number(window_minutes), resetAt: Number(resets_at) * 1000 },
       ]
     })
-    if (safe.length) ctx.ui.setStatus('orbit-meter', JSON.stringify(safe))
+    if (safe.length && onUsage) onUsage(safe)
+    else if (safe.length) ctx.ui.setStatus('orbit-meter', JSON.stringify(safe))
   }
   pi.on('after_provider_response', (event, ctx) => {
     if (ctx.model?.provider !== 'openai-codex') return

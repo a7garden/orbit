@@ -377,11 +377,7 @@ class Rollout:
                 step("typescript", "npm", "run", "check")
                 step("unit", "npm", "test")
                 step("updater", "npm", "run", "test:update")
-                # AF_UNIX on Darwin limits paths to 103 bytes.
-                with tempfile.TemporaryDirectory(dir="/tmp", prefix="orbit-") as short:
-                    env["TMPDIR"] = short + "/"
-                    step("roam", "npm", "run", "test:roam")
-                    env["TMPDIR"] = str(root) + "/"
+                step("sdk", "npm", "run", "test:sdk")
                 step("web", "npm", "run", "build")
                 html = src / "dist/index.html"
                 text = html.read_text()

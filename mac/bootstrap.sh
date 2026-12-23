@@ -16,7 +16,6 @@ if [[ -f "$agent" ]]; then
   fi
   exit 0
 fi
-[[ -x "$HOME/.local/bin/pi" ]] || exit 10
 [[ ! -e "$base/host" && ! -e "$HOME/.orbit/orbit.sqlite" ]] || exit 11
 mkdir -p "$base" "$HOME/.local/bin" "$HOME/.orbit/logs" "$(dirname "$agent")"
 stage="$(mktemp -d "$base/install.XXXXXXXX")"

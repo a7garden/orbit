@@ -1,7 +1,7 @@
 // Explicitly opt in: two small calls against the signed-in Pi account, never part of npm test.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -16,20 +16,18 @@ test(
   async (t) => {
     const home = mkdtempSync(join(tmpdir(), 'orbit-pi-'))
     t.after(() => rmSync(home, { recursive: true, force: true }))
-    const executable = join(home, 'pi')
-    writeFileSync(executable, '#!/bin/sh\nexec "$HOME/.local/bin/pi" --no-tools "$@"\n', { mode: 0o700 })
     const phrase = 'ORBIT_' + randomUUID().slice(0, 8)
     let thread = ''
     async function run(prompt: string) {
       const db = new Workspace(join(home, 'orbit.sqlite'))
-      const api = new LocalPi(join(home, 'sessions'), executable)
+      const api = new LocalPi(join(home, 'sessions'), { noTools: true })
       const changes = new EventEmitter()
       const engine = new Engine(db, join(home, 'staff'), api, () => {
         const row = db.view('pi').runs[0]
         if (row?.finished) changes.emit('done', row)
       })
       try {
-        db.requireRuntime('pi')
+        db.requirePiSessions()
         thread ||= db.execute({
           type: 'staff.add',
           name: 'Test',

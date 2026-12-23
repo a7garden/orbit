@@ -445,7 +445,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
                 </button>
               )}
             </div>
-            {!room && (state.mode === 'pi' || state.mode === 'roam') && !disabled && (
+            {!room && state.mode === 'pi' && !disabled && (
               <Icon
                 label={
                   nativeApp !== null

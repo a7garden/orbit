@@ -1,18 +1,20 @@
-import { spawn } from 'node:child_process'
-import { createInterface } from 'node:readline'
 import { modelKey, type PiCatalog, type ModelItem, type SessionUsage } from '../shared/pi.ts'
 
-// Never forward raw RPC model objects (headers/base URLs), command paths or session metadata.
-export function catalogFrom(data: Map<string, any>): PiCatalog {
-  const state = data.get('get_state')
+// Never forward raw SDK model objects (headers/base URLs), command paths or session metadata.
+export function catalogFrom(state: {
+  model?: { provider: string; id: string }
+  thinkingLevel?: string
+  models: readonly { provider: string; id: string; name: string; contextWindow?: number }[]
+  commands: readonly { source: string; name: string; description?: string }[]
+}): PiCatalog {
   const models: ModelItem[] = []
-  for (const m of data.get('get_available_models')?.models ?? []) {
+  for (const m of state.models) {
     const key = modelKey.safeParse(m.provider + '/' + m.id)
     if (key.success && typeof m.name === 'string')
       models.push({ key: key.data, name: m.name.slice(0, 100), contextWindow: natural(m.contextWindow) })
   }
   const commands: PiCatalog['commands'] = []
-  for (const c of data.get('get_commands')?.commands ?? []) {
+  for (const c of state.commands) {
     if (
       (c.source === 'skill' || c.source === 'prompt') &&
       typeof c.name === 'string' &&
@@ -45,42 +47,6 @@ export function sessionStats(model: string, stats: any): SessionUsage | undefine
     context: stats.contextUsage?.tokens == null ? null : natural(stats.contextUsage.tokens),
     capacity: natural(stats.contextUsage?.contextWindow),
     at: Date.now(),
-  }
-}
-
-export async function queryPi(bin: string, cwd: string) {
-  const { ORBIT_SERVE_HOST, ORBIT_SERVE_LOGIN, ...env } = process.env
-  const child = spawn(bin, ['--mode', 'rpc', '--no-session', '--no-tools', '--no-context-files'], {
-    cwd,
-    env,
-    stdio: ['pipe', 'pipe', 'ignore'],
-    timeout: 12000,
-    killSignal: 'SIGKILL',
-  })
-  const lines = createInterface({ input: child.stdout })
-  const commands = ['get_state', 'get_available_models', 'get_commands']
-  const data = new Map<string, unknown>()
-  child.on('error', () => lines.close())
-  child.stdin.on('error', () => lines.close())
-  try {
-    for (const type of commands) child.stdin.write(JSON.stringify({ type, id: type }) + '\n')
-    for await (const line of lines) {
-      let e
-      try {
-        e = JSON.parse(line)
-      } catch {
-        continue
-      }
-      if (e.type === 'response' && commands.includes(e.id)) data.set(e.id, e.success ? e.data : null)
-      if (data.size === commands.length) break
-    }
-    if (!data.get('get_state') || !data.get('get_available_models'))
-      throw Error('Pi 목록을 가져오지 못했습니다.')
-    return catalogFrom(data)
-  } finally {
-    lines.close()
-    child.stdin.end()
-    child.kill()
   }
 }
 

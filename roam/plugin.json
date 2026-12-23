@@ -1,8 +1,0 @@
-{
-  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-  "name": "orbit.bridge",
-  "version": "0.1.0",
-  "title": "Orbit",
-  "description": "Local Orbit commands for staff and project conversations.",
-  "requires": ["pi.coding", "pi.sessions"]
-}

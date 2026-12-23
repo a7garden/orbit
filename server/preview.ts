@@ -1,4 +1,4 @@
-// Explicit, ephemeral sandbox: real Pi Roam with a local, deterministic model.
+// Explicit, ephemeral sandbox: Pi SDK with a local, deterministic model.
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -9,7 +9,7 @@ import type { Workspace } from '../workspace.ts'
 export const previewReply =
   '테스트 모델이 요청을 받았습니다. 실제 도구를 실행하거나 외부 서비스에 접속하지 않았습니다.'
 
-export async function makePreview() {
+export async function makePreview(onRequest?: (messages: number, tools: number) => void) {
   const home = mkdtempSync(join(tmpdir(), 'orbit-'))
   const dir = join(home, 'pi')
   mkdirSync(dir, { mode: 0o700 })
@@ -19,7 +19,9 @@ export async function makePreview() {
     let reply = previewReply
     // Exercise the same final-answer protocol without calling a real provider.
     try {
-      const last = JSON.parse(input).messages?.at(-1)?.content
+      const body = JSON.parse(input)
+      onRequest?.(body.messages?.length ?? 0, body.tools?.length ?? 0)
+      const last = body.messages?.at(-1)?.content
       const text =
         typeof last === 'string' ? last : Array.isArray(last) ? last.map((p) => p.text ?? '').join('') : ''
       const prompt = text.split('[요청]').at(-1) ?? ''
@@ -88,25 +90,9 @@ export async function makePreview() {
       },
     }),
   )
-  writeFileSync(
-    join(dir, 'pi.json'),
-    JSON.stringify({
-      kinds: {
-        'pi.sessions.defaults': {
-          value: {
-            model: {
-              provider: { thing: 'pi.providers.compatible:offline' },
-              model: 'orbit-model',
-              thinking: 'off',
-            },
-          },
-        },
-      },
-    }),
-  )
   return {
     dir: home,
-    env: { HOME: home, PATH: process.env.PATH, TMPDIR: home, LANG: 'en_US.UTF-8' },
+    env: { HOME: home, PI_CODING_AGENT_DIR: dir, PATH: process.env.PATH, TMPDIR: home, LANG: 'en_US.UTF-8' },
     close() {
       model.closeAllConnections()
       model.close()

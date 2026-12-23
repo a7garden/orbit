@@ -236,7 +236,6 @@ final class Orbit: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
             setupButton.title = "호스트 시작"
             notice.stringValue = "호스트가 시작되면 다시 연결하세요."
             connect()
-        case 10: notice.stringValue = "이 Mac에 Pi를 먼저 설치하고 로그인하세요. 실행 위치: ~/.local/bin/pi"
         case 11: notice.stringValue = "기존 데이터가 있어 새로 설치하지 않았습니다. 호스트의 LaunchAgent 설정을 확인하세요."
         default: notice.stringValue = "호스트를 시작하지 못했습니다. 시스템 설정의 로그인 항목과 ~/.orbit/logs를 확인하세요."
         }
