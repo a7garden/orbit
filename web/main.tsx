@@ -6,6 +6,7 @@ import { Body, labels } from './screens.tsx'
 import { navigation } from './navigation.tsx'
 import { Context, ErrorNote, Icon, useOrbit, type Page, type Sheet } from './ui.tsx'
 import { UpdateNotice } from './update.tsx'
+import { ProjectWorkspace } from './workspace.tsx'
 import { Workbench, WindowTabs } from './workbench.tsx'
 import { Forms } from './forms.tsx'
 import { Setup } from './setup.tsx'
@@ -247,6 +248,14 @@ function App() {
     if (route().page === 'setup') location.replace('#' + next)
     else location.hash = next
   }
+  function focusSurface(target: 'project' | 'page' | 'thread', id: string) {
+    // Focusing a neighboring surface is not a navigation: do not dismiss its just-opened sheet.
+    history.replaceState(null, '', '#' + target + '/' + encodeURIComponent(id))
+    limit.current = 100
+    navigate({ page: target, current: id })
+    warn('')
+    void refresh()
+  }
   async function execute(command: Command) {
     if (sending.current) return ''
     sending.current = true
@@ -282,6 +291,9 @@ function App() {
     )
   const workPage = page === 'page' ? state.pages?.find((p) => p.id === current) : undefined
   const thread = page === 'thread' ? state.threads.find((t) => t.id === current) : undefined
+  const project = state.projects.find(
+    (p) => p.id === (page === 'project' ? current : (workPage?.project ?? thread?.project)),
+  )
   return (
     <Context.Provider
       value={{
@@ -331,13 +343,11 @@ function App() {
             {!sheet && <ErrorNote />}
             <Workbench
               controls={controls}
-              key={page === 'settings' ? page : page + '-' + current}
+              key={project ? 'workspace:' + project.id : page === 'settings' ? page : page + '-' + current}
               thread={thread}
-              project={state.projects.find(
-                (p) => p.id === (page === 'project' ? current : (workPage?.project ?? thread?.project)),
-              )}
+              project={project}
             >
-              <Body />
+              {project ? <ProjectWorkspace project={project.id} focusSurface={focusSurface} /> : <Body />}
             </Workbench>
           </main>
           {sheet && <Forms sheet={sheet} key={sheet.kind} />}

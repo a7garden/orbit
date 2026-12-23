@@ -1,0 +1,59 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { arrange, restore, destinations } from '../shared/layout.ts'
+import type { View } from '../shared/model.ts'
+
+const state = {
+  threads: [
+    { project: 'A', name: 'one', id: 'c' },
+    { project: 'A', id: 'archived', archived: 1 },
+    { project: 'Other', id: 'hidden' },
+  ],
+  pages: [
+    { project: 'A', id: 'p', name: 'Draft' },
+    { project: 'Other', id: 'q', name: 'Elsewhere' },
+  ],
+} as unknown as View
+const available = destinations(state, 'A')
+test('layout reads only live pages and conversations owned by the project', () => {
+  assert.deepEqual([...available.keys()], ['project/A', 'page/p', 'thread/c'])
+  const dirty = {
+    tabs: ['thread/c', 'page/q', 'page/p', 'page/p', 'thread/archived', {}, 'project/Other'],
+    visible: ['thread/c', 'thread/hidden', 'page/p'],
+    ratio: 600,
+    focus: 'page/p',
+  }
+  const clean = restore(dirty, available, 'project/A')
+  assert.deepEqual(clean, {
+    tabs: ['thread/c', 'page/p', 'project/A'],
+    visible: ['thread/c', 'project/A'],
+    focus: 'project/A',
+    axis: 'columns',
+    ratio: 75,
+  })
+  assert.deepEqual(
+    restore({ tabs: null, visible: 123, axis: 'x', ratio: 'invalid' }, available, 'thread/c'),
+    { tabs: ['thread/c'], visible: ['thread/c'], focus: 'thread/c', ratio: 50, axis: 'columns' },
+  )
+})
+test('moves, focus, split, resizing and closing survive layout round trips', () => {
+  let l = restore(null, available, 'project/A')
+  l = arrange(l, { type: 'split', key: 'thread/c', axis: 'rows' })
+  l = arrange(l, { type: 'open', key: 'page/p' })
+  l = arrange(l, { type: 'move', key: 'page/p', before: 'project/A' })
+  l = arrange(l, { type: 'swap' })
+  l = arrange(l, { type: 'resize', ratio: 13 })
+  assert.deepEqual(l, {
+    tabs: ['page/p', 'project/A', 'thread/c'],
+    visible: ['thread/c', 'page/p'],
+    focus: 'page/p',
+    axis: 'rows',
+    ratio: 25,
+  })
+  assert.deepEqual(restore(JSON.parse(JSON.stringify(l)), available, l.focus), l)
+  l = arrange(l, { type: 'close', key: 'page/p' })
+  assert.deepEqual(l.visible, ['thread/c'])
+  assert.equal(l.focus, 'thread/c')
+  assert.deepEqual(restore(l, available, l.focus).tabs, ['project/A', 'thread/c'])
+  assert.deepEqual(arrange(l, { type: 'reset' }), restore(null, available, l.focus))
+})

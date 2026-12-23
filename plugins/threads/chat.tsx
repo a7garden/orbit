@@ -30,7 +30,7 @@ export function subscribeDrafts(notify: () => void) {
 }
 
 export function Chat({ thread: t }: { thread: Thread }) {
-  const { state, execute, edit, busy, go, earlier } = useOrbit()
+  const { state, execute, edit, busy, go, earlier, passive } = useOrbit()
   const rows = state.runs.filter((r) => r.thread === t.id && r.phase !== 'approval' && r.phase !== 'rejected')
   const awaiting = state.runs.filter((r) => r.thread === t.id && r.phase === 'approval')
   const [draft, set] = useState(() => drafts.get(t.id)?.text || '')
@@ -61,6 +61,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
   const room = t.kind === 'room'
   const round = room ? (activeRun ?? rows.find((r) => r.phase === 'queued'))?.round_id : null
   useLayoutEffect(() => {
+    if (passive) return
     function add(e: Event) {
       const value = (e as CustomEvent).detail
       if (typeof value !== 'string' || disabled || !input.current) return
@@ -68,7 +69,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
     }
     window.addEventListener('orbit-answer', add)
     return () => window.removeEventListener('orbit-answer', add)
-  }, [draft, disabled])
+  }, [draft, disabled, passive])
   function replace(text: string) {
     set(text)
     request.current = crypto.randomUUID()

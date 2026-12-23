@@ -68,6 +68,7 @@ export const Context = createContext<{
   error: string
   clear: () => void
   earlier: () => void
+  passive?: boolean
 } | null>(null)
 export const useOrbit = () => useContext(Context)!
 export const roleOf = (thread: Thread) =>

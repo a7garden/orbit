@@ -135,6 +135,13 @@ export function Workbench({
   const [toolWidth, sizeTool] = useState(() => Number(preference('toolWidth')) || 500)
   const available = availablePanels(!!project, !!thread && !thread.archived)
   const actions = available.filter((p) => 'toolbar' in p && p.toolbar)
+  useLayoutEffect(() => {
+    if (panel && !available.some((p) => p.id === panel)) {
+      setPanel(home)
+      expand(false)
+    }
+    keep((previous) => previous.filter((id) => available.some((p) => p.id === id)))
+  }, [thread?.id, thread?.archived, project?.id])
   const isTool = actions.some((p) => p.id === panel)
   const [room, setRoom] = useState(0)
   useLayoutEffect(() => {
@@ -282,7 +289,11 @@ export function Workbench({
             const held = retained.includes(id)
             if (panel !== id && !held) return null
             return (
-              <div key={id} className={held ? 'retained-panel' : 'dock-body'} hidden={panel !== id}>
+              <div
+                key={id + ':' + (thread?.id ?? '')}
+                className={held ? 'retained-panel' : 'dock-body'}
+                hidden={panel !== id}
+              >
                 {webHost.get('panel', id).render({
                   thread,
                   project,
