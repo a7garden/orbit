@@ -20,16 +20,17 @@ export function unpack(raw: unknown) {
 }
 export function preview(pkg: PluginPackage, sample?: unknown) {
   const def = definition(pkg)
-  const { add, update } = recordOperations(def)
+  const operations = recordOperations(def)
   return {
     manifest: pkg,
     digest: digest(pkg),
-    actions: [add, update].map(({ input, access }, i) => ({
-      operation: i ? 'update' : 'add',
+    actions: Object.entries(operations).map(([operation, { input, access, description }]) => ({
+      operation,
+      description,
       input,
       access,
     })),
-    items: sample === undefined ? [] : add.apply([], sample, def),
+    items: sample === undefined ? [] : operations.add.apply([], sample, def),
   }
 }
 

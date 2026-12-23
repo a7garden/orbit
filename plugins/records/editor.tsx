@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { Collection, type Quick } from './collection.tsx'
 import type { ThingItems } from '../../shared/thing.ts'
 import { valueSchema, type Records } from './contract.ts'
 
@@ -8,21 +9,35 @@ export function Editor({
   items,
   busy,
   save,
+  quick,
+  revision,
 }: {
+  quick: Quick
+  revision?: string
   definition: Records
   items: ThingItems
   busy: boolean
   save: (values: Values, id?: string) => Promise<boolean>
 }) {
-  const [editing, edit] = useState<string>()
+  const [draft, edit] = useState<{ id: string; revision?: string }>()
+  const editing = draft?.id
+  const conflict = !!draft && draft.revision !== revision
   const [error, fail] = useState(false)
+  const formRef = useRef<HTMLFormElement>(null)
+  function startEdit(id: string) {
+    edit({ id, revision })
+    fail(false)
+    formRef.current?.scrollIntoView({ block: 'nearest' })
+  }
   const row = items.find((r) => r.id === editing)
   return (
     <div className="record-editor">
       <form
-        key={editing ?? 'new'}
+        ref={formRef}
+        key={draft ? draft.id + ':' + draft.revision : 'new'}
         onSubmit={async (event) => {
           event.preventDefault()
+          if (conflict || busy) return
           const form = event.currentTarget
           const fields = new FormData(form)
           const input: Values = {}
@@ -67,6 +82,7 @@ export function Editor({
             </label>
           )
         })}
+        {conflict && <p role="alert">페이지가 변경됐습니다. 입력을 확인한 뒤 항목을 다시 선택하세요.</p>}
         {error && <p role="alert">공백이나 숫자 범위를 확인하세요.</p>}
         <div className="actions">
           {editing && (
@@ -80,39 +96,50 @@ export function Editor({
               취소
             </button>
           )}
-          <button className="primary" disabled={busy || (!editing && items.length >= 500)}>
+          <button className="primary" disabled={busy || conflict || (!editing && items.length >= 500)}>
             {editing ? '변경 저장' : '항목 추가'}
           </button>
         </div>
       </form>
-      <h2>
-        항목 <small>{items.length}</small>
-      </h2>
-      {items.map((r) => (
-        <button
-          type="button"
-          className="link-row"
-          disabled={busy}
-          key={String(r.id)}
-          onClick={() => {
-            edit(String(r.id))
-            fail(false)
-          }}
-        >
-          <span>
-            {definition.fields.map((f) => {
-              const value = r[f.key]
-              return (
-                <span key={f.key}>
-                  <small>{f.label}</small>{' '}
-                  {typeof value === 'boolean' ? (value ? '예' : '아니요') : String(value)}{' '}
-                </span>
-              )
-            })}
-          </span>
-          <small>수정</small>
-        </button>
-      ))}
+      {definition.view ? (
+        <Collection
+          fields={definition.fields}
+          view={definition.view}
+          items={items}
+          busy={busy}
+          edit={startEdit}
+          editing={editing}
+          quick={quick}
+        />
+      ) : (
+        <>
+          <h2>
+            항목 <small>{items.length}</small>
+          </h2>
+          {items.map((r) => (
+            <button
+              type="button"
+              className="link-row"
+              disabled={busy}
+              key={String(r.id)}
+              onClick={() => startEdit(String(r.id))}
+            >
+              <span>
+                {definition.fields.map((f) => {
+                  const value = r[f.key]
+                  return (
+                    <span key={f.key}>
+                      <small>{f.label}</small>{' '}
+                      {typeof value === 'boolean' ? (value ? '예' : '아니요') : String(value)}{' '}
+                    </span>
+                  )
+                })}
+              </span>
+              <small>수정</small>
+            </button>
+          ))}
+        </>
+      )}
     </div>
   )
 }

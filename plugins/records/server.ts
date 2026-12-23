@@ -1,13 +1,27 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { InputError } from '../../server/input-error.ts'
-import { operation } from '../../server/operation.ts'
+import { operation, type Operation } from '../../server/operation.ts'
 import type { ServerFacet } from '../../server/thing-host.ts'
 import { valueSchema, type Records } from './contract.ts'
 
 export function recordOperations(def: Records) {
   const access = def.agentEdit ? 'edit' : 'host'
   const values = valueSchema(def)
+  const shortcuts: Record<string, Operation> = {}
+  for (const action of def.view?.actions ?? []) {
+    const { field, value } = action
+    shortcuts[action.id] = operation(
+      z.strictObject({ id: z.string().uuid() }),
+      (items, { id }) => {
+        const row = items.find((item) => item.id === id)
+        if (!row) throw new InputError('항목을 찾을 수 없습니다.')
+        row[field] = value
+        return items
+      },
+      { description: 'Set ' + field + ' to ' + JSON.stringify(value) + ' on one record by UUID.', access },
+    )
+  }
   return {
     add: operation(
       values,
@@ -27,6 +41,7 @@ export function recordOperations(def: Records) {
       },
       { description: 'Replace all fields of an existing record by id.', access },
     ),
+    ...shortcuts,
   }
 }
 export default {

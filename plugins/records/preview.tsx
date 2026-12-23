@@ -64,6 +64,11 @@ export function PackagePreview({ project, installed }: { project: string; instal
             definition={definition(sample.pkg)}
             items={items}
             busy={busy}
+            quick={async (action, id) =>
+              change((rows) =>
+                rows.map((row) => (row.id === id ? { ...row, [action.field]: action.value } : row)),
+              )
+            }
             save={async (values, id) => {
               change((rows) =>
                 id
@@ -73,6 +78,12 @@ export function PackagePreview({ project, installed }: { project: string; instal
               return true
             }}
           />
+          {sample.pkg.view?.actions?.map((action) => (
+            <p className="hint" key={action.id}>
+              {action.label} · {sample.pkg.fields.find((f) => f.key === action.field)?.label} →{' '}
+              {typeof action.value === 'boolean' ? (action.value ? '예' : '아니요') : action.value}
+            </p>
+          ))}
           <p className="preview-grant">
             {sample.pkg.agentEdit
               ? '편집 권한이 있는 봇은 항목을 추가하고 수정할 수 있습니다.'

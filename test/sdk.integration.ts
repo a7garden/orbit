@@ -356,7 +356,15 @@ test(
         name: 'Dynamic',
         version: 1,
         agentEdit: true,
-        fields: [{ type: 'number', key: 'quantity', label: 'Quantity' }],
+        fields: [
+          { type: 'number', key: 'quantity', label: 'Quantity' },
+          { type: 'flag', key: 'done', label: 'Done' },
+        ],
+        view: {
+          layout: 'cards',
+          title: 'quantity',
+          actions: [{ id: 'complete', field: 'done', label: 'Complete', value: true }],
+        },
       })
       db.execute({ type: 'plugin.install', project: 'Test', manifest, current: 0, approve: digest(manifest) })
       const dynamic = db.execute({
@@ -376,11 +384,24 @@ test(
           operation: 'add',
           id: dynamic,
           revision: db.page(dynamic).revision,
-          input: { quantity: 7 },
+          input: { quantity: 7, done: false },
         },
       })
       await send('edit')
-      assert.equal(db.page(dynamic).items[0].quantity, 7)
+      const current = db.page(dynamic)
+      assert.equal(current.items[0].quantity, 7)
+      calls.push({
+        name: 'orbit_update',
+        args: {
+          op: 'apply',
+          operation: 'complete',
+          id: dynamic,
+          revision: current.revision,
+          input: { id: current.items[0].id },
+        },
+      })
+      await send('edit')
+      assert.equal(db.page(dynamic).items[0].done, true)
       await send('off')
       assert.equal(runtime.idleWorker(db.target(bot).session!), pid)
       assert.deepEqual(exposed.at(-1), [])

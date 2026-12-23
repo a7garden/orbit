@@ -118,6 +118,126 @@
   min-width: 0;
   width: 100%;
 }
+.record-controls,
+.record-shortcuts,
+.record-result,
+.record-collection .record-open {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.record-controls {
+  margin: 24px 0 12px;
+}
+.record-controls h2 {
+  margin: 0 auto 0 0;
+}
+.record-controls input,
+.record-controls select {
+  width: auto;
+  max-width: 100%;
+  min-height: 32px;
+  font-size: 13px;
+}
+.record-controls input {
+  flex: 0 1 168px;
+}
+.record-controls select {
+  flex: 0 1 auto;
+}
+.record-group h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 20px 0 8px;
+  overflow-wrap: anywhere;
+}
+.record-group h3 small {
+  margin-left: 4px;
+  font-weight: 400;
+}
+.record-result {
+  min-width: 0;
+  border-top: 1px solid var(--edge);
+  padding: 9px 0;
+  justify-content: space-between;
+}
+.record-collection .record-open {
+  color: var(--ink);
+  flex: 1 1 190px;
+  min-width: 0;
+  text-align: left;
+  justify-content: start;
+  padding: 4px 0;
+  line-height: 1.55;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.record-open strong {
+  font-weight: 600;
+}
+.record-open span {
+  font-size: 13px;
+}
+.record-edit {
+  margin-left: auto;
+}
+.record-shortcuts {
+  margin-left: auto;
+  gap: 6px;
+}
+.record-shortcuts button {
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 28px;
+  padding: 4px 9px;
+}
+.record-results.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(218px, 100%), 1fr));
+  gap: 10px;
+}
+.record-results.cards .record-result {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 12px 14px;
+  flex-direction: column;
+  align-items: stretch;
+}
+.record-results.cards .record-open {
+  position: relative;
+  flex: auto;
+  display: grid;
+  gap: 4px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+.record-results.cards .record-open strong {
+  padding-right: 52px;
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+.record-results.cards .record-edit {
+  position: absolute;
+  right: 0;
+  top: 6px;
+}
+.record-results.cards .record-shortcuts {
+  margin: 6px 0 0;
+}
+@media (pointer: coarse) {
+  .record-shortcuts button,
+  .record-collection .record-open {
+    min-height: 40px;
+  }
+  .record-shortcuts button {
+    font-size: 13px;
+    padding: 7px 12px;
+  }
+}
 .work-board {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(202px, 100%), 1fr));

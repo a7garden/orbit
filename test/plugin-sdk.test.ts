@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test'
 import { mkdtempSync, rmSync, mkdirSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { projectRows } from '../plugins/records/projection.ts'
 import { Workspace } from '../workspace.ts'
 import { createAPI } from '../server/api.ts'
 import { Engine } from '../server/engine.ts'
@@ -24,7 +25,18 @@ const pkg = pluginPackage.parse({
   ],
 })
 const input = { title: 'Test', count: 1, done: false, result: 'yes' }
-const next = { ...pkg, name: 'Next', agentEdit: true, version: 2 }
+const shortcut = { id: 'complete', label: 'Complete', field: 'done', value: true }
+const view = {
+  layout: 'cards' as const,
+  title: 'title',
+  details: ['count', 'done'],
+  groupBy: 'result',
+  filterBy: 'done',
+  sort: { field: 'count', direction: 'desc' as const },
+  search: true,
+  actions: [shortcut, { id: 'accept', label: 'Accept', field: 'result', value: 'yes' }],
+}
+const next = pluginPackage.parse({ ...pkg, name: 'Next', agentEdit: true, version: 2, view })
 const install = (manifest = pkg, current = 0) => ({
   type: 'plugin.install' as const,
   manifest,
@@ -49,6 +61,69 @@ function setup(t: TestContext) {
     db.execute({ type: 'page.create', project: 'A', app: pkg.id, action: 'entries', name: 'Test' })
   return { db, dir, path, create }
 }
+
+test('record views validate field references, action names and fixed typed destinations', () => {
+  for (const invalid of [
+    { layout: 'script' },
+    { title: 'missing' },
+    { details: ['count', 'count'] },
+    { details: ['title'] },
+    { details: ['bad'] },
+    { groupBy: 'count' },
+    { filterBy: 'title' },
+    { sort: { field: 'bad', direction: 'asc' } },
+    { html: '<div>' },
+    ...[
+      { id: 'add' },
+      { id: 'constructor' },
+      { field: 'count' },
+      { value: 'true' },
+      { field: 'result', value: 'invalid' },
+      { script: 'x' },
+    ].map((change) => ({ actions: [{ ...shortcut, ...change }] })),
+    { actions: [shortcut, shortcut] },
+  ]) {
+    assert.equal(
+      pluginPackage.safeParse({ ...pkg, view: { ...view, ...invalid } }).success,
+      false,
+      JSON.stringify(invalid),
+    )
+  }
+  const listed = preview(next).actions
+  assert.deepEqual(
+    listed.map((a) => a.operation),
+    ['add', 'update', 'complete', 'accept'],
+  )
+  assert.equal(listed[2].access, 'edit')
+  assert.equal(preview({ ...next, agentEdit: false }).actions[2].access, 'host')
+  assert.notEqual(digest(next), digest({ ...next, view: { ...view, layout: 'list' } }))
+})
+
+test('search, flag filtering, grouping and stable numeric sorting leave stored rows intact', () => {
+  const rows = [
+    { ...input, id: 'a', count: 2 },
+    { ...input, id: 'b', count: 11 },
+    { ...input, id: 'c', count: 11, done: true },
+    { ...input, id: 'd', result: 'no', title: 'Other' },
+  ]
+  const result = projectRows(pkg.fields, view, rows, '', '')
+  assert.deepEqual(
+    result.groups.map((g) => [g.label, g.items.map((row) => row.id)]),
+    [
+      ['yes', ['b', 'c', 'a']],
+      ['no', ['d']],
+    ],
+  )
+  assert.deepEqual(
+    projectRows(pkg.fields, view, rows, '  TEST ', 'false').groups[0].items.map((row) => row.id),
+    ['b', 'a'],
+  )
+  assert.equal(projectRows(pkg.fields, view, rows, 'other', 'true').count, 0)
+  assert.deepEqual(
+    rows.map((row) => row.id),
+    ['a', 'b', 'c', 'd'],
+  )
+})
 
 test('SDK preview validates a bounded data-only package without touching the project', async (t) => {
   const { db, dir } = setup(t)
@@ -95,7 +170,7 @@ test('SDK revisions survive restart, disable and rollback; incompatible upgrades
   db.execute({ type: 'page.apply', id, revision, operation: 'add', input })
   const page = db.page(id)
   assert.equal(page.items[0].title, 'Test')
-  assert.throws(() => db.execute(install({ ...next, fields: pkg.fields.slice(1) }, 1)), /필드/)
+  assert.throws(() => db.execute(install({ ...pkg, version: 2, fields: pkg.fields.slice(1) }, 1)), /필드/)
   assert.equal(db.page(id).revision, page.revision)
   assert.throws(() => db.execute(install(next)), /버전/)
   db.execute(install(next, 1))
@@ -174,6 +249,30 @@ test('SDK grants are scoped to a run, version, and project; malformed edits and 
   const receipt = edit.invoke(add)
   assert.equal(edit.invoke(add), receipt)
   assert.equal(db.page(id).items.length, 1)
+  const saved = db.page(id)
+  const quick = {
+    ...add,
+    task: 4,
+    args: {
+      id,
+      revision: saved.revision,
+      op: 'apply',
+      operation: 'complete',
+      input: { id: saved.items[0].id },
+    },
+  }
+  assert.throws(
+    () => edit.invoke({ ...quick, args: { ...quick.args, input: { ...quick.args.input, value: false } } }),
+    /입력/,
+  )
+  assert.throws(
+    () => edit.invoke({ ...quick, args: { ...quick.args, input: { id: crypto.randomUUID() } } }),
+    /항목/,
+  )
+  const applied = edit.invoke(quick)
+  assert.equal(edit.invoke(quick), applied)
+  assert.throws(() => edit.invoke({ ...quick, task: 5 }), /변경/)
+  assert.deepEqual(db.page(id).items[0], { ...saved.items[0], done: true })
   db.execute({
     type: 'plugin.restore',
     id: pkg.id,
@@ -182,6 +281,11 @@ test('SDK grants are scoped to a run, version, and project; malformed edits and 
     version: 1,
     approve: digest(pkg),
   })
+  assert.equal(db.page(id).items[0].done, true)
+  assert.deepEqual(
+    db.actions(id).actions.map((a) => a.operation),
+    ['add', 'update'],
+  )
   assert.throws(
     () => edit.invoke({ ...add, task: 3, args: { ...add.args, revision: db.page(id).revision } }),
     /실행/,

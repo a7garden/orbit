@@ -47,7 +47,7 @@ npm run preview:mac -- --port 47822
 
 ## 프로젝트 플러그인
 
-[Plugin SDK 1](docs/plugin-sdk.md)로 입력 필드와 목록을 정의하고, 재빌드 없이 프로젝트에서 미리 보고 설치할 수 있다. `orbit plugin init checks checks.json`으로 시작한다. 봇의 항목 편집은 패키지와 프로젝트 양쪽에서 허용해야 한다.
+[Plugin SDK 1](docs/plugin-sdk.md)로 입력 필드, 목록·카드, 검색·필터와 빠른 작업을 정의하고, 재빌드 없이 프로젝트에서 미리 보고 설치할 수 있다. `orbit plugin init checks checks.json`으로 시작한다. 봇의 항목 편집은 패키지와 프로젝트 양쪽에서 허용해야 한다.
 
 ## 내장 플러그인
 

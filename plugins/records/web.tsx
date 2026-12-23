@@ -9,7 +9,17 @@ export default {
       if (page.definition.kind !== 'records') return null
       return (
         <Editor
-          key={page.revision}
+          key={page.id + JSON.stringify(page.definition)}
+          revision={page.revision}
+          quick={async (action, id) => {
+            await execute({
+              type: 'page.apply',
+              id: page.id,
+              revision: page.revision,
+              operation: action.id,
+              input: { id },
+            })
+          }}
           definition={page.definition}
           items={page.items}
           busy={busy}

@@ -31,11 +31,46 @@ orbit plugin preview checks.json --json '{"title":"예시"}'
 
 AI에게는 “`orbit plugin schema`에 맞춰 JSON을 만들고 `check`와 `preview` 결과를 보여 줘. 설치는 하지 마.”처럼 요청할 수 있다. 내장 페이지 도구에는 플러그인 관리 권한이 없다.
 
+## 목록·카드와 빠른 작업
+
+기존 패키지에서 `view`를 생략하면 원래 목록이 그대로 열린다. 위 예시를 다음처럼 업데이트하면 결과별로 카드를 묶고 ‘완료 처리’ 버튼을 추가할 수 있다. 필드는 같으므로 기존 페이지를 지울 필요가 없다.
+
+```json
+{
+  "sdk": 1,
+  "id": "checks",
+  "version": 2,
+  "name": "확인 항목",
+  "agentEdit": false,
+  "fields": [
+    { "key": "title", "label": "이름", "type": "text" },
+    { "key": "result", "label": "결과", "type": "choice", "options": ["확인 전", "완료"] }
+  ],
+  "view": {
+    "layout": "cards",
+    "title": "title",
+    "details": [],
+    "search": true,
+    "filterBy": "result",
+    "groupBy": "result",
+    "sort": { "field": "title", "direction": "asc" },
+    "actions": [
+      { "id": "complete", "label": "완료 처리", "field": "result", "value": "완료" }
+    ]
+  }
+}
+```
+
+- `layout`은 `list` 또는 `cards`, `title`은 제목으로 쓸 필드 키다. 나머지는 선택 사항이다. `details`는 표시할 필드 키를 순서대로 지정한다. 생략하면 제목 이외의 모든 필드를 보여 준다. 빈 배열이면 제목만 표시한다.
+- `search`는 이 페이지에 있는 모든 필드 값의 부분 문자열을 검색한다. `filterBy`와 `groupBy`에는 `choice` 또는 `flag` 키를 지정한다. 선택지는 선언한 순서, 체크박스는 아니요·예 순서다. `sort.direction`은 `asc` 또는 `desc`다. 숫자는 값으로, 선택지는 선언 순서로 정렬한다. 화면 검색·필터·정렬은 저장 순서와 에이전트 조회에 영향을 주지 않는다. 표시하지 않은 데이터도 권한이 있으면 읽을 수 있다.
+- `actions`는 최대 4개다. 버튼 하나가 지정된 선택지 하나 또는 불리언 하나를 설정한다. 이미 같은 값이면 버튼이 비활성화된다. 작업 ID와 이름은 중복할 수 없다. `add`, `update`, `remove`, `delete`, `drop`, `run`은 예약어다. 식, 스크립트, 임의의 필드 대입은 지원하지 않는다.
+- `orbit thing actions PAGE_ID`에서 동작을 확인하고 `orbit thing apply PAGE_ID REVISION complete --json '{"id":"항목 UUID"}'`로 실행한다. 변경할 값은 요청자가 아니라 설치한 패키지가 정한다. 봇에게도 제공하려면 `agentEdit: true`와 프로젝트 편집 권한이 모두 필요하다. 페이지가 다른 곳에서 수정되면 덮어쓰지 말고 최신 내용을 확인한 뒤 다시 선택한다.
+
 ## 검토와 설치
 
 프로젝트의 **작업 페이지 → 플러그인 설치**에 JSON을 붙여 넣고 **미리보기**를 누른다. 입력과 수정은 미리보기에서만 반영된다. 대상 프로젝트와 봇 편집 범위를 검토한 뒤 설치하면 **새 페이지**에서 선택할 수 있다. 샘플 데이터는 복사하지 않는다.
 
-CLI 예시에서 `DIGEST`는 검토한 `preview`의 `digest` 값으로 바꾼다. 예시는 위의 두 필드 정의를 기준으로 한다.
+CLI 예시에서 `DIGEST`는 검토한 `preview`의 `digest` 값으로 바꾼다. 예시는 위의 두 필드 정의를 기준으로 한다. 최초 설치에는 버전 1, 화면 업데이트에는 버전 2 파일을 사용한다.
 
 ```sh
 orbit plugin install Moonlight checks.json --approve DIGEST
