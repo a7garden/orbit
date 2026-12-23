@@ -1,8 +1,9 @@
 import { fork } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { accessSync, constants, mkdirSync } from 'node:fs'
+import { accessSync, constants, mkdirSync, realpathSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { PiCatalog } from '../shared/pi.ts'
+import { restrictedOptions } from './worker-policy.ts'
 import { SessionWorkers, workerScope } from './session-workers.ts'
 import { LiveTurn } from './progress.ts'
 import type { AgentRuntime } from './runtime.ts'
@@ -53,14 +54,20 @@ export class LocalPi implements AgentRuntime {
     this.#dir = directory
     mkdirSync(directory, { recursive: true, mode: 0o700 })
   }
-  #worker(cwd: string) {
+  #worker(cwd: string, restrictedSession?: string) {
     if (this.#closing) throw Error('Runtime closed')
     const { ORBIT_SERVE_HOST, ORBIT_SERVE_LOGIN, ...env } =
       this.#options.preview ?? this.#options.env ?? process.env
+    if (restrictedSession) {
+      if (env.PI_CODING_AGENT_DIR && existsSync(env.PI_CODING_AGENT_DIR))
+        env.PI_CODING_AGENT_DIR = realpathSync(env.PI_CODING_AGENT_DIR)
+      for (const key of Object.keys(env))
+        if (/^(ORBIT_|DYLD_|LD_PRELOAD|NODE_OPTIONS|NODE_PATH|NODE_V8_COVERAGE)/.test(key)) delete env[key]
+    }
     const child = fork(join(import.meta.dirname, 'sdk-worker.ts'), [], {
       cwd,
       env,
-      execArgv: [],
+      execArgv: restrictedSession ? restrictedOptions(restrictedSession, env) : [],
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     })
     this.#workers.add(child)
@@ -122,7 +129,9 @@ export class LocalPi implements AgentRuntime {
     const bridge =
       durable && !discussion && !this.#options.preview && !this.#options.noTools ? pages : undefined
     const scope = durable ? workerScope(folder, discussion) : ''
-    const child = (durable ? this.#pool.take(session, scope) : undefined) ?? this.#worker(folder)
+    const child =
+      (durable ? this.#pool.take(session, scope) : undefined) ??
+      this.#worker(folder, discussion || this.#options.preview ? dir : undefined)
     const token = randomUUID()
     const job: Job = {
       type: 'turn',

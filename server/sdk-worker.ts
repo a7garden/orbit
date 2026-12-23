@@ -37,7 +37,9 @@ async function run(job: Job, preview: boolean, token: string): Promise<Reply> {
         }),
     ],
   })
-  await resourceLoader.reload()
+  // Even discovery walks ancestor folders and configured packages. In restricted turns keep
+  // the SDK's empty resource set, without probing the project or loading extensions.
+  if (!restricted) await resourceLoader.reload()
   function manager() {
     if (job.type === 'catalog' || job.durable) return SessionManager.inMemory(cwd)
     const path = SessionManager.findById(cwd, job.id, job.dir)
