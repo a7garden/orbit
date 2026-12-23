@@ -469,12 +469,13 @@ def enroll(job, repo):
     plist = job.plist.with_name(LABEL + ".plist")
     config = {"Label": LABEL, "ProgramArguments": ["/usr/bin/python3", "-B", str(agent), "run"],
               "WorkingDirectory": str(job.work), "RunAtLoad": True, "StartInterval": 120,
-              "ProcessType": "Background", "Umask": 0o077,
+              # Background throttling on macOS can starve npm and time out the SDK test.
+              "ProcessType": "Standard", "Umask": 0o077,
               "StandardOutPath": "/dev/null", "StandardErrorPath": "/dev/null"}
     if plist.exists():
-        require(plistlib.loads(plist.read_bytes()) == config, "unexpected-update-agent")
-    else:
-        save(plist, plistlib.dumps(config))
+        old = plistlib.loads(plist.read_bytes())
+        require(old in (config, {**config, "ProcessType": "Background"}), "unexpected-update-agent")
+    save(plist, plistlib.dumps(config))
     return plist
 
 

@@ -49,7 +49,7 @@ Pi가 보고한 세션 ID와 기존 대화 유무를 확인한 뒤 요청을 전
 
 - 상태와 최근 빌드 로그는 `~/.local/share/orbit/updates/{status.json,build.log}`에 있다. 로그는 로컬에서만 확인한다. 설치에 성공한 직전 두 세대의 앱·호스트·CLI·SQLite 사본은 `backups/rollout-*/`에 보존한다. Pi 세션 등 전체 홈 백업을 대체하지 않는다.
 - 교체 중 검사 실패 시 직전 세대를 복구한다. 중간에 중단되면 다음 점검에서 원격 조회보다 먼저 `~/.orbit/.deploying`의 단계에 따라 복구한다. 이 파일을 임의로 지우지 않는다. 수동 복구 명령은 `/usr/bin/python3 -B ~/.local/share/orbit/updates/agent.py recover`다. 이미 사용을 재개한 버전을 되돌리려면 기존 이력을 되감지 말고 변경을 되돌리는 새 커밋을 전송한다.
-- 배포기 자체는 자동 교체하지 않는다. 배포기 변경을 검토한 후 깨끗한 `main`에서 등록 명령을 다시 실행한다. 자동 점검 중지는 전환이 끝난 뒤 `launchctl bootout gui/$(id -u)/local.orbit.update`로 한다. 다음 로그인에도 중지하려면 `~/Library/LaunchAgents/local.orbit.update.plist`를 LaunchAgents 밖에 보관한다. 기존 `local.orbit.host`는 그대로 둔다.
+- 배포기 자체는 자동 교체하지 않는다. 배포기 변경을 검토한 후 깨끗한 `main`에서 등록 명령을 다시 실행한다. 배포기 plist를 갱신할 때는 작업이 끝난 뒤 아래 중지 명령부터 실행한다. 설치와 테스트가 macOS의 백그라운드 작업 제한으로 시간 초과되지 않도록 배포기만 `ProcessType=Standard`를 사용한다. 자동 점검 중지는 전환이 끝난 뒤 `launchctl bootout gui/$(id -u)/local.orbit.update`로 한다. 다음 로그인에도 중지하려면 `~/Library/LaunchAgents/local.orbit.update.plist`를 LaunchAgents 밖에 보관한다. 기존 `local.orbit.host`는 그대로 둔다.
 
 ## 상시 실행과 원격 웹
 
