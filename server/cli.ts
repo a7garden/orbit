@@ -6,7 +6,7 @@ import { agentInput } from '../shared/browser.ts'
 import { command } from '../shared/model.ts'
 
 const usage =
-  'orbit [--port PORT] doctor|state|updates|update|bots|rooms|room NAME BOT_ID BOT_ID ...|offers|accept ID|dismiss ID|projects|apps PROJECT|app install PROJECT --json JSON|app remove PROJECT APP|app view PROJECT APP ACTION|app run PROJECT APP ACTION THREAD [INPUT]|agents|code PROJECT [durable [THREAD]|pi|claude|codex]|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
+  'orbit [--port PORT] doctor|state|updates|update|bots|rooms|room NAME BOT_ID BOT_ID ...|offers|accept ID|dismiss ID|projects|plugins|apps PROJECT|app install PROJECT --json JSON|app remove PROJECT APP|app view PROJECT APP ACTION|app run PROJECT APP ACTION THREAD [INPUT]|agents|code PROJECT [durable [THREAD]|pi|claude|codex]|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { port: { type: 'string' }, json: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
@@ -79,6 +79,8 @@ async function main() {
     case 'bots':
     case 'staff':
       return (await call()).threads.filter((t: { kind: string }) => t.kind === 'staff')
+    case 'plugins':
+      return call(undefined, 'plugins')
     case 'apps':
       if (!target) throw Error(usage)
       return call(undefined, 'apps?' + new URLSearchParams({ project: target }))

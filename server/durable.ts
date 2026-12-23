@@ -1,3 +1,4 @@
+import { enabledTools } from '../shared/plugins.ts'
 import { BACKGROUND_CONTEXT as ctx } from '@earendil-works/chord/context'
 import { AssistantEntry, createRegistry, Harness, LiveDoc, type LiveState } from '@earendil-works/pi-durable'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
@@ -51,10 +52,11 @@ export async function durableTurn(
           },
     )
   const registry = createRegistry()
+  const allowed = enabledTools(restricted, job.tools)
   if (!restricted)
     registry.install({
       ...CodingTools,
-      tools: CodingTools.tools?.filter((tool) => !job.tools || job.tools.some((name) => name === tool.name)),
+      tools: CodingTools.tools?.filter((tool) => allowed.some((name) => name === tool.name)),
     })
   const cwd = process.cwd()
   const harness = await Harness.open(
@@ -69,7 +71,7 @@ export async function durableTurn(
   )
   try {
     const root = await harness.root(ctx)
-    session.setActiveToolsByName(restricted ? [] : (job.tools ?? ['read', 'write', 'edit', 'bash']))
+    session.setActiveToolsByName(allowed)
     const identity = JSON.stringify({ id: root.id, cwd, restricted })
     if (existsSync(marker)) {
       if (readFileSync(marker, 'utf8') !== identity) throw Error('Conversation identity changed')

@@ -1,47 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentType } from 'react'
 import { ChevronRight, Plus, Search, SlidersHorizontal, UsersRound } from 'lucide-react'
 import { active, phaseLabels, type Thread, type View } from '../shared/model.ts'
 import { roomMembers } from '../shared/rooms.ts'
 import { Avatar, Icon, useOrbit } from './ui.tsx'
-import { preference } from './device.tsx'
-
-export function Pane({
-  title,
-  buttons,
-  children,
-  focus = 0,
-}: {
-  title: string
-  buttons: ReactNode
-  children: ReactNode
-  focus?: number
-}) {
-  const [expanded, set] = useState(() => preference('pane:' + title) !== 'closed')
-  useEffect(() => {
-    if (focus) set(true)
-  }, [focus])
-  return (
-    <section className="rail-pane" aria-label={title} data-expanded={expanded}>
-      <div className="pane-heading">
-        <button
-          className="plain pane-label"
-          aria-expanded={expanded}
-          onClick={() => {
-            preference('pane:' + title, expanded ? 'closed' : 'open')
-            set(!expanded)
-          }}
-        >
-          {title}
-          <ChevronRight />
-        </button>
-        {buttons}
-      </div>
-      <div className="pane-list" hidden={!expanded}>
-        {children}
-      </div>
-    </section>
-  )
-}
+import { sections, type Section } from '../shared/plugins.ts'
+import { Pane } from './pane.tsx'
+import { Projects } from './project-tree.tsx'
 
 function rows(state: View) {
   const latest = new Map((state.latest ?? state.runs).map((r) => [r.thread, r]))
@@ -120,7 +84,13 @@ function RailRow({ row, now, bot = false }: { row: Row; now: number; bot?: boole
   )
 }
 
-export function RailLists({ projects, focus }: { projects: ReactNode; focus: number }) {
+type SectionProps = { title: string; all: Row[]; now: number; focus: number }
+const views: Record<Section, ComponentType<SectionProps>> = {
+  bots: Bots,
+  projects: Projects,
+  threads: ThreadPane,
+}
+export function RailLists({ focus }: { focus: number }) {
   const { state } = useOrbit()
   const [now, set] = useState(Date.now)
   useEffect(() => {
@@ -130,13 +100,14 @@ export function RailLists({ projects, focus }: { projects: ReactNode; focus: num
   const all = rows(state)
   return (
     <div className="rail-lists">
-      <Bots all={all} now={now} />
-      {projects}
-      <ThreadPane all={all} now={now} focus={focus} />
+      {sections.map(({ id, title }) => {
+        const SectionView = views[id]
+        return <SectionView key={id} title={title} all={all} now={now} focus={focus} />
+      })}
     </div>
   )
 }
-function Bots({ all, now }: { all: Row[]; now: number }) {
+function Bots({ title, all, now }: SectionProps) {
   const { edit } = useOrbit()
   const [query, set] = useState<string | null>(null)
   const bots = all.filter(
@@ -144,7 +115,7 @@ function Bots({ all, now }: { all: Row[]; now: number }) {
   )
   return (
     <Pane
-      title="봇"
+      title={title}
       focus={Number(query !== null)}
       buttons={
         <>
@@ -187,7 +158,7 @@ function Bots({ all, now }: { all: Row[]; now: number }) {
 }
 
 const filters = ['전체', '실행 중', '대기 중', '단체방', '세션']
-function ThreadPane({ all, now, focus }: { all: Row[]; now: number; focus: number }) {
+function ThreadPane({ title, all, now, focus }: SectionProps) {
   const { state, edit, current, page } = useOrbit()
   const [filter, choose] = useState('전체')
   const [query, set] = useState('')
@@ -242,7 +213,7 @@ function ThreadPane({ all, now, focus }: { all: Row[]; now: number; focus: numbe
   const render = (row: Row) => <RailRow key={row.t.id} row={row} now={now} />
   return (
     <Pane
-      title="스레드"
+      title={title}
       focus={focus + Number(options)}
       buttons={
         <>

@@ -34,7 +34,7 @@ export function UpdateNotice() {
     if (!pending || editing || locked || failed) return
     const timer = window.setTimeout(async () => {
       if (hasDrafts()) return
-      if (document.querySelector('dialog[open],.xterm,.browser-holder')) {
+      if (document.querySelector('dialog[open],.xterm,.retained-panel')) {
         again((n) => n + 1)
         return
       }

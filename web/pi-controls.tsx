@@ -1,3 +1,5 @@
+import { chatCommands } from '../shared/plugins.ts'
+import { navigationCommands } from './navigation.tsx'
 import { useEffect, useState, type KeyboardEvent } from 'react'
 import { Check, ChevronDown, Gauge, RefreshCw, Slash } from 'lucide-react'
 import { Dialog, Icon, useOrbit } from './ui.tsx'
@@ -254,15 +256,15 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
   const model = () => edit({ kind: 'model', thread })
   const usage = () => edit({ kind: 'usage', thread })
   const list: Command[] = []
-  const add = (key: string, title: string, run: () => void) => list.push({ key, title, run })
+  const add = (key: (typeof chatCommands)[number], title: string, run: () => void) =>
+    list.push({ key, title, run })
   add('new', '새 세션', () => edit({ kind: 'session', project: thread.project ?? undefined }))
   add('room', '새 단체방', () => edit({ kind: 'room' }))
   if (pi) {
     if (thread.kind !== 'room') add('model', '모델 선택', model)
     add('usage', '토큰 사용량과 계정 한도', usage)
   }
-  add('threads', '사이드바에서 스레드 찾기', showThreads)
-  add('history', '전체 작업 기록', () => go('history'))
+  list.push(...navigationCommands({ go, showThreads }, !thread.archived, !!thread.project))
   add('bot', '봇 만들기', () =>
     thread.main
       ? replace('다음 일을 맡을 봇을 제안해 줘: ')
@@ -270,13 +272,6 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
   )
   if (thread.kind === 'staff')
     add('automation', '자동화 만들기', () => edit({ kind: 'automation', thread: thread.id }))
-  add('browser', '브라우저 열기', () =>
-    window.dispatchEvent(new CustomEvent('orbit-panel', { detail: 'browser' })),
-  )
-  add('terminal', '터미널 열기', () =>
-    window.dispatchEvent(new CustomEvent('orbit-panel', { detail: 'terminal' })),
-  )
-  add('settings', '설정', () => go('settings'))
   if (running)
     add('stop', running.round_id ? '이번 질문의 답변 중단' : '현재 작업 중단', () => {
       void execute(
@@ -291,7 +286,11 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
   if (pi && thread.kind !== 'room')
     for (const c of data?.commands ?? []) {
       if (!reserved.has(c.name))
-        add(c.name, c.description || 'Pi ' + c.source, () => replace('/' + c.name + ' '))
+        list.push({
+          key: c.name,
+          title: c.description || 'Pi ' + c.source,
+          run: () => replace('/' + c.name + ' '),
+        })
     }
   const items = list
     .filter((c) => c.key.toLowerCase().includes(query) || c.title.toLowerCase().includes(query))

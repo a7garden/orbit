@@ -7,12 +7,13 @@ import {
   type Command,
   type ProjectApp,
 } from '../shared/model.ts'
+import { contributions } from '../shared/plugins.ts'
 import { InputError } from './input-error.ts'
 
 // A manifest contributes named actions. Only host code implements capabilities.
 // No module, process, filesystem path or SQL is taken from a project or its manifest.
-const builtins: ProjectApp[] = [
-  projectApp.parse({
+const manifests = {
+  coding: projectApp.parse({
     version: 1,
     id: 'coding',
     name: '코딩',
@@ -28,13 +29,18 @@ const builtins: ProjectApp[] = [
       },
     ],
   }),
-  projectApp.parse({
+  boards: projectApp.parse({
     version: 1,
     id: 'boards',
     name: '작업 보드',
     actions: [{ id: 'tasks', kind: 'board', name: '작업 보드', columns: ['할 일', '진행 중', '완료'] }],
   }),
-]
+}
+const builtins = contributions('app').map(({ id }) => {
+  const app = manifests[id]
+  if (app.id !== id) throw Error('Mismatched built-in app: ' + id)
+  return app
+})
 
 export class ProjectApps {
   #db: DatabaseSync

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { codingTools, type CodingTool } from './plugins.ts'
 import { modelKey, type AccountUsage, type SessionUsage } from './pi.ts'
 
 const name = z
@@ -58,8 +59,7 @@ export type BotOffer = z.infer<typeof proposalBatch>[number] & {
 }
 const appKey = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)
 const appAction = { id: appKey, name }
-export const codingTools = ['read', 'write', 'edit', 'bash'] as const
-export type CodingTool = (typeof codingTools)[number]
+export { codingTools, type CodingTool }
 export type WorkPage = {
   id: string
   project: string

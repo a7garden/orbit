@@ -1,3 +1,4 @@
+import { plugins } from '../shared/plugins.ts'
 import { tools } from './tools.ts'
 import { allowOrigin, type Tailnet } from './access.ts'
 import { Hono } from 'hono'
@@ -50,6 +51,7 @@ export function createAPI(
       return c.json({ error: '로컬 클라이언트만 접속할 수 있습니다.' }, 403)
     await next()
   })
+  app.get('/api/plugins', (c) => c.json({ version: 1, plugins }))
   app.get('/api/pages/:id', (c) => c.json(engine.page(c.req.param('id'))))
   app.get('/api/apps', (c) =>
     c.json(engine.apps(c.req.query('project') ?? '', c.req.query('app'), c.req.query('action'))),

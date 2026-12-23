@@ -1,27 +1,12 @@
 import { createRoot } from 'react-dom/client'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  ChevronRight,
-  Clock3,
-  History,
-  PanelsTopLeft,
-  FolderPlus,
-  Inbox,
-  Layers3,
-  Plus,
-  Search,
-  Settings,
-  X,
-} from 'lucide-react'
-import { type Command, type Group, type View, type Project } from '../shared/model.ts'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ChevronRight, Layers3, Search, X } from 'lucide-react'
+import type { Command, View } from '../shared/model.ts'
+import { Body, labels } from './screens.tsx'
+import { navigation } from './navigation.tsx'
 import { Context, ErrorNote, Icon, useOrbit, type Page, type Sheet } from './ui.tsx'
-import { WorkPageView } from './pages.tsx'
-import { Chat } from './chat.tsx'
 import { UpdateNotice } from './update.tsx'
 import { Workbench, WindowTabs } from './workbench.tsx'
-import { ProjectMark } from './marks.tsx'
-import { Operations, Automations } from './operations.tsx'
-import { GroupPage, ProjectPage, Settings as Preferences } from './projects.tsx'
 import { Forms } from './forms.tsx'
 import { Setup } from './setup.tsx'
 import { preference } from './device.tsx'
@@ -31,19 +16,7 @@ import './bench.css'
 import './orbit.css'
 import './rooms.css'
 import './rail.css'
-import { Pane, RailLists } from './rail.tsx'
-
-const labels: Record<Page, string> = {
-  inbox: '받은함',
-  setup: '시작 안내',
-  automation: '자동화',
-  history: '작업 기록',
-  settings: '설정',
-  project: '프로젝트',
-  page: '작업 페이지',
-  group: '그룹',
-  thread: '대화',
-}
+import { RailLists } from './rail.tsx'
 
 function route() {
   const [p, key] = location.hash.slice(1).split('/')
@@ -54,129 +27,6 @@ function route() {
     /* malformed location: fall back to the inbox */
   }
   return { page: 'inbox' as Page, current: undefined }
-}
-
-function NavItem({
-  label,
-  icon,
-  page: target,
-  id,
-  children,
-}: {
-  label: string
-  icon: ReactNode
-  page: Page
-  id?: string
-  children?: ReactNode
-}) {
-  const { page, current, go } = useOrbit()
-  const activePage = target === page && id === current
-  return (
-    <button
-      className="nav"
-      aria-current={activePage ? 'page' : undefined}
-      onClick={() => go(target, id)}
-      title={label}
-    >
-      {icon}
-      <span className="truncate">{label}</span>
-      {children}
-    </button>
-  )
-}
-
-function ProjectBranch({ project: p }: { project: Project }) {
-  const { state, edit, page, current } = useOrbit()
-  const pages = state.pages?.filter((item) => item.project === p.id) ?? []
-  const [expanded, set] = useState(() => preference('project:' + p.id) !== 'closed')
-  useEffect(() => {
-    if (page === 'page' && pages.some((t) => t.id === current)) set(true)
-  }, [page, current])
-  return (
-    <div className="proj-tree">
-      <div className="tree-head">
-        {pages.length > 0 ? (
-          <Icon
-            label={p.id + (expanded ? ' 접기' : ' 펼치기')}
-            aria-expanded={expanded}
-            onClick={() => {
-              preference('project:' + p.id, expanded ? 'closed' : 'open')
-              set(!expanded)
-            }}
-          >
-            <ChevronRight />
-          </Icon>
-        ) : (
-          <span className="tree-spacer" aria-hidden />
-        )}
-        <NavItem page="project" id={p.id} label={p.id} icon={<ProjectMark project={p} />}>
-          {!expanded && pages.length > 0 && <span className="tree-count">{pages.length}</span>}
-        </NavItem>
-        <Icon label={p.id + ' 새 대화'} onClick={() => edit({ kind: 'session', project: p.id })}>
-          <Plus />
-        </Icon>
-      </div>
-      {expanded && pages.length > 0 && (
-        <div className="branch-chats">
-          {pages.map((item) => (
-            <NavItem key={item.id} page="page" id={item.id} label={item.name} icon={<PanelsTopLeft />} />
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-function GroupBranch({ group: g }: { group: Group }) {
-  const { state, page, current } = useOrbit()
-  const hasChildren =
-    state.groups.some((s) => s.parent === g.id) || state.projects.some((p) => p.group_id === g.id)
-  const [expanded, set] = useState(() => preference('group:' + g.id) !== 'closed')
-  useEffect(() => {
-    if (page === 'group' && current === g.id) set(true)
-  }, [page, current, g.id])
-  return (
-    <div className="branch">
-      <div className="tree-head group-head">
-        {hasChildren ? (
-          <Icon
-            label={g.id + (expanded ? ' 접기' : ' 펼치기')}
-            aria-expanded={expanded}
-            onClick={() => {
-              preference('group:' + g.id, expanded ? 'closed' : 'open')
-              set(!expanded)
-            }}
-          >
-            <ChevronRight />
-          </Icon>
-        ) : (
-          <span className="tree-spacer" aria-hidden />
-        )}
-        <NavItem page="group" id={g.id} label={g.id} icon={<Layers3 />} />
-      </div>
-      {expanded && hasChildren && (
-        <div className="nested">
-          <Folders parent={g.id} />
-        </div>
-      )}
-    </div>
-  )
-}
-function Folders({ parent = null }: { parent?: string | null }) {
-  const { state } = useOrbit()
-  return (
-    <>
-      {state.groups
-        .filter((g) => g.parent === parent)
-        .map((g) => (
-          <GroupBranch key={g.id} group={g} />
-        ))}
-      {state.projects
-        .filter((p) => p.group_id === parent)
-        .map((p) => (
-          <ProjectBranch key={p.id} project={p} />
-        ))}
-    </>
-  )
 }
 
 function Sidebar({
@@ -191,13 +41,19 @@ function Sidebar({
   focus: number
 }) {
   const { state, edit, go, page } = useOrbit()
-  const awaiting = state.runs.filter((r) => r.phase === 'approval').length
-  const pendingOffers = state.runs.reduce(
-    (sum, r) => sum + (r.offers?.filter((o) => o.status === 'pending').length ?? 0),
-    0,
-  )
-  const needsYou = awaiting + pendingOffers
-  const unread = state.runs.filter((r) => r.unread).length
+  function activityBar(position: 'top' | 'bottom') {
+    return navigation
+      .filter((a) => a.activity === position)
+      .map(({ id, label, icon: Symbol, badge }) => {
+        const notice = badge?.(state)
+        return (
+          <Icon key={id} label={label} aria-current={page === id ? 'page' : undefined} onClick={() => go(id)}>
+            <Symbol />
+            {notice && <span className="activity-dot" aria-label={notice} />}
+          </Icon>
+        )
+      })
+  }
   const windows =
     state.mode === 'pi'
       ? state.quota?.windows.filter((w) => w.resetAt > Date.now()).sort((a, b) => a.minutes - b.minutes)
@@ -215,37 +71,9 @@ function Sidebar({
         <Icon label="작업 공간 사이드바" aria-expanded={open} onClick={toggle}>
           <Layers3 />
         </Icon>
-        <Icon label="받은함" aria-current={page === 'inbox' ? 'page' : undefined} onClick={() => go('inbox')}>
-          <Inbox />
-          {(needsYou > 0 || unread > 0) && (
-            <span
-              className="activity-dot"
-              aria-label={needsYou ? '확인 필요 ' + needsYou + '건' : '읽지 않은 보고 ' + unread + '건'}
-            />
-          )}
-        </Icon>
-        <Icon
-          label="전체 작업 기록"
-          aria-current={page === 'history' ? 'page' : undefined}
-          onClick={() => go('history')}
-        >
-          <History />
-        </Icon>
-        <Icon
-          label="자동화"
-          aria-current={page === 'automation' ? 'page' : undefined}
-          onClick={() => go('automation')}
-        >
-          <Clock3 />
-        </Icon>
+        {activityBar('top')}
         <div className="rail-spacer" />
-        <Icon
-          label="설정"
-          aria-current={page === 'settings' ? 'page' : undefined}
-          onClick={() => go('settings')}
-        >
-          <Settings />
-        </Icon>
+        {activityBar('bottom')}
       </nav>
       <div className="brand">
         <img src="/axis.svg" alt="" />
@@ -264,32 +92,7 @@ function Sidebar({
           <Search />
           검색<kbd>⌘K</kbd>
         </button>
-        <RailLists
-          focus={focus}
-          projects={
-            <Pane
-              title="프로젝트"
-              buttons={
-                <>
-                  <Icon label="그룹 추가" onClick={() => edit({ kind: 'group' })}>
-                    <FolderPlus />
-                  </Icon>
-                  <Icon label="프로젝트 추가" onClick={() => edit({ kind: 'project' })}>
-                    <Plus />
-                  </Icon>
-                </>
-              }
-            >
-              <Folders />
-              {!state.projects.length && !state.groups.length && (
-                <button className="nav understated" onClick={() => edit({ kind: 'project' })}>
-                  <FolderPlus />
-                  폴더 연결
-                </button>
-              )}
-            </Pane>
-          }
-        />
+        <RailLists focus={focus} />
         <div className="base">
           {!!windows?.length && (
             <button
@@ -326,42 +129,6 @@ function Sidebar({
         </div>
       </div>
     </aside>
-  )
-}
-
-function Body() {
-  const { state, current, page, go } = useOrbit()
-  const thread = state.threads.find((t) => t.id === current)
-  const project = state.projects.find((p) => p.id === current)
-  const group = state.groups.find((g) => g.id === current)
-  switch (page) {
-    case 'settings':
-      return <Preferences />
-    case 'automation':
-      return <Automations />
-    case 'inbox':
-    case 'history':
-      return <Operations history={page === 'history'} key={page} />
-    case 'thread':
-      if (thread) return <Chat thread={thread} key={thread.id} />
-      break
-    case 'group':
-      if (group) return <GroupPage group={group} />
-      break
-    case 'page': {
-      const item = state.pages?.find((p) => p.id === current)
-      if (item) return <WorkPageView key={item.id} page={item} />
-      break
-    }
-    case 'project':
-      if (project) return <ProjectPage project={project} />
-      break
-  }
-  return (
-    <div className="empty">
-      <h2>항목을 찾을 수 없습니다.</h2>
-      <button onClick={() => go('inbox')}>받은함으로</button>
-    </div>
   )
 }
 

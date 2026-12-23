@@ -10,16 +10,12 @@ import {
 import {
   Check,
   ChevronRight,
-  Clock3,
-  History,
-  Inbox,
   Layers3,
   LoaderCircle,
   MessagesSquare,
   Monitor,
   Plus,
   Search,
-  Settings,
   ShieldCheck,
   X,
 } from 'lucide-react'
@@ -35,8 +31,9 @@ import {
   type View,
 } from '../shared/model.ts'
 
-export type Page =
-  'setup' | 'inbox' | 'history' | 'automation' | 'thread' | 'project' | 'page' | 'settings' | 'group'
+import type { Screen } from '../shared/plugins.ts'
+import { destinations } from './navigation.tsx'
+export type Page = 'setup' | Screen
 import { roomMembers } from '../shared/rooms.ts'
 export type Sheet =
   | { kind: 'room'; room?: Thread; initial?: string[] }
@@ -235,30 +232,14 @@ export function Switcher() {
         click: () => edit({ kind: 'run', id: r.id }),
       }
     }),
-    { id: 'nav-inbox', group: '바로가기', label: '받은함', icon: <Inbox />, click: () => go('inbox') },
-    {
-      id: 'nav-threads',
+    ...destinations({ go, showThreads }).map(({ id, label, icon: Symbol, run, shortcut }) => ({
+      id: 'nav-' + id,
       group: '바로가기',
-      label: '스레드',
-      icon: <MessagesSquare />,
-      click: showThreads,
-    },
-    { id: 'nav-auto', group: '바로가기', label: '자동화', icon: <Clock3 />, click: () => go('automation') },
-    {
-      id: 'nav-hist',
-      group: '바로가기',
-      label: '전체 작업 기록',
-      icon: <History />,
-      click: () => go('history'),
-    },
-    {
-      id: 'nav-set',
-      group: '바로가기',
-      label: '설정',
-      shortcut: '⌘,',
-      icon: <Settings />,
-      click: () => go('settings'),
-    },
+      label,
+      icon: <Symbol />,
+      click: run,
+      shortcut,
+    })),
     ...state.threads
       .filter((t) => !t.archived)
       .map((t) => {

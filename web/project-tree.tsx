@@ -1,0 +1,156 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { ChevronRight, FolderPlus, Layers3, PanelsTopLeft, Plus } from 'lucide-react'
+import type { Group, Project } from '../shared/model.ts'
+import { Icon, useOrbit, type Page } from './ui.tsx'
+import { preference } from './device.tsx'
+import { ProjectMark } from './marks.tsx'
+import { Pane } from './pane.tsx'
+function NavItem({
+  label,
+  icon,
+  page: target,
+  id,
+  children,
+}: {
+  label: string
+  icon: ReactNode
+  page: Page
+  id?: string
+  children?: ReactNode
+}) {
+  const { page, current, go } = useOrbit()
+  const activePage = target === page && id === current
+  return (
+    <button
+      className="nav"
+      aria-current={activePage ? 'page' : undefined}
+      onClick={() => go(target, id)}
+      title={label}
+    >
+      {icon}
+      <span className="truncate">{label}</span>
+      {children}
+    </button>
+  )
+}
+
+function ProjectBranch({ project: p }: { project: Project }) {
+  const { state, edit, page, current } = useOrbit()
+  const pages = state.pages?.filter((item) => item.project === p.id) ?? []
+  const [expanded, set] = useState(() => preference('project:' + p.id) !== 'closed')
+  useEffect(() => {
+    if (page === 'page' && pages.some((t) => t.id === current)) set(true)
+  }, [page, current])
+  return (
+    <div className="proj-tree">
+      <div className="tree-head">
+        {pages.length > 0 ? (
+          <Icon
+            label={p.id + (expanded ? ' 접기' : ' 펼치기')}
+            aria-expanded={expanded}
+            onClick={() => {
+              preference('project:' + p.id, expanded ? 'closed' : 'open')
+              set(!expanded)
+            }}
+          >
+            <ChevronRight />
+          </Icon>
+        ) : (
+          <span className="tree-spacer" aria-hidden />
+        )}
+        <NavItem page="project" id={p.id} label={p.id} icon={<ProjectMark project={p} />}>
+          {!expanded && pages.length > 0 && <span className="tree-count">{pages.length}</span>}
+        </NavItem>
+        <Icon label={p.id + ' 새 대화'} onClick={() => edit({ kind: 'session', project: p.id })}>
+          <Plus />
+        </Icon>
+      </div>
+      {expanded && pages.length > 0 && (
+        <div className="branch-chats">
+          {pages.map((item) => (
+            <NavItem key={item.id} page="page" id={item.id} label={item.name} icon={<PanelsTopLeft />} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+function GroupBranch({ group: g }: { group: Group }) {
+  const { state, page, current } = useOrbit()
+  const hasChildren =
+    state.groups.some((s) => s.parent === g.id) || state.projects.some((p) => p.group_id === g.id)
+  const [expanded, set] = useState(() => preference('group:' + g.id) !== 'closed')
+  useEffect(() => {
+    if (page === 'group' && current === g.id) set(true)
+  }, [page, current, g.id])
+  return (
+    <div className="branch">
+      <div className="tree-head group-head">
+        {hasChildren ? (
+          <Icon
+            label={g.id + (expanded ? ' 접기' : ' 펼치기')}
+            aria-expanded={expanded}
+            onClick={() => {
+              preference('group:' + g.id, expanded ? 'closed' : 'open')
+              set(!expanded)
+            }}
+          >
+            <ChevronRight />
+          </Icon>
+        ) : (
+          <span className="tree-spacer" aria-hidden />
+        )}
+        <NavItem page="group" id={g.id} label={g.id} icon={<Layers3 />} />
+      </div>
+      {expanded && hasChildren && (
+        <div className="nested">
+          <Folders parent={g.id} />
+        </div>
+      )}
+    </div>
+  )
+}
+function Folders({ parent = null }: { parent?: string | null }) {
+  const { state } = useOrbit()
+  return (
+    <>
+      {state.groups
+        .filter((g) => g.parent === parent)
+        .map((g) => (
+          <GroupBranch key={g.id} group={g} />
+        ))}
+      {state.projects
+        .filter((p) => p.group_id === parent)
+        .map((p) => (
+          <ProjectBranch key={p.id} project={p} />
+        ))}
+    </>
+  )
+}
+
+export function Projects({ title }: { title: string }) {
+  const { state, edit } = useOrbit()
+  return (
+    <Pane
+      title={title}
+      buttons={
+        <>
+          <Icon label="그룹 추가" onClick={() => edit({ kind: 'group' })}>
+            <FolderPlus />
+          </Icon>
+          <Icon label="프로젝트 추가" onClick={() => edit({ kind: 'project' })}>
+            <Plus />
+          </Icon>
+        </>
+      }
+    >
+      <Folders />
+      {!state.projects.length && !state.groups.length && (
+        <button className="nav understated" onClick={() => edit({ kind: 'project' })}>
+          <FolderPlus />
+          폴더 연결
+        </button>
+      )}
+    </Pane>
+  )
+}

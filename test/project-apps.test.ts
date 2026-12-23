@@ -113,6 +113,10 @@ test('page API requires Orbit client, never runs prompts on GET, offline host re
   const headers = { host, 'X-Orbit-Client': '1', 'Content-Type': 'application/json' }
   const post = (data: object) =>
     api.request('/api/commands', { method: 'POST', headers, body: JSON.stringify(data) })
+  assert.equal((await api.request('/api/plugins', { headers: { host } })).status, 403)
+  const catalog = await (await api.request('/api/plugins', { headers })).json()
+  assert.equal(catalog.version, 1)
+  assert.deepEqual(catalog.plugins, (await import('../shared/plugins.ts')).plugins)
   assert.equal((await api.request('/api/apps?project=A', { headers: { host } })).status, 403)
   assert.equal((await api.request('/api/apps?project=A&app=qa&action=run', { headers })).status, 409)
   assert.equal(
