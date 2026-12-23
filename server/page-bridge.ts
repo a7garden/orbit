@@ -15,7 +15,11 @@ const name = z
   .regex(/^[^\p{Cc}]+$/u)
 const key = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)
 const existing = { id: uuid, revision: uuid }
-export const query = z.strictObject({ id: uuid.optional(), offset: z.int().min(0).max(100000).optional() })
+const offset = z.int().min(0).optional()
+export const query = z.union([
+  z.strictObject({ id: uuid.optional(), offset }),
+  z.strictObject({ app: key, action: key, offset }),
+])
 export const mutation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('board'), app: key, name, columns: z.array(name).min(2).max(6) }),
   z.strictObject({ op: z.literal('create'), app: key, action: key, name }),

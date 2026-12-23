@@ -69,7 +69,12 @@ export type WorkPage = {
   revision: string
 }
 export type BoardItem = { id: string; title: string; column: number }
-export type PageContent = WorkPage & { definition: ProjectApp['actions'][number]; items: BoardItem[] }
+export type AppView = {
+  definition: ProjectApp['actions'][number]
+  live: boolean
+  items: Record<string, z.util.JSONType>[]
+}
+export type PageContent = WorkPage & AppView
 
 export const projectApp = z.strictObject({
   version: z.literal(1),

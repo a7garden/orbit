@@ -292,6 +292,20 @@ test(
       await send('read')
       assert.deepEqual(exposed.at(-1), ['orbit_pages'])
       assert.match(replies.at(-1)!, /boards/)
+      db.execute({
+        type: 'app.install',
+        project: 'Test',
+        manifest: {
+          id: 'local',
+          name: 'Local',
+          version: 1,
+          actions: [{ kind: 'prompt', id: 'check', name: 'Check', instructions: 'INSPECT_ONLY' }],
+        },
+      })
+      calls.push({ name: 'orbit_pages', args: { app: 'local', action: 'check' } })
+      await send('read')
+      assert.match(replies.at(-1)!, /INSPECT_ONLY/)
+      assert.equal(db.view('pi').runs.length, 2)
       calls.push({
         name: 'orbit_update',
         args: { op: 'board', app: 'triage', name: 'Triage', columns: ['New', 'Resolved'] },

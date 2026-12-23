@@ -53,6 +53,11 @@ export function createAPI(
   })
   app.get('/api/plugins', (c) => c.json({ version: 1, plugins }))
   app.get('/api/pages/:id', (c) => c.json(engine.page(c.req.param('id'))))
+  app.get('/api/apps/inspect', (c) =>
+    c.json(
+      engine.inspect(c.req.query('project') ?? '', c.req.query('app') ?? '', c.req.query('action') ?? ''),
+    ),
+  )
   app.get('/api/apps', (c) =>
     c.json(engine.apps(c.req.query('project') ?? '', c.req.query('app'), c.req.query('action'))),
   )

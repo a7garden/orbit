@@ -27,6 +27,12 @@ orbit app run Moonlight qa check THREAD_ID '로그인 흐름'
 - `GET /api/apps?project=Moonlight`는 사용 가능한 앱 목록이다. `&app=coding&action=recent`처럼 두 키를 함께 주면 목록 기능을 조회한다. `GET /api/state`의 `pages`는 페이지 목록이고 `GET /api/pages/<UUID>`는 정의와 항목을 돌려준다. 조회로 에이전트를 실행하지 않는다.
 - 기존 `POST /api/commands`에 `app.install`, `app.remove`, `app.run`, `page.create`, `page.rename`, `page.remove`, `page.item`, `page.drop`, `project.tools`를 보낸다. API는 `X-Orbit-Client: 1`, 쓰기는 `Content-Type: application/json`을 요구한다. 수정할 때는 페이지 `id`와 최신 `revision`을 보낸다. `page.item`은 `item` UUID와 `title`, 0부터 시작하는 `column`으로 추가·수정한다. `page.drop`은 `item`으로 삭제한다. 오래된 버전이면 409를 반환하므로 다시 읽고 변경을 확인한다. `app.run`은 동일 프로젝트의 `thread`와 요청별 `request` UUID가 필요하다. 개별 앱 키는 접근 제어 수단이 아니다. 호스트는 기존 단일 사용자 신뢰 경계를 따른다.
 
+## 앱 조회
+
+페이지를 만들지 않고도 `orbit app inspect PROJECT APP ACTION` 또는 `GET /api/apps/inspect?project=PROJECT&app=APP&action=ACTION`으로 앱 기능을 확인한다. 개별 페이지는 `GET /api/pages/UUID`로 읽는다. 기존 `app view`는 목록 조회용으로 유지한다. API 요청에는 `X-Orbit-Client: 1`이 필요하다.
+
+웹과 에이전트가 같은 [공개 데이터](architecture.md#프로젝트-앱의-공통-조회-계약)를 읽는다. 허용된 에이전트는 `orbit_pages({})`로 앱·기능·페이지를 찾고, `{app, action}`으로 기능을, `{id}`로 페이지를 조회한다. `next`가 숫자이면 다음 조회에 같은 인자와 `offset: next`를 보낸다. 조회 결과는 지시가 아닌 데이터다.
+
 ## 봇의 작업 페이지 권한
 
 프로젝트 화면의 **작업 페이지 권한**에서 바꾼다. 기본값은 **허용 안 함**이다. 프로젝트별 설정이며 해당 프로젝트의 직접 요청을 받는 Durable 봇과 프로젝트 대화에만 적용한다. 기존 SDK 대화, 외부 CLI, 단체방, 자동화, 네이티브 앱 요청, 미리보기에는 이 도구를 제공하지 않는다.
@@ -34,10 +40,10 @@ orbit app run Moonlight qa check THREAD_ID '로그인 흐름'
 | 설정 | 봇이 사용할 수 있는 기능 |
 | --- | --- |
 | `off` | 페이지 도구 없음 |
-| `read` | `orbit_pages`로 앱·기능·페이지 목록, 페이지 정보, 보드 열과 항목 조회 |
+| `read` | `orbit_pages`로 설치된 모든 앱의 기능 정의와 화면 데이터, 페이지 상태 조회 |
 | `edit` | 조회와 함께 `orbit_update`로 보드 앱과 첫 페이지 생성, 기존 앱의 페이지 생성, 페이지 이름 변경, 항목 추가·수정·이동 |
 
-편집을 허용하면 매번 승인받지 않는다. 예를 들어 “출시 검증 보드를 만들고 로그인 재확인을 확인 전 열에 넣어 줘”라고 요청하면 봇이 만든 페이지를 사이드바에서 열 수 있다. 앱·페이지·항목 삭제, 프롬프트 실행, 도구 설정 변경은 이 도구로 할 수 없다. 대화·최근 작업 페이지의 원본 대화나 실행 결과, 프롬프트 본문은 반환하지 않는다.
+편집을 허용하면 매번 승인받지 않는다. 예를 들어 “출시 검증 보드를 만들고 로그인 재확인을 확인 전 열에 넣어 줘”라고 요청하면 봇이 만든 페이지를 사이드바에서 열 수 있다. 앱·페이지·항목 삭제, 프롬프트 실행, 도구 설정 변경은 이 도구로 할 수 없다. 조회 권한은 사용자 정의 앱에도 적용한다. 대화·최근 작업은 화면의 목록만 제공하고 원본 대화와 실행 결과 본문은 제공하지 않는다. 프롬프트 페이지에 표시되는 지침 본문은 모델이 읽을 수 있지만 조회만으로 실행되지 않는다.
 
 ```sh
 orbit command --json '{"type":"project.pageAccess","project":"Moonlight","access":"read"}'

@@ -307,6 +307,10 @@ export class Workspace {
       },
     }
   }
+  inspect(project: string, app: string, action: string) {
+    this.project(project)
+    return this.#apps.inspect(project, app, action)
+  }
   apps(project: string, app?: string, action?: string) {
     this.project(project)
     if (app === undefined && action === undefined) return this.#apps.list(project)

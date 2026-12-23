@@ -1,9 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { randomUUID, createHash } from 'node:crypto'
+import { appView, agentView } from './app-views.ts'
 import { query, mutation, type PageCall } from './page-bridge.ts'
 import {
   projectApp,
   type WorkPage,
+  type BoardItem,
   type PageContent,
   type Command,
   type ProjectApp,
@@ -74,26 +76,16 @@ export class ProjectApps {
     if (!app || !action) throw new InputError('프로젝트 앱 또는 기능을 찾을 수 없습니다.')
     return { app, action }
   }
-  view(project: string, id: string, key: string) {
+  inspect(project: string, id: string, key: string) {
     const { action } = this.#resolve(project, id, key)
-    switch (action.kind) {
-      case 'threads':
-        return this.#db
-          .prepare(
-            "SELECT id,name,paused FROM threads WHERE project=? AND kind='project' ORDER BY rowid DESC",
-          )
-          .all(project)
-      case 'runs':
-        return this.#db
-          .prepare(
-            "SELECT r.id,r.thread,t.name,r.title,r.phase,r.created,r.finished FROM runs r JOIN threads t ON t.id=r.thread WHERE t.project=? AND t.kind='project' ORDER BY r.rowid DESC LIMIT ?",
-          )
-          .all(project, action.limit)
-      case 'board':
-        throw new InputError('작업 페이지를 만들어 열어 주세요.')
-      case 'prompt':
-        throw new InputError('대화를 지정하고 app.run으로 실행하세요.')
-    }
+    return { project, app: id, action: key, ...appView({ db: this.#db, project, items: [] }, action) }
+  }
+  view(project: string, id: string, key: string) {
+    const view = this.inspect(project, id, key)
+    // Preserve the legacy list-only API. Inspection is always side-effect free.
+    if (view.definition.kind === 'board') throw new InputError('작업 페이지를 만들어 열어 주세요.')
+    if (view.definition.kind === 'prompt') throw new InputError('대화를 지정하고 app.run으로 실행하세요.')
+    return view.items
   }
   pages(project?: string) {
     return this.#db
@@ -102,12 +94,17 @@ export class ProjectApps {
       )
       .all(project ?? null, project ?? null) as unknown as WorkPage[]
   }
-  page(id: string): PageContent {
-    const row = this.#db.prepare('SELECT * FROM project_pages WHERE id=?').get(id) as unknown as
-      (WorkPage & { items: string }) | undefined
+  #stored(id: string) {
+    const row = this.#db
+      .prepare('SELECT id,project,app,action,name,revision,items FROM project_pages WHERE id=?')
+      .get(id) as unknown as (WorkPage & { items: string }) | undefined
     if (!row) throw new InputError('작업 페이지를 찾을 수 없습니다.')
     const { action } = this.#resolve(row.project, row.app, row.action)
-    return { ...row, definition: action, items: JSON.parse(row.items) }
+    return { ...row, definition: action, items: JSON.parse(row.items) as BoardItem[] }
+  }
+  page(id: string): PageContent {
+    const { definition, items, ...page } = this.#stored(id)
+    return { ...page, ...appView({ db: this.#db, project: page.project, page, items }, definition) }
   }
   change(c: Extract<Command, { type: `page.${string}` }>) {
     if (c.type === 'page.create') {
@@ -118,7 +115,7 @@ export class ProjectApps {
         .run(id, c.project, c.app, c.action, c.name, randomUUID())
       return id
     }
-    const page = this.page(c.id)
+    const page = this.#stored(c.id)
     if (page.revision !== c.revision) throw new InputError('페이지가 변경됐습니다. 최신 내용을 확인하세요.')
     if (c.type === 'page.remove') {
       this.#db.prepare('DELETE FROM project_pages WHERE id=?').run(c.id)
@@ -148,12 +145,15 @@ export class ProjectApps {
     const scoped = (id: string) => {
       if (!this.#db.prepare('SELECT 1 FROM project_pages WHERE id=? AND project=?').get(id, project))
         throw new InputError('이 프로젝트에 해당 페이지가 없습니다.')
-      return this.page(id)
+      return id
     }
     if (call.tool === 'orbit_pages') {
       const parsed = query.safeParse(call.args)
-      if (!parsed.success) throw new InputError('페이지 id 또는 offset을 확인하세요.')
-      const { id, offset = 0 } = parsed.data
+      if (!parsed.success) throw new InputError('페이지 id 또는 app과 action을 함께 지정하세요.')
+      const { offset = 0 } = parsed.data
+      if ('app' in parsed.data)
+        return agentView(this.inspect(project, parsed.data.app, parsed.data.action), offset)
+      const { id } = parsed.data
       const window = <T>(rows: T[]) => rows.slice(offset, offset + 30)
       if (!id) {
         const apps = this.list(project).map(({ id, name, actions }) => ({
@@ -168,14 +168,7 @@ export class ProjectApps {
           next: Math.max(apps.length, pages.length) > offset + 30 ? offset + 30 : null,
         })
       }
-      const { definition, items, ...page } = scoped(id)
-      return JSON.stringify({
-        ...page,
-        kind: definition.kind,
-        columns: definition.kind === 'board' ? definition.columns : undefined,
-        items: window(items),
-        next: items.length > offset + 30 ? offset + 30 : null,
-      })
+      return agentView(this.page(scoped(id)), offset)
     }
     if (call.tool !== 'orbit_update') throw new InputError('지원하지 않는 작업 페이지 도구입니다.')
     const parsed = mutation.safeParse(call.args)
@@ -213,7 +206,7 @@ export class ProjectApps {
         name: args.name,
       })
     } else {
-      const page = scoped(args.id)
+      const page = this.#stored(scoped(args.id))
       if (args.op === 'rename') {
         id = this.change({ type: 'page.rename', id: page.id, revision: args.revision, name: args.name })
       } else {
@@ -230,7 +223,7 @@ export class ProjectApps {
         })
       }
     }
-    const result = JSON.stringify({ id, revision: this.page(id).revision, item })
+    const result = JSON.stringify({ id, revision: this.#stored(id).revision, item })
     this.#db
       .prepare('INSERT INTO page_tool_receipts(run,task,fingerprint,result) VALUES(?,?,?,?)')
       .run(run, call.task, fingerprint, result)

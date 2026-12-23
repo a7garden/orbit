@@ -65,6 +65,9 @@ export class Engine {
   page(id: string) {
     return this.#db.page(id)
   }
+  inspect(project: string, app: string, action: string) {
+    return this.#db.inspect(project, app, action)
+  }
   apps(project: string, app?: string, action?: string) {
     return this.#db.apps(project, app, action)
   }

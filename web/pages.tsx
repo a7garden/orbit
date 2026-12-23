@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ComponentType } from 'react'
 import { ArrowLeft, PanelsTopLeft, Plus, Trash2 } from 'lucide-react'
 import {
   codingTools,
   phaseLabels,
   type PageContent,
+  type BoardItem,
+  type AppView,
   type Project,
   type ProjectApp,
   type WorkPage,
@@ -12,9 +14,10 @@ import {
 import { Icon, useOrbit } from './ui.tsx'
 import './pages.css'
 
-function useData<T>(path: string, revision: unknown) {
+function useData<T>(path: string, revision: unknown, updates?: unknown) {
   const [data, set] = useState<T>()
   const [failed, fail] = useState(false)
+  const refresh = data && typeof data === 'object' && 'live' in data && data.live ? updates : undefined
   useEffect(() => {
     const ctrl = new AbortController()
     fail(false)
@@ -28,7 +31,7 @@ function useData<T>(path: string, revision: unknown) {
         if (!ctrl.signal.aborted) fail(true)
       })
     return () => ctrl.abort()
-  }, [path, revision])
+  }, [path, revision, refresh])
   return { data, failed }
 }
 
@@ -158,17 +161,18 @@ export function ProjectTools({ project }: { project: Project }) {
         <option value="edit">조회 및 편집</option>
       </select>
       <p className="hint">
-        이 프로젝트의 Durable 대화와 봇에 적용됩니다. 조회를 허용하면 페이지 정보와 보드 내용이 모델에 전달될
-        수 있습니다. 편집은 별도 승인 없이 보드 앱과 페이지를 만들고 페이지 이름과 보드 항목을 바꿀 수
-        있습니다. 단체방과 자동화는 제외됩니다.
+        이 프로젝트의 Durable 대화와 봇에 적용됩니다. 조회를 허용하면 앱의 화면 데이터와 프롬프트 본문이
+        모델에 전달될 수 있습니다. 편집은 별도 승인 없이 보드 앱과 페이지를 만들고 페이지 이름과 보드 항목을
+        바꿀 수 있습니다. 단체방과 자동화는 제외됩니다.
       </p>
     </section>
   )
 }
 
 export function WorkPageView({ page }: { page: WorkPage }) {
-  const { execute, busy, go } = useOrbit()
-  const { data, failed } = useData<PageContent>('pages/' + page.id, page.revision)
+  const { execute, busy, go, state } = useOrbit()
+  // A live projection can change without a write to project_pages.
+  const { data, failed } = useData<PageContent>('pages/' + page.id, page.revision, state)
   const [title, rename] = useState<string | null>(null)
   const [removing, remove] = useState(false)
   const current = data?.revision === page.revision
@@ -231,27 +235,39 @@ export function WorkPageView({ page }: { page: WorkPage }) {
         <p>불러오는 중…</p>
       ) : (
         <div inert={!current}>
-          {data.definition.kind === 'board' ? (
-            <Board page={data} columns={data.definition.columns} />
-          ) : data.definition.kind === 'prompt' ? (
-            <PromptPage page={data} instructions={data.definition.instructions} />
-          ) : (
-            <Listing page={data} />
-          )}
+          <PageBody page={data} />
         </div>
       )}
     </article>
   )
 }
 
-function Board({ page, columns }: { page: PageContent; columns: string[] }) {
+// Rendering is optional. A new host view is inspectable even before it has a specialized UI.
+const renderers: Partial<Record<AppView['definition']['kind'], ComponentType<{ page: PageContent }>>> = {
+  board: Board,
+  prompt: PromptPage,
+  threads: Listing,
+  runs: Listing,
+}
+function PageBody({ page }: { page: PageContent }) {
+  const Renderer = renderers[page.definition.kind]
+  return Renderer ? (
+    <Renderer page={page} />
+  ) : (
+    <pre className="copy">{JSON.stringify({ definition: page.definition, items: page.items }, null, 2)}</pre>
+  )
+}
+
+function Board({ page }: { page: PageContent }) {
   const { busy, execute } = useOrbit()
   const [draft, set] = useState<Record<number, string>>({})
+  if (page.definition.kind !== 'board') return null
+  const { columns } = page.definition
   const ref = { id: page.id, revision: page.revision }
   return (
     <div className="work-board">
       {columns.map((col, i) => {
-        const items = page.items.filter((item) => item.column === i)
+        const items = (page.items as BoardItem[]).filter((item) => item.column === i)
         const title = draft[i] ?? ''
         return (
           <section key={i}>
@@ -317,7 +333,7 @@ function Board({ page, columns }: { page: PageContent; columns: string[] }) {
   )
 }
 
-function PromptPage({ page, instructions }: { page: WorkPage; instructions: string }) {
+function PromptPage({ page }: { page: PageContent }) {
   const { state, execute, go, busy, edit } = useOrbit()
   const threads = state.threads.filter(
     (t) => t.project === page.project && t.kind === 'project' && !t.paused && !t.archived,
@@ -326,7 +342,7 @@ function PromptPage({ page, instructions }: { page: WorkPage; instructions: stri
   const [input, set] = useState('')
   return (
     <section>
-      <p className="copy">{instructions}</p>
+      <p className="copy">{page.definition.kind === 'prompt' && page.definition.instructions}</p>
       {!threads.length ? (
         <button onClick={() => edit({ kind: 'session', project: page.project })}>프로젝트 대화 만들기</button>
       ) : (
@@ -372,18 +388,10 @@ function PromptPage({ page, instructions }: { page: WorkPage; instructions: stri
   )
 }
 
-function Listing({ page }: { page: WorkPage }) {
-  const { state, go } = useOrbit()
-  const query = new URLSearchParams({ project: page.project, app: page.app, action: page.action })
-  const { data, failed } = useData<
-    { id: string; name: string; title?: string; phase?: Phase; thread?: string }[]
-  >('apps?' + query, state)
-  if (failed || !data?.length)
-    return (
-      <p className="hint">
-        {failed ? '목록을 불러오지 못했습니다.' : data ? '아직 표시할 항목이 없습니다.' : '불러오는 중…'}
-      </p>
-    )
+function Listing({ page }: { page: PageContent }) {
+  const { go } = useOrbit()
+  const data = page.items as { id: string; name: string; title?: string; phase?: Phase; thread?: string }[]
+  if (!data.length) return <p className="hint">아직 표시할 항목이 없습니다.</p>
   return (
     <section>
       {data.map((row) => (

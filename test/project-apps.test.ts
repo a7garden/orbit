@@ -141,6 +141,63 @@ test('page tools enforce live project, grant, version and task identity even aft
   assert.throws(() => edit.invoke(query), /권한/)
 })
 
+test('authorized agents inspect the same live view as the UI for every app, without executing prompts', async (t) => {
+  const { db, dir, a, b } = setup(t)
+  const host = '127.0.0.1:47821',
+    headers = { host, 'X-Orbit-Client': '1' }
+  const api = createAPI(new Engine(db, dir), host, new EventTarget(), dir)
+  const session = 'pi:durable:' + crypto.randomUUID()
+  db.bind(a, session)
+  db.execute({ type: 'message.send', thread: a, request: crypto.randomUUID(), prompt: 'Private input' })
+  const run = db.claim()!
+  db.running(run.id)
+  db.execute({ type: 'project.pageAccess', project: 'A', access: 'read' })
+  const bridge = db.pageBridge(run, session, () => assert.fail('read triggered write'))!
+  const inspect = (args: unknown) =>
+    JSON.parse(bridge.invoke({ type: 'page-tool', task: 1, tool: 'orbit_pages', args }))
+  const get = async (path: string) => (await api.request(path, { headers })).json()
+  const installed = (await get('/api/apps?project=A')) as import('../shared/model.ts').ProjectApp[]
+  for (const app of installed)
+    for (const action of app.actions) {
+      const target = { app: app.id, action: action.id }
+      const view = await get('/api/apps/inspect?' + new URLSearchParams({ project: 'A', ...target }))
+      assert.deepEqual(inspect(target), {
+        ...view,
+        kind: action.kind,
+        ...('columns' in action ? { columns: action.columns } : {}),
+        next: null,
+      })
+      const id = db.execute({ type: 'page.create', project: 'A', name: action.name, ...target })
+      const page = await get('/api/pages/' + id)
+      const snapshot = inspect({ id })
+      assert.deepEqual(snapshot.items, page.items)
+      assert.deepEqual(snapshot.definition, action)
+      assert.equal(snapshot.revision, page.revision)
+      assert.doesNotMatch(JSON.stringify(snapshot), /Private input/)
+      if (action.kind === 'threads') {
+        assert.deepEqual(
+          snapshot.items.map((r: { id: string }) => r.id),
+          [a],
+        )
+        assert.ok(!JSON.stringify(snapshot.items).includes(b))
+        for (let i = 0; i < 31; i++)
+          db.execute({ type: 'project.session', project: 'A', name: 'Session ' + i })
+        const updated = inspect({ id })
+        assert.equal(updated.revision, page.revision)
+        assert.equal(updated.next, 30)
+        const rest = inspect({ id, offset: updated.next })
+        assert.equal(rest.next, null)
+        assert.deepEqual([...updated.items, ...rest.items], (await get('/api/pages/' + id)).items)
+      }
+      if (action.kind === 'runs') assert.equal(snapshot.items[0].id, run.id)
+    }
+  assert.throws(() => inspect({ app: 'qa' }))
+  assert.throws(() => inspect({ app: 'qa', action: 'run', id: a }))
+  assert.throws(() => inspect({ app: 'qa', action: 'run', project: 'B' }))
+  assert.throws(() => inspect({ app: 'qa', action: 'missing' }))
+  assert.equal(db.view('pi').runs.length, 1)
+})
+
 test('project apps reject executable manifests, duplicate actions and cross-project dispatch', (t) => {
   const { db, a, b } = setup(t)
   for (const value of [
