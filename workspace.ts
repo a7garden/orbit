@@ -11,7 +11,7 @@ import {
 } from './shared/preferences.ts'
 import { autoIcon } from './shared/identity.ts'
 import { proposalGuide, parseOffers, mainRole, legacyRole } from './plugins/bots/offers.ts'
-import type { BotOffer } from './shared/model.ts'
+import type { BotOffer, Direction, Steering } from './shared/model.ts'
 import { nativeToolNote } from './server/tools.ts'
 import { AgentJobs } from './server/agent-jobs.ts'
 import { EventHub } from './server/events.ts'
@@ -59,9 +59,12 @@ function directory(folder: string) {
 // One checkout per project. Conversations share the folder instead of branching into worktrees.
 const folderRule = '이 폴더에서 직접 작업합니다. Git 워크트리나 임시 체크아웃을 만들지 마세요.'
 
-type RunRow = Run & { tool_activity: string | null }
-const asRun = ({ tool_activity, ...run }: RunRow): Run =>
-  tool_activity ? { ...run, activity: JSON.parse(tool_activity) } : run
+type RunRow = Run & { tool_activity: string | null; steering: string | null }
+const asRun = ({ tool_activity, steering, ...run }: RunRow): Run => ({
+  ...run,
+  ...(tool_activity && { activity: JSON.parse(tool_activity) }),
+  ...(steering && { directions: JSON.parse(steering) }),
+})
 
 type AutomationRow = Omit<Automation, 'schedule'> & { schedule: string }
 type Target = Thread & { session: string | null }
@@ -131,11 +134,13 @@ export class Workspace {
     for (const field of [
       'native_app TEXT',
       'tool_activity TEXT',
+      'steering TEXT',
       'engine TEXT',
       'computer TEXT',
       'model TEXT',
       'thinking TEXT',
       'resume_at INTEGER',
+      'started INTEGER',
       'attempts INTEGER NOT NULL DEFAULT 0',
       'round_id TEXT',
       'speaker TEXT REFERENCES threads(id)',
@@ -287,10 +292,28 @@ export class Workspace {
     return {
       name: thread.name,
       project: thread.project,
-      messages: this.#all(
-        'SELECT id,created,finished,phase,title,speaker_name,prompt,result,model FROM runs WHERE thread=? AND queue_item>=0 ORDER BY rowid',
+      messages: this.#all<
+        Pick<
+          RunRow,
+          | 'id'
+          | 'created'
+          | 'finished'
+          | 'phase'
+          | 'title'
+          | 'speaker_name'
+          | 'prompt'
+          | 'result'
+          | 'model'
+          | 'steering'
+        >
+      >(
+        'SELECT id,created,finished,phase,title,speaker_name,prompt,result,model,steering FROM runs WHERE thread=? AND queue_item>=0 ORDER BY rowid',
         id,
-      ),
+      ).map(({ steering, ...message }) => {
+        if (!steering) return { ...message, directions: undefined }
+        const directions: Direction[] = JSON.parse(steering)
+        return { ...message, directions: directions.map(({ prompt, status }) => ({ prompt, status })) }
+      }),
     }
   }
   intelligence() {
@@ -713,6 +736,79 @@ export class Workspace {
       this.#one<Target>('SELECT ' + threadFields + ',session FROM threads WHERE id=?', id),
     )
   }
+  allowsSteering(run: Run) {
+    if (
+      run.phase !== 'running' ||
+      run.engine !== 'orbit' ||
+      run.queue_item !== 1 ||
+      run.automation ||
+      run.native_app ||
+      run.round_id ||
+      run.speaker ||
+      run.attempts ||
+      run.parent_run ||
+      run.connector ||
+      run.isolated ||
+      this.isolated(run) ||
+      (run.directions?.length ?? 0) >= 8
+    )
+      return false
+    const thread = this.target(run.thread)
+    const policy = this.effective(thread)
+    return (
+      !thread.archived &&
+      !thread.paused &&
+      thread.kind !== 'room' &&
+      policy.engine === 'orbit' &&
+      !policy.approve
+    )
+  }
+  reserveDirection(input: Steering) {
+    return this.#transaction(() => {
+      const run = this.run(input.id)
+      const previous = run.directions ?? []
+      if (
+        input.thread !== run.thread ||
+        previous.some((row) => row.request === input.request) ||
+        !this.allowsSteering(run)
+      )
+        throw new InputError('현재 실행에는 추가 지시를 보낼 수 없습니다.')
+      const queued = input.queued
+      if (queued) {
+        // Move, never copy: a lost IPC acknowledgement must not trigger FIFO replay.
+        const removed = this.#write(
+          `UPDATE runs SET queue_item=-1,phase='cancelled',prompt='',finished=?,revision=?
+           WHERE id=? AND thread=? AND revision=? AND prompt=? AND phase='queued' AND queue_item=1
+             AND resume_at IS NULL AND attempts=0 AND automation IS NULL AND native_app IS NULL
+             AND connector=0 AND parent_run IS NULL AND round_id IS NULL
+             AND NOT EXISTS (SELECT 1 FROM message_images WHERE run=?)
+             AND NOT EXISTS (SELECT 1 FROM runs older WHERE older.thread=runs.thread AND older.phase='queued' AND older.rowid<runs.rowid)`,
+          Date.now(),
+          randomUUID(),
+          queued.id,
+          run.thread,
+          queued.revision,
+          input.prompt,
+          queued.id,
+        )
+        if (!removed) throw new InputError('대기열이 바뀌었습니다. 첫 메시지를 다시 확인하세요.')
+      }
+      const direction: Direction = {
+        request: input.request,
+        prompt: input.prompt,
+        queued: queued?.id,
+        status: 'unconfirmed',
+      }
+      this.#write('UPDATE runs SET steering=? WHERE id=?', JSON.stringify([...previous, direction]), run.id)
+    })
+  }
+  confirmDirection(id: string, request: string, accepted: boolean) {
+    const directions = this.run(id).directions ?? []
+    const row = directions.find((item) => item.request === request)
+    if (!row || row.status !== 'unconfirmed') return
+    row.status = accepted ? 'accepted' : 'refused'
+    this.#write('UPDATE runs SET steering=? WHERE id=?', JSON.stringify(directions), id)
+  }
   recordActivity(id: string, activity: Run['activity']) {
     if (activity) this.#write('UPDATE runs SET tool_activity=? WHERE id=?', JSON.stringify(activity), id)
   }
@@ -743,7 +839,7 @@ export class Workspace {
       ...window,
     ).length
     const runs = this.#all<RunRow>(
-      `SELECT tool_activity,id,thread,automation,title,native_app,engine,model,thinking,resume_at,attempts,round_id,speaker,speaker_name,parent_run,depth,prompt,created,phase,revision,result,unread,finished,
+      `SELECT tool_activity,steering,id,started,thread,automation,title,native_app,engine,model,thinking,resume_at,attempts,round_id,speaker,speaker_name,parent_run,depth,prompt,created,phase,revision,result,unread,finished,
         (SELECT kind FROM isolated_runs WHERE run=runs.id) AS isolated,connector,queue_item,
         CASE WHEN phase='approval' THEN context ELSE '' END AS context FROM runs WHERE rowid IN (
           SELECT rowid FROM (SELECT rowid FROM runs ${filter} ORDER BY rowid DESC LIMIT ?)
@@ -797,7 +893,7 @@ export class Workspace {
       quota: JSON.parse(this.#setting('quota') ?? 'null') ?? undefined,
       earlier,
       ...this.#rules(),
-      appIcons:this.#apps.studio.icons(),
+      appIcons: this.#apps.studio.icons(),
       studioRevision: this.#setting('studio-revision') ?? undefined,
       pages: this.#apps.pages(),
       trash: this.#apps.trash(),
@@ -816,7 +912,8 @@ export class Workspace {
          WHERE t.archived=0`,
       ),
       threads: this.#all<Thread>(
-        'SELECT ' + threadFields +
+        'SELECT ' +
+          threadFields +
           ", EXISTS(SELECT 1 FROM settings WHERE id='untitled:'||threads.id AND value='1') AS untitled" +
           ' FROM threads ORDER BY main DESC,rowid',
       ).map((t) => ({
@@ -1489,6 +1586,21 @@ export class Workspace {
           this.run(c.id)
           this.#write("UPDATE runs SET unread=0 WHERE id=? AND phase<>'approval'", c.id)
           return c.id
+        case 'queue.defer': {
+          const next = c.reset + 15 * 60000
+          if (
+            c.reset <= now ||
+            next > now + 8 * 86400000 ||
+            !this.#write(
+              "UPDATE runs SET resume_at=? WHERE id=? AND phase='queued' AND resume_at=? AND attempts>0",
+              next,
+              c.id,
+              c.reset,
+            )
+          )
+            throw new InputError('이어가기 시간을 미룰 수 없습니다. 현재 예약을 확인하세요.')
+          return c.id
+        }
         case 'queue.hold':
         case 'queue.edit':
         case 'queue.remove': {
@@ -1625,8 +1737,13 @@ export class Workspace {
       this.#write(
         'UPDATE threads SET name=? WHERE id=?',
         Array.from(
-          prompt.replace(/\[이미지 #\d+\]/gu, ' ').replace(/\s+/gu, ' ').trim() || '이미지',
-        ).slice(0, 36).join(''),
+          prompt
+            .replace(/\[이미지 #\d+\]/gu, ' ')
+            .replace(/\s+/gu, ' ')
+            .trim() || '이미지',
+        )
+          .slice(0, 36)
+          .join(''),
         threadId,
       )
     }
@@ -1715,12 +1832,12 @@ export class Workspace {
         now,
       )[0]
       if (!row) return null
-      this.#write("UPDATE runs SET phase='starting' WHERE id=?", row.id)
+      this.#write("UPDATE runs SET phase='starting',started=? WHERE id=?", now, row.id)
       return this.run(row.id)
     })
   }
   inFlight() {
-    return this.#all<Run>("SELECT * FROM runs WHERE phase IN ('starting','running')")
+    return this.#all<RunRow>("SELECT * FROM runs WHERE phase IN ('starting','running')").map(asRun)
   }
   workdir(thread: Thread, root: string) {
     if (!thread.project) return resolve(root, thread.id)
@@ -1888,9 +2005,9 @@ export class Workspace {
           'finished:' + id,
           !isolated,
         )
-      if(isolated?.kind==='studio'&&project){
-        if(phase==='done')this.#apps.studio.complete(id,project,result)
-        this.#save('studio-revision',randomUUID())
+      if (isolated?.kind === 'studio' && project) {
+        if (phase === 'done') this.#apps.studio.complete(id, project, result)
+        this.#save('studio-revision', randomUUID())
       }
       if (isolated?.kind === 'event') this.#write('UPDATE event_effects SET status=? WHERE run=?', phase, id)
     }

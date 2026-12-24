@@ -25,7 +25,7 @@
     "test:drop": "mkdir -p .build && xcrun swiftc -parse-as-library -framework AppKit -framework Security mac/Language.swift mac/PermissionDrop.swift test/permission-drop.swift -o .build/test-drop && .build/test-drop",
     "test:update": "python3 -B -m unittest discover -s test -p 'test_deploy.py' && mkdir -p .build && xcrun swiftc -parse-as-library -framework AppKit mac/AppUpdate.swift test/update.swift -o .build/test-update && .build/test-update",
     "test:pi": "node --test test/local-pi.integration.ts",
-    "test:sdk": "node --test test/sdk.integration.ts",
+    "test:sdk": "node --test --test-concurrency=1 test/sdk.integration.ts test/steering.integration.ts",
     "cli": "node server/cli.ts"
   },
   "dependencies": {

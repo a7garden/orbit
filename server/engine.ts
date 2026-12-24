@@ -10,7 +10,7 @@ import { mkdirSync } from 'node:fs'
 import { callConnector, connectors, type McpRequest } from './connections.ts'
 import { randomUUID } from 'node:crypto'
 import { InputError, type Workspace } from '../workspace.ts'
-import type { Command, Run, View } from '../shared/model.ts'
+import type { Command, Run, Steering, View } from '../shared/model.ts'
 import type { AgentRuntime } from './runtime.ts'
 import { cliTitleGuide, sessionTitle, splitTitle, titleProgress } from './session-title.ts'
 import { projectChanges, pruneWorktrees, repoState } from './git.ts'
@@ -57,6 +57,8 @@ export class Engine {
       this.#questions.ask(row.thread, row.id, question, signal, this.#changed)
     return {
       confirmTools,
+      onSteerable: this.#changed,
+      steerRequests: row.directions?.map((d) => d.request),
       ask:
         !isolated && !row.automation && !row.native_app && !row.speaker && this.mode === 'pi'
           ? ask
@@ -288,7 +290,7 @@ export class Engine {
   projectRoot(id: string) {
     return this.#db.project(id).folder
   }
-  changes(id:string) {
+  changes(id: string) {
     return projectChanges(this.#db.project(id).folder)
   }
   repo(id: string) {
@@ -297,9 +299,49 @@ export class Engine {
   folder(id: string, path: string) {
     return listFolder(this.#db.project(id).folder, path)
   }
+  #directing = new Set<string>()
+  #canSteer(run: Run) {
+    return (
+      run.phase === 'running' &&
+      !!this.#runtime?.canSteer?.(run.id) &&
+      !this.#closed &&
+      !this.#snapshot &&
+      !this.deployment?.held &&
+      !this.#stopping.has(run.id) &&
+      !this.#directing.has(run.id) &&
+      !this.#questions.list().some((q) => q.run === run.id) &&
+      this.#db.allowsSteering(run)
+    )
+  }
+  async steer(input: Steering) {
+    const row = this.#db.run(input.id)
+    if (row.thread !== input.thread) throw new InputError('대화를 다시 확인하세요.')
+    const existing = row.directions?.find((d) => d.request === input.request)
+    if (existing) {
+      if (existing.prompt !== input.prompt || existing.queued !== input.queued?.id)
+        throw new InputError('다른 요청에 쓰인 ID입니다.')
+      return existing.status
+    }
+    if (!this.#runtime?.steer || !this.#canSteer(row))
+      throw new InputError('현재 실행에는 추가 지시를 보낼 수 없습니다.')
+    this.#db.reserveDirection(input)
+    this.#directing.add(row.id)
+    this.#changed()
+    try {
+      const accepted = await this.#runtime.steer(row.id, input.request, input.prompt)
+      if (accepted === undefined || this.#closed) return 'unconfirmed'
+      this.#db.confirmDirection(row.id, input.request, accepted)
+      return accepted ? 'accepted' : 'refused'
+    } finally {
+      this.#directing.delete(row.id)
+      if (!this.#closed) this.#changed()
+    }
+  }
   view(limit?: number, thread?: string, focus?: string) {
+    const view = this.#db.view(this.mode, limit, thread, focus)
     return {
-      ...this.#db.view(this.mode, limit, thread, focus),
+      ...view,
+      steerable: view.runs.filter((r) => this.#canSteer(r)).map((r) => r.id),
       reviews: this.#reviews.list(),
       questions: this.#questions.list(),
       tools: this.tools,
@@ -804,10 +846,19 @@ export class Engine {
   async #nameSession(row: Run, model?: string | null) {
     try {
       if (this.#closed || !model || !this.#runtime?.title || !this.#db.wantsTitle(row)) return
-      const prompt = row.prompt.replace(/\[이미지 #\d+\]/gu, ' ').trim().slice(0, 2000)
+      const prompt = row.prompt
+        .replace(/\[이미지 #\d+\]/gu, ' ')
+        .trim()
+        .slice(0, 2000)
       if (!prompt) return
       const title = sessionTitle(await this.#runtime.title(model, prompt))
-      if (title && !this.#closed && !this.#snapshot && !this.deployment?.held && this.#db.applyTitle(row, title))
+      if (
+        title &&
+        !this.#closed &&
+        !this.#snapshot &&
+        !this.deployment?.held &&
+        this.#db.applyTitle(row, title)
+      )
         this.#changed()
     } catch {
       // Keep the provisional title. A metadata failure must never retry or fail the actual turn.

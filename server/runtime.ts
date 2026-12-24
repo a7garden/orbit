@@ -1,6 +1,8 @@
 import type { AccountUsage, PiCatalog, SessionUsage } from '../shared/pi.ts'
 
 export type TurnOptions = {
+  onSteerable?: () => void
+  steerRequests?: string[]
   ask?: import('../shared/interaction.ts').Ask
   confirmTools?: boolean
   images?: import('../shared/message-images.ts').MessageImage[]
@@ -36,6 +38,9 @@ export interface AgentRuntime {
     quota?: AccountUsage
     reset?: number
   }>
+  canSteer?(id: string): boolean
+  // true = admitted, false = refused before admission, undefined = acknowledgement lost.
+  steer?(id: string, request: string, prompt: string): Promise<boolean | undefined>
   stop(session: string): Promise<boolean>
   relocate?(sessions: readonly string[], folder: string): void
 }

@@ -22,7 +22,7 @@ import type { BrowserManager } from './browser.ts'
 import { agentInput, profileName } from '../shared/browser.ts'
 import { mcpRequest, changeConnector, connectors, inspectConnector } from './connections.ts'
 import { searchQuery } from '../shared/preferences.ts'
-import { command, messageSend } from '../shared/model.ts'
+import { command, messageSend, steering } from '../shared/model.ts'
 import { imageCount, imageDataLimit } from '../shared/message-images.ts'
 import { InputError } from '../workspace.ts'
 import { requestExtension } from './extensions.ts'
@@ -402,6 +402,13 @@ export function createAPI(
     c.header('Content-Disposition', 'attachment; filename="orbit-conversation.json"')
     return c.json(engine.transcript(c.req.param('id')))
   })
+  app.post('/api/steer', bodyLimit({ maxSize: 64000 }), async (c) => {
+    if (!allowOrigin(authority, c.req.raw.headers, undefined, true))
+      return c.json({ error: '호스트에서만 추가 지시를 보낼 수 있습니다.' }, 403)
+    const input = steering.safeParse(await c.req.json().catch(() => null))
+    if (!input.success) return c.json({ error: '추가 지시를 확인하세요.' }, 400)
+    return c.json({ status: await engine.steer(input.data) })
+  })
   app.post('/api/questions/:id', bodyLimit({ maxSize: 24000 }), async (c) => {
     if (!allowOrigin(authority, c.req.raw.headers, undefined, true))
       return c.json({ error: '호스트에서 응답하세요.' }, 403)
@@ -417,7 +424,7 @@ export function createAPI(
       return c.json({ error: '잘못된 조회 범위입니다.' }, 400)
     return c.json({
       ...engine.view(count, thread, c.req.query('focus')),
-      ...(c.req.header('Host') !== authority ? { questions: [], reviews: [] } : {}),
+      ...(c.req.header('Host') !== authority ? { questions: [], reviews: [], steerable: [] } : {}),
       webUrl: cloud ? 'https://' + cloud.host + '/' : undefined,
       serveUrl: tailnet ? 'https://' + tailnet.host + '/' : undefined,
     })

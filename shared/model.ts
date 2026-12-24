@@ -28,6 +28,20 @@ const nullableName = name.nullable()
 export const messageLimit = 12000
 const text = z.string().trim().max(messageLimit)
 const prompt = text.min(1)
+export const steering = z.strictObject({
+  id,
+  thread: id,
+  request: id,
+  prompt,
+  queued: z.strictObject({ id, revision: id }).optional(),
+})
+export type Steering = z.infer<typeof steering>
+export type Direction = {
+  request: string
+  prompt: string
+  queued?: string
+  status: 'unconfirmed' | 'accepted' | 'refused'
+}
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 export const schedule = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('manual') }),
@@ -245,6 +259,7 @@ export const command = z.discriminatedUnion('type', [
     decision: z.enum(['approve', 'reject']),
     revision: id,
   }),
+  z.strictObject({ type: z.literal('queue.defer'), id, reset: z.int().positive() }),
   z.strictObject({ type: z.literal('queue.hold'), id, revision: id }),
   z.strictObject({ type: z.literal('queue.edit'), id, revision: id, prompt }),
   z.strictObject({ type: z.literal('queue.remove'), id, revision: id }),
@@ -302,6 +317,7 @@ export type AlertRun = Pick<Run, 'id' | 'thread' | 'title' | 'prompt' | 'phase' 
 export type ThreadPreview = Pick<Run, 'thread' | 'created' | 'phase' | 'prompt' | 'title'>
 export type Run = {
   activity?: ToolSummary
+  directions?: Direction[]
   // Ordinary chat only: -1 removed, 0 not editable, 1 waiting, 2 held for editing.
   queue_item?: number
   imageSlots?: number[]
@@ -318,6 +334,7 @@ export type Run = {
   model?: string | null
   thinking?: Thinking | null
   resume_at?: number | null
+  started?: number | null
   attempts?: number
   id: string
   thread: string
@@ -368,6 +385,7 @@ export type FileListView = { entries: { name: string; folder: boolean }[]; trunc
 export type View = {
   reviews?: string[]
   questions?: import('./interaction.ts').PendingQuestion[]
+  steerable?: string[]
   policy?: HostPolicy
   release?: { version: string; revision: string }
   autoContinue?: boolean
@@ -460,14 +478,14 @@ export function nextDue(s: Schedule, now: number): number | null {
 }
 
 export const phaseLabels: Record<Phase, string> = {
-  approval: '승인 요청',
-  queued: '순서 대기',
+  approval: '승인 대기',
+  queued: '대기 중',
   starting: '연결 중',
   running: '실행 중',
   done: '완료',
   failed: '실패',
   cancelled: '취소',
-  rejected: '반려',
+  rejected: '거절됨',
   uncertain: '결과 확인 필요',
 }
 export const active = (phase: Phase) => phase === 'starting' || phase === 'running'

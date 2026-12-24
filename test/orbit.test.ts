@@ -285,7 +285,12 @@ test('continuations require opt-in, expire when stale and cancel when disabled',
   assert.equal(db.waitForLimit(id, now + 60000), false)
   db.execute({ type: 'settings.continue', enabled: true })
   assert.equal(db.waitForLimit(id, now + 60000), true)
+  const defer = { type: 'queue.defer', id, reset: now + 60000 } as const
+  db.execute(defer)
+  assert.equal(db.run(id).resume_at, now + 16 * 60000)
+  assert.throws(() => db.execute(defer))
   db.execute({ type: 'settings.continue', enabled: false })
+  assert.throws(() => db.execute({ ...defer, reset: now + 16 * 60000 }))
   assert.equal(db.run(id).phase, 'cancelled')
   db.execute({ type: 'settings.continue', enabled: true })
   const stale = queue(db, thread)

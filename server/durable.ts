@@ -81,6 +81,7 @@ export async function durableTurn(
       models,
       registry,
       identity: { client: 'orbit' },
+      settings: { afterFailedRun: 'withdraw', steeringMode: 'all' },
       env: () => new NodeExecutionEnv({ cwd }),
     },
     ctx,
@@ -203,11 +204,65 @@ export async function durableTurn(
           ctx,
         )
     if (!submission) return uncertain
+    let cancelled = false
     cancel = () => {
-      void submission.abort(ctx).then((status) => (status === 'already_placed' ? root.abort(ctx) : undefined))
+      cancelled = true
+      void submission.abort(ctx).then(() => root.abort(ctx))
     }
     process.once('SIGTERM', cancel)
-    const result = await submission.wait(ctx)
+    // Check ownership and admit in the same transaction. An idle conversation, a
+    // successor run or an answered run doing afterRun work must not consume this text.
+    const pending = new Set<Promise<void>>()
+    const requests = new Set(job.steerRequests ?? [])
+    const steer = (message: { token?: string; type?: string; request: string; prompt: string }) => {
+      if (message.token !== token || message.type !== 'steer') return
+      const { request, prompt } = message
+      requests.add(request)
+      const admitted = harness
+        .commit(async (tx) => {
+          const current = await tx.submissionByRequest(root.id, key)
+          if (cancelled || current?.status !== 'placed' || current.id !== submission.id) return false
+          await root.admit(tx, {
+            type: 'input',
+            content: prompt,
+            requestId: key + ':steer:' + request,
+            whenBusy: 'steer',
+            whenIdle: 'reject',
+          })
+          return true
+        }, ctx)
+        .then(
+          (accepted) => send({ type: 'steered', request, accepted }),
+          () => send({ type: 'steered', request }),
+        )
+      pending.add(admitted)
+      void admitted.finally(() => pending.delete(admitted))
+    }
+    if (!job.recover && !job.attempt && !job.discussion && !job.connector) {
+      process.on('message', steer)
+      send({ type: 'steerable', enabled: true })
+    }
+    let result = await submission.wait(ctx).finally(async () => {
+      process.off('message', steer)
+      send({ type: 'steerable', enabled: false })
+      await Promise.allSettled(pending)
+    })
+    // A tool boundary places a steer in this run. A final answer can instead
+    // hand it to a successor generation. Never park the worker before its answer.
+    // Recovery looks up the same requests and never submits them a second time.
+    for (const request of requests) {
+      const record = await harness.commit(
+        (tx) => tx.submissionByRequest(root.id, key + ':steer:' + request),
+        ctx,
+      )
+      if (!record) continue
+      const next = await harness.submission(record.id, ctx)
+      if (!next) return uncertain
+      if (cancelled || record.status === 'queued') await next.abort(ctx)
+      if (cancelled) await root.abort(ctx)
+      const final = await next.wait(ctx)
+      if (result.status === 'done') result = final
+    }
     await watch.stop()
     const usage = await harness.usage(ctx)
     const breakdown = modelUsage(Object.entries(usage.models))

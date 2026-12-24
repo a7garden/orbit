@@ -22,7 +22,13 @@ import type { PageBridge, PageCall, PageReply } from './page-bridge.ts'
 
 type Options = { preview?: NodeJS.ProcessEnv; env?: NodeJS.ProcessEnv; noTools?: boolean }
 type Status = Awaited<ReturnType<AgentRuntime['read']>>
-type Turn = { live: LiveTurn; status: Status; abort: (pause?: boolean) => void; closed: Promise<void> }
+type Turn = {
+  steer?: (request: string, prompt: string) => Promise<boolean | undefined>
+  live: LiveTurn
+  status: Status
+  abort: (pause?: boolean) => void
+  closed: Promise<void>
+}
 const idle: Status = { state: 'idle', answers: [] }
 export type Job =
   | { type: 'title'; model: string; prompt: string }
@@ -51,6 +57,8 @@ export type Reply =
   | PageCall
   | { type: 'catalog'; value: PiCatalog }
   | { type: 'ready' }
+  | { type: 'steerable'; enabled: boolean }
+  | { type: 'steered'; request: string; accepted?: boolean }
   | { type: 'progress'; event: Parameters<LiveTurn['accept']>[0] }
   | { type: 'result'; value: Status }
 
@@ -189,7 +197,8 @@ export class LocalPi implements AgentRuntime {
       (durable ? this.#pool.take(session, scope) : undefined) ??
       this.#worker(folder, discussion || this.#options.preview ? dir : undefined)
     const token = randomUUID()
-    const { ask, ...serialized } = options ?? {}
+    const { ask, onSteerable, ...serialized } = options ?? {}
+    const directions = new Map<string, (value?: boolean) => void>()
     const prompts = new Map<string, AbortController>()
     const job: Job = {
       type: 'turn',
@@ -230,6 +239,38 @@ export class LocalPi implements AgentRuntime {
     this.#turns.set(session, turn)
     const receive = (reply: Reply & { token?: string }) => {
       if (reply.token !== token) return
+      if (reply.type === 'steerable') {
+        if (!reply.enabled) {
+          turn.steer = undefined
+          onSteerable?.()
+          return
+        }
+        if (!durable || discussion || recover || attempt || bridge?.connector || force) return
+        turn.steer = (request, prompt) =>
+          new Promise((resolve) => {
+            if (force || !child.connected || directions.size) return resolve(false)
+            const timer = setTimeout(() => finish(), 10000)
+            function finish(accepted?: boolean) {
+              clearTimeout(timer)
+              directions.delete(request)
+              resolve(accepted)
+            }
+            directions.set(request, finish)
+            try {
+              child.send({ type: 'steer', token, request, prompt }, (error) => {
+                if (error) finish()
+              })
+            } catch {
+              finish()
+            }
+          })
+        onSteerable?.()
+        return
+      }
+      if (reply.type === 'steered') {
+        directions.get(reply.request)?.(reply.accepted)
+        return
+      }
       if (reply.type === 'dismiss') {
         prompts.get(reply.task)?.abort()
         return
@@ -303,6 +344,8 @@ export class LocalPi implements AgentRuntime {
       }
     }
     const finish = () => {
+      turn.steer = undefined
+      for (const complete of directions.values()) complete()
       for (const prompt of prompts.values()) prompt.abort()
       prompts.clear()
       child.off('message', receive)
@@ -316,6 +359,15 @@ export class LocalPi implements AgentRuntime {
     child.on('message', receive)
     child.once('close', finish)
     child.send({ job, preview: !!this.#options.preview, token })
+  }
+  canSteer(id: string) {
+    for (const t of this.#turns.values()) if (t.live.requestId === id) return !!t.steer
+    return false
+  }
+  async steer(id: string, request: string, prompt: string) {
+    for (const t of this.#turns.values())
+      if (t.live.requestId === id && t.steer) return t.steer(request, prompt)
+    return false
   }
   activity(id: string) {
     for (const t of this.#turns.values()) if (t.live.requestId === id) return t.live.summary(true)
