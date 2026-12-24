@@ -8,6 +8,6 @@
 
 ## 배포
 
-Gitea `origin`은 Mac 배포용으로 유지한다. GitHub `github`은 비공개 `a7garden/orbit`이다. GitHub `main`에 `git checked-push github main`으로 전송하면 `.github/workflows/windows.yml`이 Windows에서 타입·선택 테스트, 웹 빌드, NSIS 패키징, 패키지 내 임시 호스트의 HTTP 응답과 정상 종료를 검사한다. 통과하면 별도 쓰기 권한 작업이 `windows-v0.6.<run_number>` 설치본과 해시를 비공개 릴리스로 게시한다. 같은 버전을 덮어쓰지 않는다. 새 빌드는 Actions에서 새 실행을 시작한다. Gitea만 갱신하면 GitHub Actions는 실행되지 않는다.
+Gitea `origin`은 Mac 배포용으로 유지한다. GitHub `github`은 비공개 `a7garden/orbit`이다. GitHub `main`에 `git checked-push github main`으로 전송하면 `.github/workflows/windows.yml`이 Windows에서 타입·선택 테스트, 웹 빌드, NSIS 패키징, 패키지 내 임시 호스트의 HTTP 응답과 정상 종료, 실제 Electron 창 렌더링·설치 버전·창을 닫은 뒤 호스트 유지를 검사한다. 통과하면 별도 쓰기 권한 작업이 `windows-v0.6.<run_number>` 설치본과 해시를 비공개 릴리스로 게시한다. 같은 버전을 덮어쓰지 않는다. 새 빌드는 Actions에서 새 실행을 시작한다. Gitea만 갱신하면 GitHub Actions는 실행되지 않는다.
 
 호스트는 `windows/runtime`에 전용 Node와 운영 의존성을 포함한다. 다시 패키징할 때는 생성한 staging 디렉터리가 없는 깨끗한 체크아웃을 사용한다. 설치 후 별도 실기기 확인: 로그인 시작, 폴더 선택, 메모장 대상 첫 승인 및 거절, 터미널, 창 닫기와 트레이 복귀, 이전 버전의 업데이트 알림.

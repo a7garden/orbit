@@ -64,7 +64,7 @@ const fields: Record<string, string[]> = {
   ],
   sessions: [
     '기본 엔진',
-    'Mac 앱 제어',
+    '앱 제어',
     '새 세션 열기',
     '기존 세션 다시 열기',
     '첫 메시지로 세션 이름 짓기',
@@ -77,13 +77,13 @@ const fields: Record<string, string[]> = {
   execution: [
     '동시 실행 제한',
     '위임 깊이',
-    '작업 중 Mac 자동 잠자기 방지',
+    '작업 중 자동 잠자기 방지',
     '유휴 워커 유지 시간',
     '진행 및 대기 중',
   ],
   access: [
     '호스트 도구 허용 범위',
-    'Mac 앱 제어',
+    '앱 제어',
     '코딩 도구',
     '실행 전 승인 요청',
     '브라우저 제어',
@@ -140,7 +140,8 @@ const fields: Record<string, string[]> = {
 const aliases: Record<string, string> = {
   '기본 검색 엔진': '브라우저 구글 Google 네이버 Naver DuckDuckGo 덕덕고 Bing 빙 Brave 주소창 검색엔진',
   '기존 세션 다시 열기': '매번 선택 마지막 사용 방식 채팅 터미널',
-  '작업 중 Mac 자동 잠자기 방지': '절전 caffeinate',
+  '앱 제어': 'Windows Mac Cua Driver 권한',
+  '작업 중 자동 잠자기 방지': '절전 caffeinate',
   '기록 줄 수': '스크롤백 scrollback',
   '큰 대화 기록': '대용량 채팅',
   '빠른 명령': '추천 프롬프트 템플릿',

@@ -197,7 +197,7 @@ const items = [
     '권한 및 보안',
     ShieldCheck,
     Security,
-    'Mac 권한 앱 제어 Cua Driver 손쉬운 사용 화면 기록 승인 코딩 도구 작업 페이지 접근',
+    'Windows Mac 권한 앱 제어 Cua Driver 손쉬운 사용 화면 기록 승인 코딩 도구 작업 페이지 접근',
     '코딩 도구 허용 범위와 앱 제어를 위한 시스템 권한을 관리합니다.',
   ],
   [

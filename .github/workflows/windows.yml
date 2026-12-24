@@ -36,6 +36,8 @@ jobs:
           npm pkg set version=0.6.${{ github.run_number }}
           npm exec -- electron-builder --win nsis --x64 --publish never
       - run: node windows/smoke.mjs
+      - run: node windows/desktop-smoke.mjs
+        timeout-minutes: 3
       - uses: actions/upload-artifact@v6
         with:
           name: windows

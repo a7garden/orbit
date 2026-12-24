@@ -778,7 +778,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
                   open={chooseApp}
                   remove={() => setTarget(null)}
                 >
-                  {'Mac 조작 · ' + nativeApp}
+                  {'앱 조작 · ' + nativeApp}
                 </Addition>
               )}
               {files.map((file, i) => (

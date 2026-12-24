@@ -54,7 +54,7 @@ export function EngineFields({
       </small>
       <>
         <label>
-          {state.tools?.platform === 'win32' ? 'Windows' : 'Mac'} 앱 제어
+          앱 제어
           <Dropdown
             disabled={busy}
             value={bot ? (value.computer ?? '') : computer}

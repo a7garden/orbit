@@ -168,7 +168,19 @@ function formatCheckedTime(ms: number) {
   })
 }
 
-export function UpdateManagementCard({ detailed = false }: { detailed?: boolean }) {
+export function UpdateManagementCard(props: { detailed?: boolean }) {
+  const { state } = useOrbit()
+  if (windowsApp) return <WindowsUpdates />
+  if (state.tools?.platform === 'win32')
+    return (
+      <Group title="업데이트 및 버전 관리">
+        <p>Windows 앱의 트레이 메뉴에서 확인하세요. 소스 실행 시 직접 빌드하세요.</p>
+      </Group>
+    )
+  return <HostUpdateManagementCard {...props} />
+}
+
+function HostUpdateManagementCard({ detailed = false }: { detailed?: boolean }) {
   const { state } = useOrbit()
   const device = useDevice()
   const clientUpdate = useClientUpdate()
@@ -434,15 +446,7 @@ export function AboutSection() {
     state.mode === 'pi' ? '로컬 Pi 연결됨' : state.mode === 'preview' ? '미리보기 모드' : '관리 전용 모드'
   return (
     <>
-      {windowsApp ? (
-        <WindowsUpdates />
-      ) : state.tools?.platform === 'win32' ? (
-        <Group title="업데이트">
-          <p>Windows 앱의 트레이 메뉴에서 확인하세요. 소스 실행 시 직접 빌드하세요.</p>
-        </Group>
-      ) : (
-        <UpdateManagementCard />
-      )}
+      <UpdateManagementCard />
       <Group title="실행 정보 및 안내">
         <Row
           title="현재 실행 모드"

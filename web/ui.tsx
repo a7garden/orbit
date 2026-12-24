@@ -412,7 +412,7 @@ export function Switcher() {
     {
       id: 'act-access',
       group: '도구',
-      label: 'Mac 권한 설정',
+      label: '앱 제어 권한 설정',
       icon: <Monitor />,
       click: () => go('settings', 'access'),
     },
