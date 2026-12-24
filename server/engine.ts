@@ -891,7 +891,7 @@ export class Engine {
       if (!session) throw new Error('Missing session')
       // LocalPi releases a finished turn on read; take its public summary first.
       const activity = this.#runtime!.activity?.(row.id)
-      const { state, answers, failure, reset, stats, quota } = await this.#runtime!.read(session)
+      const { state, answers, failure, reset, stats, quota, directions } = await this.#runtime!.read(session)
       const answer = answers.findLast((a) => a.requestId === row.id)
       if (state === 'working') {
         this.#idle.delete(row.id)
@@ -899,6 +899,7 @@ export class Engine {
       }
       await this.#reviews.finish(row.id).catch(() => {})
       this.#db.recordActivity(row.id, activity)
+      if (directions?.length) this.#db.settleDirections(row.id, directions)
       this.#db.recordUsage(row.speaker ? row.thread + ':' + row.speaker : row.thread, stats, quota)
       if (
         !stopping &&

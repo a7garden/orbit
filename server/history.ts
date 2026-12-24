@@ -1,4 +1,5 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
+import { transcriptExcerpt } from '../shared/transcript.ts'
 import type { Direction } from '../shared/model.ts'
 import type { MessageHit, MessageResults, SearchQuery } from '../shared/preferences.ts'
 
@@ -23,9 +24,10 @@ export function messages(db: DatabaseSync, filter: SearchQuery): MessageResults 
   if (q) {
     where.push(
       `(instr(orbit_lower(prompt),?) OR instr(orbit_lower(result),?) OR instr(orbit_lower(title),?)
-       OR EXISTS (SELECT 1 FROM json_each(runs.steering) d WHERE instr(orbit_lower(json_extract(d.value,'$.prompt')),?)))`,
+       OR EXISTS (SELECT 1 FROM json_each(runs.steering) d WHERE instr(orbit_lower(json_extract(d.value,'$.prompt')),?)
+         OR instr(orbit_lower(json_extract(d.value,'$.priorReply')),?)))`,
     )
-    args.push(q, q, q, q)
+    args.push(q, q, q, q, q)
   }
   const rows = db
     .prepare(
@@ -38,15 +40,9 @@ export function messages(db: DatabaseSync, filter: SearchQuery): MessageResults 
     if (hits.length === 40) return { hits, more: true }
     const { prompt, result, title, steering, ...hit } = row
     const directions: Direction[] = typeof steering === 'string' ? JSON.parse(steering) : []
-    const source =
-      [prompt, result, title, ...directions.map((d) => d.prompt)].find(
-        (v): v is string => typeof v === 'string' && v.toLowerCase().includes(q),
-      ) ?? ''
-    const start = Math.max(0, source.toLowerCase().indexOf(q) - 48)
     hits.push({
       ...hit,
-      snippet:
-        (start ? '…' : '') + source.slice(start, start + 230) + (source.length > start + 230 ? '…' : ''),
+      snippet: transcriptExcerpt(q, [prompt, result, title], directions) ?? '',
     } as MessageHit)
   }
   return { hits, more: false }

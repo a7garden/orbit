@@ -1,3 +1,4 @@
+import type { DirectionResult } from '../shared/model.ts'
 import { enabledTools } from '../shared/plugins.ts'
 import { askWorker, toolQuestion } from './worker-questions.ts'
 import { installAgentTools } from './agent-host.ts'
@@ -213,7 +214,7 @@ export async function durableTurn(
     // Check ownership and admit in the same transaction. An idle conversation, a
     // successor run or an answered run doing afterRun work must not consume this text.
     const pending = new Set<Promise<void>>()
-    const requests = new Set(job.steerRequests ?? [])
+    const requests = new Set(job.attempt ? [] : (job.steerRequests ?? []))
     const steer = (message: { token?: string; type?: string; request: string; prompt: string }) => {
       if (message.token !== token || message.type !== 'steer') return
       const { request, prompt } = message
@@ -250,17 +251,45 @@ export async function durableTurn(
     // A tool boundary places a steer in this run. A final answer can instead
     // hand it to a successor generation. Never park the worker before its answer.
     // Recovery looks up the same requests and never submits them a second time.
+    const directions: DirectionResult[] = []
     for (const request of requests) {
       const record = await harness.commit(
         (tx) => tx.submissionByRequest(root.id, key + ':steer:' + request),
         ctx,
       )
-      if (!record) continue
+      if (!record) {
+        directions.push({ request, status: 'refused' })
+        continue
+      }
       const next = await harness.submission(record.id, ctx)
       if (!next) return uncertain
       if (cancelled || record.status === 'queued') await next.abort(ctx)
       if (cancelled) await root.abort(ctx)
       const final = await next.wait(ctx)
+      const settled: DirectionResult = {
+        request,
+        status: final.status === 'done' ? 'accepted' : 'unanswered',
+      }
+      // Several steers may share an answer. Keep each distinct preceding answer
+      // exactly once; do not concatenate it into the final actionable response.
+      if (
+        result.status === 'done' &&
+        result.type === 'input' &&
+        (final.status !== 'done' || final.type !== 'input' || final.answer !== result.answer)
+      ) {
+        const before = result.answer
+        const entry = await root.commit((tx) => tx.entry(AssistantEntry, before), ctx)
+        const message = entry?.model?.[0]
+        if (message?.role === 'assistant') {
+          const text = message.content
+            .filter((c) => c.type === 'text')
+            .map((c) => c.text)
+            .join('\n')
+            .trim()
+          if (text) settled.priorReply = text
+        }
+      }
+      directions.push(settled)
       if (result.status === 'done') result = final
     }
     await watch.stop()
@@ -287,6 +316,7 @@ export async function durableTurn(
         value: {
           state: 'idle',
           answers: [],
+          directions,
           quota,
           stats,
           reset,
@@ -318,6 +348,7 @@ export async function durableTurn(
       value: {
         state: 'idle',
         answers: answer ? [{ requestId: job.requestId, text: answer }] : [],
+        directions,
         quota,
         stats,
       },

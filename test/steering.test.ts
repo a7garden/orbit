@@ -81,6 +81,52 @@ test('moving the head of a queue respects holds and revisions, and lost ACKs nev
   assert.equal(db.claim()?.id, second)
   assert.equal(db.run(id).directions?.[0].prompt, input.prompt)
 })
+test('a lost acknowledgement cannot become a second run, even after switching turns', async (t) => {
+  const { db, engine, thread, id, input, submitted, send } = setup(t, undefined)
+  const sendSame = () =>
+    db.execute({ type: 'message.send', thread, request: input.request, prompt: input.prompt })
+  assert.equal(await engine.steer(input), 'unconfirmed')
+  assert.throws(sendSame, /추가 지시/)
+  db.settleDirections(id, [{ request: input.request, status: 'accepted', priorReply: 'kept first answer' }])
+  db.confirmDirection(id, input.request, false)
+  assert.equal(await engine.steer(input), 'accepted')
+  assert.equal(db.messages({ thread, q: 'FIRST ANSWER' }).hits[0]?.snippet, 'kept first answer')
+  assert.deepEqual(db.transcript(thread).messages[0].directions, [
+    { prompt: input.prompt, status: 'accepted', priorReply: 'kept first answer' },
+  ])
+  db.finish(id, 'done', 'second answer')
+  assert.throws(sendSame, /추가 지시/)
+  const next = send('new')
+  assert.equal(db.claim()?.id, next)
+  db.running(next)
+  assert.throws(() => db.reserveDirection({ ...input, id: next }))
+  assert.deepEqual(submitted, [input.prompt])
+})
+
+test('an unanswered instruction stays recorded and cannot be silently resent', async (t) => {
+  const { db, engine, thread, id, input } = setup(t, true)
+  assert.equal(await engine.steer(input), 'accepted')
+  db.settleDirections(id, [{ request: input.request, status: 'unanswered', priorReply: 'initial reply' }])
+  db.confirmDirection(id, input.request, true)
+  assert.equal(await engine.steer(input), 'unanswered')
+  assert.equal(db.run(id).directions?.[0].priorReply, 'initial reply')
+  assert.throws(
+    () => db.execute({ type: 'message.send', thread, request: input.request, prompt: input.prompt }),
+    /추가 지시/,
+  )
+})
+
+test('a confirmed refusal leaves the original draft available to enqueue', async (t) => {
+  const { db, engine, thread, id, input } = setup(t, false)
+  await assert.rejects(engine.steer({ ...input, request: id }))
+  assert.equal(await engine.steer(input), 'refused')
+  assert.equal(
+    db.execute({ type: 'message.send', thread, request: input.request, prompt: input.prompt }),
+    input.request,
+  )
+  assert.equal(db.run(input.request).phase, 'queued')
+})
+
 test('steering rechecks approval, pause, and the runtime capability before moving a message', async (t) => {
   const { db, engine, thread, submitted, input } = setup(t, false)
   const unsupported = new Engine(db, '.')

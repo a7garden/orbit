@@ -11,7 +11,7 @@ import {
 } from './shared/preferences.ts'
 import { autoIcon } from './shared/identity.ts'
 import { proposalGuide, parseOffers, mainRole, legacyRole } from './plugins/bots/offers.ts'
-import type { BotOffer, Direction, Steering } from './shared/model.ts'
+import type { BotOffer, Direction, DirectionResult, Steering } from './shared/model.ts'
 import { nativeToolNote } from './server/tools.ts'
 import { AgentJobs } from './server/agent-jobs.ts'
 import { EventHub } from './server/events.ts'
@@ -312,7 +312,14 @@ export class Workspace {
       ).map(({ steering, ...message }) => {
         if (!steering) return { ...message, directions: undefined }
         const directions: Direction[] = JSON.parse(steering)
-        return { ...message, directions: directions.map(({ prompt, status }) => ({ prompt, status })) }
+        return {
+          ...message,
+          directions: directions.map(({ prompt, status, priorReply }) => ({
+            prompt,
+            status,
+            ...(priorReply && { priorReply }),
+          })),
+        }
       }),
     }
   }
@@ -763,6 +770,16 @@ export class Workspace {
       !policy.approve
     )
   }
+  // A draft keeps its request ID across a reload. If a steer response was lost,
+  // Enter must not turn the same draft into a second, queued run.
+  #usedDirection(thread: string, request: string) {
+    return this.#db
+      .prepare(
+        `SELECT 1 FROM runs WHERE thread=? AND steering IS NOT NULL AND instr(steering,?)
+      AND EXISTS (SELECT 1 FROM json_each(steering) d WHERE json_extract(d.value,'$.request')=? AND json_extract(d.value,'$.status') <> 'refused') LIMIT 1`,
+      )
+      .get(thread, request, request)
+  }
   reserveDirection(input: Steering) {
     return this.#transaction(() => {
       const run = this.run(input.id)
@@ -770,6 +787,8 @@ export class Workspace {
       if (
         input.thread !== run.thread ||
         previous.some((row) => row.request === input.request) ||
+        this.#usedDirection(run.thread, input.request) ||
+        this.#db.prepare('SELECT 1 FROM runs WHERE id=?').get(input.request) ||
         !this.allowsSteering(run)
       )
         throw new InputError('현재 실행에는 추가 지시를 보낼 수 없습니다.')
@@ -807,6 +826,17 @@ export class Workspace {
     const row = directions.find((item) => item.request === request)
     if (!row || row.status !== 'unconfirmed') return
     row.status = accepted ? 'accepted' : 'refused'
+    this.#write('UPDATE runs SET steering=? WHERE id=?', JSON.stringify(directions), id)
+  }
+  settleDirections(id: string, results: DirectionResult[]) {
+    const directions = this.run(id).directions
+    if (!directions) return
+    for (const result of results) {
+      const row = directions.find((d) => d.request === result.request)
+      if (!row || row.status === 'refused' || row.status === 'unanswered') continue
+      row.status = result.status
+      if (result.priorReply) row.priorReply = result.priorReply
+    }
     this.#write('UPDATE runs SET steering=? WHERE id=?', JSON.stringify(directions), id)
   }
   recordActivity(id: string, activity: Run['activity']) {
@@ -1456,6 +1486,8 @@ export class Workspace {
           return this.#enqueue(c.request, c.thread, c.prompt, now, undefined, undefined, undefined, parent)
         }
         case 'message.send': {
+          if (this.#usedDirection(c.thread, c.request))
+            throw new InputError('이미 추가 지시로 접수된 요청입니다. 실행 기록을 확인하세요.')
           const target = this.target(c.thread)
           const room = target.kind === 'room'
           if (!room && (c.recipients || c.roomRevision)) throw new InputError('단체방을 확인하세요.')

@@ -33,6 +33,7 @@ export interface AgentRuntime {
   read(session: string): Promise<{
     state: 'working' | 'idle'
     failure?: string
+    directions?: import('../shared/model.ts').DirectionResult[]
     answers: { requestId: string; text: string }[]
     stats?: SessionUsage
     quota?: AccountUsage

@@ -40,7 +40,12 @@ export type Direction = {
   request: string
   prompt: string
   queued?: string
-  status: 'unconfirmed' | 'accepted' | 'refused'
+  status: 'unconfirmed' | 'accepted' | 'refused' | 'unanswered'
+  // Only present when Durable completed an answer before placing this input.
+  priorReply?: string
+}
+export type DirectionResult = Pick<Direction, 'request' | 'priorReply'> & {
+  status: Exclude<Direction['status'], 'unconfirmed'>
 }
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 export const schedule = z.discriminatedUnion('kind', [

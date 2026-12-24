@@ -28,7 +28,7 @@ test(
     const run = crypto.randomUUID()
     const request = crypto.randomUUID()
     const ready = Promise.withResolvers<void>()
-    await pi.send(session, run, 'first', preview.dir, undefined, false, 0, false, [], undefined, {
+    await pi.send(session, run, '작업 목록 예시', preview.dir, undefined, false, 0, false, [], undefined, {
       onSteerable: ready.resolve,
     })
     const complete = new Response(pi.progress(run)).text()
@@ -42,13 +42,18 @@ test(
     assert.equal(await pi.steer(run, crypto.randomUUID(), 'too late'), false)
     const result = await pi.read(session)
     assert.equal(result.answers[0]?.requestId, run)
+    assert.equal(result.directions?.[0]?.status, 'accepted')
+    assert.match(result.directions?.[0]?.priorReply ?? '', /예시 작성/)
+    assert.doesNotMatch(result.answers[0].text, /예시 작성/)
     assert.equal(prompts.length, 2)
     assert.match(JSON.stringify(prompts[1]), /adjust course/)
     await pi.send(session, run, '', preview.dir, undefined, false, 0, true, [], undefined, {
       steerRequests: [request],
     })
     await new Response(pi.progress(run)).text()
-    assert.deepEqual((await pi.read(session)).answers, result.answers)
+    const recovered = await pi.read(session)
+    assert.deepEqual(recovered.answers, result.answers)
+    assert.deepEqual(recovered.directions, result.directions)
     assert.equal(prompts.length, 2)
   },
 )
