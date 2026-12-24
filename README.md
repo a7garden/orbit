@@ -1,190 +1,80 @@
-# orbit
+<p align="center">
+  <img src="public/axis.png" width="80" height="80" alt="">
+</p>
+<h1 align="center">Orbit</h1>
+<p align="center"><strong>A local workspace for your coding agents.</strong><br>
+Open a project once. Keep its conversations, terminals, browser tabs and boards together.</p>
+<p align="center">
+  <a href="https://github.com/a7garden/orbit/releases/latest">Download for Windows</a> &nbsp;·&nbsp;
+  <a href="#try-orbit">Try the demo</a> &nbsp;·&nbsp;
+  <a href="#design-influences">Design influences</a> &nbsp;·&nbsp;
+  <a href="README.ko.md">한국어 안내</a>
+</p>
 
-Mac·Windows 앱 또는 로컬 웹에서 사용하는 개인용 에이전트 워크스페이스다. 봇은 한 대화를 이어 쓰고, 프로젝트에서는 같은 폴더에 대화를 여러 개 열 수 있다. Mac 앱과 웹, CLI는 같은 호스트와 SQLite 기록을 본다. 원본 폴더를 옮기거나 Git worktree를 만들지 않는다.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark.webp">
+  <img src="docs/images/light.webp" width="100%" alt="Orbit chat in the Moonlight workspace, showing a chart of time spent on planning, development and testing, followed by a proposed research agent awaiting approval.">
+</picture>
 
-## 설치된 Mac에서 사용
+<p align="center"><sub>Moonlight, a sample game project. Captured in Orbit’s local preview with a simulated model. &nbsp; <a href="docs/images/light.webp">Light</a> · <a href="docs/images/dark.webp">Dark</a></sub></p>
 
-자동 배포를 등록하면 이 Mac과 개인 Gitea의 `main`이 일치할 때 웹·호스트·Mac 앱·CLI를 함께 갱신한다. 작업 중이거나 브라우저·터미널이 연결돼 있으면 기다린다. 초안이 남은 창은 메시지를 보내거나 지운 뒤 갱신한다. **설정 → 일반 → 업데이트 및 버전 관리**에서 설치 버전과 최근 점검 결과를 보고, 이 기기에서 앱을 자동으로 다시 열지 선택한다. **세부 정보**에서 자동 배포 등록과 대상 커밋을 확인한다. **상태 확인**은 저장된 결과를 다시 읽는다. 호스트에서 새 점검을 시작하려면 `orbit update`, 결과를 보려면 `orbit updates`를 사용한다. [등록과 복구](docs/host.md#자동-배포와-앱-업데이트)
+## One folder, several conversations
 
-`orbit`을 실행하거나 응용 프로그램에서 orbit을 연다. `orbit url`은 이 Mac과 설정된 웹·Tailscale 주소를 표시한다. Mac Studio의 [Orbit 웹](https://orbit.a7garden.com/)은 Cloudflare Access에서 소유자 인증 후 접속한다. [원격 연결과 복구](docs/host.md#상시-실행과-원격-웹) `orbit doctor`는 로컬 설치 및 Cua 권한을, `orbit state`는 호스트 연결을 확인한다. 이미 로그인한 Mac의 Pi를 쓰는 `pi` 모드에서는 별도 모델 설정이 필요 없다. 봇마다 대화가 분리되지만 같은 계정의 사용량을 쓴다.
+Point Orbit at a folder you already use. Ask one agent to investigate a bug and another to plan the next release. Each conversation has its own history. Both see the same files: Orbit doesn’t move your project or create a Git worktree for each chat. Coordinate edits when agents work on the same files.
 
-**홈**은 폴더를 연결하지 않고 일상적인 질문이나 초안을 다루는 기본 프로젝트다. 새 세션의 작업 위치를 지정하지 않으면 홈을 사용한다. 홈 대화는 각자 대화 기록을 갖고 호스트 데이터 폴더 아래의 `home/`을 공유한다. 파일도 분리하려면 **개인 세션 · 전용 폴더**를 선택한다. 기존에 ‘홈’이라는 프로젝트가 있으면 새 홈에 번호를 붙인다.
+- **Switch between chat and terminal.** The built-in Orbit agent uses the same Pi session in both. External CLIs such as Claude Code and Codex keep their own history.
+- **Review work before it runs.** Give a recurring task to a bot, choose whether it needs approval, and review pending requests in the inbox.
+- **Keep the result in the project.** Turn a checklist into a board, reopen a browser tab, or build a small [project app](docs/app-platform.md) from a [working example](examples/tally.orbit.json).
 
-새 작업 공간의 기본 봇 이름은 **오빗**(영문 UI: **Orbit**)이다. 시작 안내에서 화면 모드, 기본 엔진과 앱 제어 도구를 고른 다음 메인 봇과 대화하거나 기존 폴더를 연결한다. **설정 → 세션 및 실행 방식**에서 호스트 기본값을, **봇 설정**에서 개별 선택을 바꾼다. [엔진별 실행 범위와 권한](docs/host.md#대화-엔진과-mac-앱-제어) Mac 앱에서 폴더를 직접 선택할 수 있으며, 웹에서는 호스트 Mac의 경로를 입력한다. 일반 대화에 손쉬운 사용과 화면 기록 권한은 필요하지 않다. **설정 → 권한 및 보안**에서 나중에 연결해도 된다.
+| [Project board](docs/images/board.webp) | [Approval inbox](docs/images/inbox.webp) |
+| :--- | :--- |
+| [![Moonlight tasks grouped into to do, in progress and done](docs/images/board.webp)](docs/images/board.webp) | [![A daily report waiting for approval in the inbox](docs/images/inbox.webp)](docs/images/inbox.webp) |
+| [Usage by agent](docs/images/usage.webp) | [Appearance and accessibility](docs/images/appearance.webp) |
+| [![Sample token usage by agent and account limits](docs/images/usage.webp)](docs/images/usage.webp) | [![Light and dark themes, zoom and sidebar preferences](docs/images/appearance.webp)](docs/images/appearance.webp) |
 
-### 대화에서 시작하기
+## Try Orbit
 
-- 메인 봇에 “시장 조사와 글 교정을 맡을 봇 두 개를 제안해 줘”라고 요청한다. 카드마다 이름·역할·작업 위치·아이콘을 확인하고 필요한 것만 만든다. 봇과 프로젝트에는 기본 아이콘이 자동으로 지정된다.
-- 왼쪽 액티비티 바에서 **작업 영역**과 **활동**을 전환해도 현재 대화는 유지된다. 선택한 아이콘을 다시 누르면 옆 목록만 접힌다. 작업 기록·자동화·사용량을 열면 목록이 잠시 숨겨진다. **활동**에서 받은함, 확인 요청, 읽지 않은 보고와 진행 중인 일을 확인한다.
-- **봇**을 접으면 확인 필요·읽지 않음·실행 중 순으로 아바타가 표시된다. 옆으로 스크롤하거나 휠로 이동하고 아이콘을 누르면 목록을 펼치지 않고 대화를 연다. 프로젝트 아래에서도 해당 대화를 바로 열 수 있다.
-- **스레드**에는 열린 대화 탭의 새 세션과 진행·대기 중인 일이 표시된다. 답변이 끝난 탭은 **완료**를 펼쳐 확인한다. 사이드바에서 우클릭해 **세션 닫기**를 선택하면 이 창에서 해당 대화와 연결된 터미널·브라우저 탭이 함께 닫힌다. 진행 중인 에이전트 작업과 전송한 대화 기록은 유지된다. 첫 메시지를 보내기 전에는 임시 세션이므로 탭을 닫거나 앱을 다시 열면 목록에 남지 않는다. 봇·프로젝트나 빠른 이동에서 다시 열 수 있다. **새 세션**은 기존 봇의 대화를 지우지 않고 독립된 대화를 만든다. 프로젝트 폴더를 공유해도 대화 기록은 별개다. 프로젝트의 **새 대화**는 이름 입력 없이 바로 연다. 상단 **+ → 이름과 열기 방식 지정…**에서 이름이나 채팅·터미널을 미리 지정할 수 있다. 대화 탭을 두 번 클릭하면 이름을 바꾼다. **설정 → 세션 및 실행 방식 → 첫 메시지로 세션 이름 짓기**를 켜면 직접 이름을 정하지 않은 대화는 AI가 첫 요청을 요약해 제목을 붙인다. Orbit은 첫 답변 후 같은 모델에 첫 요청의 텍스트만 최대 2,000자 보내며, 추가 호출 1회에 사용량이 발생할 수 있다. CLI 엔진은 첫 답변에 제목을 함께 요청한다. 제목 생성에 실패하면 첫 요청의 앞부분을 유지한다. 새 설치에서는 기본으로 켜며, 기존 설정은 유지한다.
-- 입력창의 **+ → 이미지 첨부**로 이미지를 고르거나, 문장 중간에 커서를 두고 붙여넣는다(Ctrl+V, Mac은 ⌘V도 지원). 이미지를 끌어 놓아도 된다. 본문의 `[이미지 #1]`과 위쪽 미리보기 번호가 연결된다. 미리보기를 누르면 크게 보고, ×로 내용과 표시를 함께 뺀다. PNG·JPEG·WebP를 한 장당 최대 20MB, 메시지당 4장까지 받는다. 이미지 입력을 지원하는 Orbit의 Pi 모델이 필요하다.
-- **+ → 텍스트 파일 첨부**는 파일 내용을 메시지에 포함한다. UTF-8 텍스트 파일은 최대 5개, 파일 이름·내용·메시지를 합쳐 12,000자까지 보낸다. 파일 이름을 눌러 내용을 확인한다. 이미지와 텍스트는 전송 후 대화 기록에 남고 단체방에서는 함께 공유된다. **코드 블록 삽입**은 선택한 글을 감싸거나 빈 블록에 커서를 놓는다.
-- 전송 버튼 옆의 모델 이름을 눌러 모델을 선택한다. 목록 아래 슬라이더에서 해당 모델이 지원하는 추론 단계를 고르거나 ‘기본’으로 되돌린다. 선택 창을 닫을 때 변경 사항을 한 번에 저장한다. 설정은 해당 대화의 다음 요청부터 적용되고 Pi의 전역 설정은 바뀌지 않는다. 원형 표시에 마우스를 올리면 컨텍스트 사용량과 한도가 나타난다. 누르면 현재 사용량과 누적 토큰을 구분해서 볼 수 있다. 모델을 바꾸면 새 응답이 오기 전까지 이전 모델의 사용량을 새 한도에 합산하지 않는다.
-- Mac에서 봇이 직접 클릭하거나 입력해야 할 때만 **+ → 앱 조작 요청**에서 대상 앱을 지정한다. 예를 들어 계산기를 고르고 “125 × 8을 계산해 줘”라고 보낸 뒤 실행을 승인한다. 대상은 이번 메시지에만 적용되며 ×로 해제할 수 있다. 일반 대화에는 지정할 필요가 없다.
-- 입력창에서 `/`를 누르면 명령 목록이 열린다. `/threads`는 현재 대화를 유지하고 사이드바의 스레드 검색을 연다. `/new`, `/terminal`, `/browser`는 각각 현재 탭을 독립된 새 세션으로 교체하거나, 터미널 또는 브라우저를 연다. 로컬 Pi에서는 `/model`, `/usage`, Pi가 제공한 스킬과 프롬프트도 선택할 수 있다.
-- **설정 → 세션 및 실행 방식**에서 새 세션의 기본값을 채팅 또는 터미널로 정한다. 기존 세션은 마지막 방식으로 열거나, 기본값을 따르거나, 열 때마다 선택할 수 있다. 봇·대화별 지정이 프로젝트와 호스트 기본값보다 우선한다. Orbit은 `⌘⇧J`로 전환해도 같은 대화가 이어진다. Claude Code·Codex·Pi CLI 등은 터미널에서 각 프로그램의 원래 대화형 화면을 연다. Orbit 채팅과 CLI의 기록은 별개다.
-- **설정 → Pi 및 모델**에서 Intelligence UI와 사용 한도 초기화 후 자동 이어가기를 설정한다. 차트, 체크리스트, 선택지, 비교표, 계산기는 허용된 형식만 표시한다. 선택한 답은 초안에 들어가며 자동 전송되지 않는다.
-- **시작 안내 → 작업 환경**과 **설정 → 터미널**에서 Ghostty·Kitty 모양, 셸 프롬프트, 호환되는 Herdr 분할 창 단축키를 자동으로 찾는다. 모양·키는 기기에 저장하고 프롬프트는 동의 후 [로컬 셸](docs/host.md#로컬-셸과-windows)에서 불러온다. **설정 → 키보드 단축키**에서 명령이나 키를 검색하고 개별 변경·해제·복원할 수 있다.
-- **설정 → 채팅 및 입력 → 다음 메시지 자동 제안**에서 추천을 켜거나 끈다. 기기에서 질문과 답변의 주제, 남은 작업, 파일 이름을 바탕으로 후속 질문을 제안한다. 모델을 추가 호출하지 않는다. 빈 입력란에 회색으로 표시된 제안은 Tab으로 초안에 넣고 별도로 전송한다.
-
-### 설정과 검색
-
-- `⌘,`로 설정을 열어 설정 이름이나 키워드로 찾는다. 항목을 고르면 해당 설정으로 이동한다. `⌘F`는 현재 대화나 설정에서, `⌘⇧F`는 전체 대화와 프로젝트에서 검색한다. 검색 결과를 열면 해당 메시지로 이동한다. 키는 **키보드 단축키**에서 바꿀 수 있다. 웹에서 macOS 외의 기기는 Ctrl을 사용한다.
-- 글꼴, 크기, 입력 키, 사이드바, 터미널과 브라우저 표시, 알림은 기기별이다. **채팅 및 입력**의 빠른 명령은 `/내:이름`으로 초안에 넣는다. 빈 입력창에서 `⌘⇧P`로 명령 메뉴를 열고 닫는다. `⌘⇧Y`는 새 터미널 세션, `⌘⇧D`는 봇 실행 현황을 연다.
-- 알림은 기본 꺼짐이다. 설치한 Mac 앱의 **알림 → Mac 앱 종료 후에도 작업 알림 받기**를 켜면 호스트가 실행되는 동안 대화 내용 없이 알림을 받는다. 웹 알림은 창이 연결되어 있어야 한다. **일반** 또는 **고급 및 진단**에서 호스트 업데이트 후 이 기기의 앱을 다시 열 시점을 미룰 수 있다.
-- 완료한 답변의 **위임**에서 같은 프로젝트의 다른 봇에게 전달할 내용을 작성한다. 이전 대화 전체를 보내지 않는다. 받은함에서 승인해야 실행된다. **봇 및 작업 위임**에서 동시 실행, 깊이와 유휴 워커 유지 시간을 설정한다.
-- **권한 및 보안**에서 도구 범위를 줄이고 **스킬 및 MCP**에서 프로젝트가 등록한 서버와 도구 노출을 검토한다. 신뢰하는 로컬 서버에서 직접 노출한 읽기 전용 도구는 봇과 인수를 확인해 한 번만 허용한다. **사용량**은 Pi의 모델별 누적 통계이며 과금 명세가 아니다.
-- 대화와 자동화는 보관함에서 복원한다. 작업 페이지를 삭제하면 보관함으로 이동하며 영구 삭제는 별도 확인이 필요하다. 프로젝트를 사이드바에서 숨겨도 원본 폴더는 바뀌지 않는다. **데이터 및 백업**에서 대화 JSON을 내보내거나 호스트 백업을 만든다. [저장 범위와 복원 절차](docs/host.md#설정-백업과-복원)를 먼저 확인한다.
-
-Mac 앱은 호스트를 설치할 수 있는 번들을 포함한다. 기존 Pi 로그인, Chrome 및 공식 Cua Driver 앱은 시스템 설치본을 사용한다. [설치 및 복구 절차](docs/host.md)를 참고한다.
-
-## Windows에서 실행
-
-**Windows x64 설치본**: [비공개 GitHub Releases](https://github.com/a7garden/orbit/releases/latest)에서 `Orbit-*-x64.exe`를 받는다. Node는 포함되며 Pi 로그인, Chrome, [Cua Driver](https://cua.ai/docs/cua-driver)는 별도다. 창을 닫으면 트레이에서 계속 실행된다. 자동 시작과 종료는 트레이 메뉴에서 선택한다. 업데이트 감지는 GitHub CLI 로그인이 필요하다. [배포와 업데이트](docs/windows.md)
-
-**소스 실행**
-
-Node 26.15.x와 npm이 설치된 PowerShell에서 저장소 폴더로 이동한다. `npm ci`, `npm run build`, `npm run start:windows` 순으로 실행한다. 호스트가 기본 브라우저에서 `http://127.0.0.1:47821/`을 연다. 종료하려면 PowerShell에서 Ctrl+C를 누른다. 프로젝트는 `C:\Work\Demo`처럼 로컬 드라이브의 전체 경로로 연결한다. 내장 브라우저 탭에는 별도 Chrome 설치가 필요하다.
-
-Windows 앱과 소스 호스트는 동시에 실행하지 않는다. 트레이와 작업 중 잠자기 방지는 Windows 설치본에서 제공한다. [플랫폼별 실행과 로컬 셸](docs/host.md#로컬-셸과-windows)
-
-## 소스에서 실행
-
-macOS Apple Silicon, Node 26.15.x, npm, Xcode가 기준이다. npm 스크립트는 저장소에 설치한 Node 26.15.1을 사용한다. 시스템 Node를 교체할 필요가 없다.
+The preview uses a temporary database and a local test model. It doesn’t need a model account. The interface currently uses Korean.
 
 ```sh
+git clone https://github.com/a7garden/orbit.git
+cd orbit
 npm ci
 npm run build
-npm run build:mac
-npm run preview:mac -- --port 47822
+npm run preview -- --port 47822
 ```
 
-- **미리보기**: 마지막 명령은 임시 폴더의 Pi Durable과 고정 응답을 보내는 로컬 테스트 모델, Mac 앱을 시작한다. 실제 모델을 부르지 않는다. 브라우저는 실제 Chrome이므로 테스트용 정보만 사용한다. 서버를 종료하면 미리보기 데이터가 사라진다. Mac 앱 없이 보려면 `npm run preview -- --port 47822`.
-- **관리 전용**: `npm start`. 브라우저에서 http://127.0.0.1:47821/ 을 연다. 봇, 지침, 자동화를 저장하지만 메시지나 예약 업무를 실행하지 않는다.
-- **Pi Durable**: `npm start -- --pi --desktop`. 기본 설정에서 새 봇·프로젝트 대화·단체방은 `@earendil-works/pi-durable`로 실행한다. Pi SDK로 기존 로그인과 모델 설정을 사용하고, 이전 SDK 세션은 원본 그대로 이어간다. 기본 실행에는 Pi CLI가 필요 없다. Mac 앱을 닫아도 호스트는 계속 실행된다. 수동 호스트는 터미널에서 Ctrl+C로 종료한다.
-- **다른 포트**: `--port 47822`. 실행 중인 호스트에 Mac 앱만 연결하려면 `open -n .build/orbit.app --args --port 47822`. 호스트를 중복 실행하지 않는다.
-- **로컬 진단**: `npm run --silent cli -- doctor`. Pi Durable과 SDK 설치, Chrome, Cua Driver 버전과 macOS 권한을 확인한다. 로그인 여부는 검사하지 않는다.
+Use **Node.js 26.15.x** and npm. Open [localhost on port 47822](http://127.0.0.1:47822/), choose **오빗** in the sidebar and send `이번 주 작업 시간을 차트로 보여줘`. The preview returns a sample chart. Stop it with **Ctrl+C** to discard the session. Browser tabs use a real Chrome installation, so keep personal accounts out of the demo.
 
-## 처음 할 일
+### Use your own projects
 
-1. 사이드바에서 **그룹 추가**로 그룹을 만든다. 그룹을 열어 하위 그룹과 Mac의 기존 폴더를 연결한다. 프로젝트 이름을 다른 그룹 이름 위로 끌어 놓으면 소속이 바뀐다. **그룹 밖으로 이동**에 놓으면 최상위로 돌아간다. 홈 프로젝트는 이동할 수 없다. 설정 → 지침과 규칙 → 공유 규칙에서 여러 프로젝트에 공통으로 쓸 지침을 만든다.
-2. 봇 옆 +로 이름과 역할을 적는다. 특정 프로젝트에 배정하거나 전용 폴더를 쓴다. 다른 폴더로 이동해 기존 세션의 문맥을 섞지 않도록 작업 위치는 생성 후 고정한다. 이름과 역할은 바꿀 수 있다.
-3. Orbit 엔진의 대화 터미널은 채팅과 같은 세션을 사용한다. Pi Env PTY에서 `orbit chat` 클라이언트를 실행한다. `/exit`로 빠져나온다.
-4. 자동화에서 담당 봇, 업무 지시, 한국 시간 기준 일정과 실행 전 승인 여부를 설정한다. 승인 요청은 받은함에서 정확한 지시와 지침을 검토한다. 결과와 실패는 받은함 및 작업 기록에서 확인한다. 직접 실행도 같은 승인 규칙을 따른다.
-5. 답변의 웹 링크를 누르면 내장 브라우저와 시스템 브라우저 중에서 선택한다. **설정 → 브라우저 → 답변의 웹 링크**에서 기본 동작을 바꿀 수 있다. 호스트에서 브라우저 제어가 허용된 대화를 열어 두면 Pi도 `browser ID open URL`로 해당 대화의 내장 탭을 열 수 있다. 브라우저를 열면 대화별 Chrome 프로필이 시작된다. 연결 중에는 별도 승인 없이 Pi에 현재 웹 페이지의 제목·링크·버튼 확인, 링크·버튼 클릭, 스크롤을 요청할 수 있다. 글자는 직접 입력한다. 채팅으로 전환해도 연결은 유지된다. 통신이 잠시 끊기면 마지막 화면과 입력 중인 주소·검색어를 유지한 채 자동으로 다시 연결한다. 연결 중에는 페이지 조작을 막고 입력을 재전송하지 않는다. 15초가 지나면 **지금 다시 연결**을 누를 수 있다. 브라우저 작업 탭이나 마지막 웹 탭의 **×**를 누르면 페이지 조작이 중단된다. 닫은 뒤 2분 안에 같은 대화에서 브라우저를 다시 열면 기존 탭으로 돌아간다. 이후 호스트가 브라우저를 자동으로 닫아도 로그인 정보는 남는다. 쿠키와 사이트 데이터는 호스트의 **설정 → 브라우저 → 이 대화의 브라우저 데이터**에서 지운다. 새 탭 열기까지 막으려면 프로젝트·대화의 브라우저 제어를 끈다. 단체방과 차단한 사이트에서는 직접 조작만 가능하다. **설정 → 브라우저 → 기본 검색 엔진**에서 이 기기의 주소창과 새 탭 검색에 사용할 Google, 네이버, DuckDuckGo, Bing, Brave Search 중 하나를 선택한다.
+| Platform | Start here |
+| :--- | :--- |
+| **Windows x64** | Get `Orbit-…-x64.exe` and `SHA256SUMS` from [Releases](https://github.com/a7garden/orbit/releases/latest). The installer includes Node and is currently unsigned. [Setup and updates](docs/windows.md) |
+| **macOS · Apple silicon** | With Xcode installed, run `npm run build:mac` after the web build, then `npm start -- --pi --desktop`. [Mac setup](README.ko.md#소스에서-실행) |
+| **Local web** | Run `npm start -- --pi` and open [127.0.0.1:47821](http://127.0.0.1:47821/). Use plain `npm start` to manage the workspace without running agents. |
 
-## 프로젝트 플러그인
+For real conversations, configure [Pi](https://github.com/earendil-works/pi/tree/main/packages/coding-agent) or sign in to a supported CLI on the host. Chrome is optional for browser tabs; [Cua Driver](https://cua.ai/docs/cua-driver) is optional for native app control.
 
-[Plugin SDK 1](docs/plugin-sdk.md)의 양식 편집기나 JSON으로 입력 필드, 목록·카드·표, 검색·필터와 빠른 작업을 정의하고, 재빌드 없이 프로젝트에서 미리 보고 설치할 수 있다. `orbit plugin init checks checks.json`으로 시작한다. 봇의 항목 편집은 패키지와 프로젝트 양쪽에서 허용해야 한다.
+> [!IMPORTANT]
+> Orbit stores its database and sessions under `~/.orbit`. Local storage doesn’t make model requests offline: your chosen provider receives the content needed for each request. The project shell runs with your user permissions, independently of bot approvals. Use trusted folders and keep the local port off the public internet.
 
-## 내장 플러그인
+## Design influences
 
-`orbit plugins`로 호스트가 제공하는 화면·사이드바·패널·프로젝트 앱·객체 종류·소켓·에이전트 도구 목록을 조회한다. 프로젝트에 설치한 앱은 `orbit apps PROJECT`, 작업물 검색은 `orbit things PROJECT [QUERY]`, 가능한 동작과 입력 스키마는 `orbit thing actions ID`로 확인한다. [조회·편집 예시](docs/project-apps.md#작업물-검색과-조작) [아키텍처와 기능 추가 절차](docs/architecture.md)
+**[Orca](https://github.com/stablyai/orca) — the workspace.** The left rail, right-hand inspector and settings layout take cues from Orca. In Orbit, the folder stays fixed while you switch between agents and conversations. See the [sidebar](web/rail.css) and [settings](web/preferences.css) implementations.
 
-## 프로젝트 앱과 작업 페이지
+**[Pi Roam](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/apps.md) — the distinction between an app and its work.** A board is a capability; *Moonlight’s release board* is a particular piece of work. That distinction lets a project have two boards with independent data. [How Orbit implements it](docs/project-apps.md#roam과의-차이).
 
-**앱 추가**에서 에이전트에게 필요한 앱을 설명하거나 기존 앱 아이콘을 선택한다. 미리 제공하는 앱과 직접 만든 앱은 같은 보관함에 있다. 다른 프로젝트에서 쓰는 앱은 아이콘 아래에 프로젝트 이름이 표시된다. **맞춤 설치 → 설치안 만들기**로 이 프로젝트의 설정을 제안받거나 **그대로 설치**해 빈 데이터로 시작한다. [서버 작업과 에이전트 대화를 포함한 앱 예제](examples/tally.orbit.json)는 **앱 패키지 가져오기**에서 연다. 앱 아이콘과 이름을 바꾸거나 **앱 관리**에서 수정을 요청할 수 있다. [앱 만들기·버전 복구·서버 확장](docs/app-platform.md)
+**[Pi](https://github.com/earendil-works/pi) — the runtime.** Orbit uses Pi Durable for the built-in agent. The [host](server/durable.ts) keeps the session alive independently of the chat view. Agent marks in `public/agents` include [LobeHub icons](https://github.com/lobehub/lobe-icons) under their [MIT license](public/agents/LICENSE).
 
-프로젝트 홈의 **앱 편집** 또는 앱 아이콘 우클릭으로 이 프로젝트의 앱을 휴지통에 옮긴다. 앱을 다시 설치하지 않고 **휴지통 → 복구**로 기록까지 되살릴 수 있다. 새 설치 목록에서 지울 때는 **앱 추가 → 앱 선택 → 앱 목록에서 삭제**를 쓴다. [자동 실행 검사, 마켓 연결, TypeScript 패키지 개발](docs/app-platform.md#자동-검사와-오류-수정)
+## Development
 
-프로젝트 홈에는 **프로젝트 앱**과 **대화와 봇**이 있다. 예를 들어 메인 봇에게 “Moonlight 프로젝트에 점검 목록 앱을 만들어 줘”라고 요청한다. 답변의 **앱 미리보기**에서 직접 사용해 보고 **추가하고 열기**를 눌러야 프로젝트에 저장된다. 미리보기 입력은 복사되지 않는다. [대화에서 만드는 앱과 실제 서비스 연동의 차이](docs/plugin-sdk.md#대화에서-앱-제안-받기)
-
-**앱 추가**를 눌러 작업 보드, 프로젝트 대화 목록, 최근 작업, 변경 검토를 연다. 앱은 기능을 제공하고, 각 페이지에는 고유 주소와 독립된 상태가 있다. 보드에 항목을 입력하고 상태를 선택해 이동한다. 변경 검토는 대상 대화를 고르고 **대화로 보내기**를 눌러야 실행된다.
-
-프로젝트 오른쪽 위 설정 버튼은 모달을 연다. **일반 → 정보와 지침 편집**에서 그룹과 지침을, **권한**에서 파일·터미널·앱 접근을 관리한다. 상단 경로에서 상위 그룹으로 바로 이동한다. 그룹 설정에서 상위 그룹을 바꿀 수 있다. 그룹 우측 패널은 하위 프로젝트의 최근 대화·공유 지침·작업 기록을 표시한다. 브라우저와 터미널은 작업 탭에서 연다. [앱 등록, CLI, API와 실행 경계](docs/project-apps.md)
-
-봇이 프로젝트 앱의 화면 데이터를 읽도록 하려면 프로젝트 **설정 → 권한 → 봇의 앱 접근 권한**을 **조회만**으로 설정한다. 페이지와 보드 편집까지 맡기려면 **조회 및 편집**을 선택한다. 기본값은 **허용 안 함**이다. [조회·편집 범위와 권한 회수](docs/project-apps.md#봇의-작업-페이지-권한)
-
-## 봇 단체 채팅방
-
-1. 사이드바의 **새 단체방** 또는 입력창의 `/room`을 선택한다. 봇이 하나뿐이면 먼저 봇을 추가한다. 봇을 2~6개 선택하고 방 이름을 정한다. 이름을 비우면 참여 봇 이름을 쓴다.
-2. “이번 주 출시 전에 확인할 사항을 각자 하나씩 짚어 줘”처럼 묻는다. 참여 봇이 선택한 순서로 앞선 답변을 참고해 한 번씩 답한다. 일시 정지되거나 보관된 봇은 전체 질문에서 빠진다. 응답할 봇 수만큼 Pi 요청이 발생한다.
-3. 일부 봇만 답하게 하려면 입력창의 **@ 전체**를 누르거나 `@기획자 @게임 QA 출시 조건을 정리해 줘`처럼 이름 뒤에 공백을 둔다. **@는 답할 봇만 지정하며 비공개 메시지가 아니다.** 뒤에 참여한 봇도 이 방의 최근 기록을 참고한다. 비공개 요청은 개인 대화를 쓴다.
-4. 방 상단에서 이름과 참여 봇을 변경한다. 선택한 순서가 발언 순서다. 중단 버튼은 이번 질문의 진행 중인 답과 아직 시작하지 않은 답을 중단하며, 완료된 답과 다음 질문은 남긴다. 단체방을 보관해도 기록은 삭제되지 않는다. **설정 → 보관함**에서 복원한다.
-5. 방마다 봇별로 독립된 세션과 사용량 기록이 있다. 그룹 대화는 전체 지침과 각 봇의 역할·모델을 사용하되, 개인 대화 기록과 프로젝트 폴더를 연결하지 않는다. 파일 작업과 Mac 조작은 개별 봇에 요청한다.
-
-## 외부 에이전트
-
-**프로젝트 → 설정 → 에이전트**에서 Pi CLI, Claude Code, Codex에 [검토 요청을 위임](docs/adapters.md)한다. 요청만으로 실행하지 않는다. 호스트 터미널에서 검토한 요청을 시작하고 Orbit에서 상태·최종 답변을 확인한다.
-
-## 이벤트와 변경 이력
-
-[프로젝트 이벤트](docs/events.md)로 특정 항목이 바뀌었을 때 담당 봇에게 후속 검토를 요청하거나 다른 앱에 기록할 수 있다. `orbit audit PROJECT`로 변경 이력을 보고 `orbit rules PROJECT`로 연결된 규칙을 확인한다.
-
-## 프로젝트 작업 영역
-
-프로젝트 홈, 앱 페이지, 대화, 터미널, 브라우저를 상단 탭에서 전환한다. **+**에서 아이콘 옆 에이전트를 고르면 행에 표시된 채팅, 대화 터미널 또는 CLI 터미널로 열린다. **설정 → 세션 및 실행 방식 → 에이전트별로 선택**에서 기본값을 바꿀 수 있다. 대화·프로젝트에 직접 지정한 방식이 우선한다. **+ → 터미널**은 대화와 별개인 프로젝트 로컬 셸이다. 로컬 호스트에서는 별도 설정 없이 열린다. 직접 사용을 중지한 경우에만 **허용하고 열기**로 다시 켠다. 대화 터미널의 기본값은 바뀌지 않는다. **…**에서 좌우·상하 분할과 분할 해제를 선택한다. **터미널**과 **브라우저**는 현재 프로젝트 대화에 연결한다. 홈·앱에서 열면 새 대화에 연결한다. 같은 프로젝트에서 다른 탭으로 이동해도 열린 도구 연결을 유지한다. 프로젝트를 떠나거나 새로고침하면 연결이 끊기며 로컬 셸은 자동 복원하지 않는다.
-
-탭을 작업 영역의 좌우·상하 가장자리로 끌면 두 칸으로 분할한다. 좁은 창에서는 상하로 나뉜다. 탭 우클릭으로도 분할·닫기가 가능하다. 봇 대화에는 탭 줄을 표시하지 않는다. 봇·스레드에 포인터를 올리면 현재 상태와 최근 요청이 표시된다. 아이콘은 키보드로 이동해도 툴팁을 볼 수 있다.
-
-상단 탭은 프로젝트 안에서만 보인다. 받은함, 자동화, 알림에서는 탭을 숨기고 열어 둔 작업은 유지한다. 사이드바에서 프로젝트를 다시 선택하면 마지막으로 열어 둔 탭으로 복귀한다. 같은 프로젝트를 한 번 더 누르면 홈이 열린다. 상단 **+**에서 현재 프로젝트의 새 대화를 시작하거나 기존 작업을 검색한다. 항목 오른쪽의 **옆에 열기**로 같은 프로젝트의 두 작업을 동시에 펼친다. 탭을 끌어 순서를 바꾸거나 **작업 영역 관리**에서 좌우·상하 분할, 위치 교환, 탭 이동을 선택한다. 분할선을 끌거나 화살표 키로 크기를 조절하고 더블클릭으로 균등하게 맞춘다. 좁은 화면에서는 자동으로 위아래에 배치한다.
-
-사이드바에서 봇을 우클릭하면 **봇 일시 정지** 또는 **봇 재개**를 선택할 수 있다. 일시 정지해도 이미 실행 중인 작업은 계속된다. 봇·대화·프로젝트별로 **알림 끄기**와 **알림 켜기**를 전환할 수 있다. 기기 알림이 꺼져 있다면 **기기 알림 설정…**에서 **알림 받기**도 켠다.
-
-프로젝트를 우클릭해 **사이드바에서 숨기기**를 선택하면 원본 폴더와 대화는 유지된다. 다시 보려면 사이드바 빈 곳을 우클릭해 **프로젝트 표시 설정…**을 열고 **사이드바 구성 → 프로젝트 표시**에서 해당 프로젝트를 켠다.
-
-**설정 → 모양 및 테마**에서 시스템·라이트·다크 모드를 선택하고 라이트와 다크에 각각 흑연(기본)·미드나이트·라군·자두·숲 중 하나를 지정한다. 기존에 직접 고른 색상은 유지된다. 사이드바 하단의 프로바이더 아이콘을 누르면 모델별 세션 토큰과, Codex에서 제공한 경우 계정 한도 및 갱신 시간을 확인할 수 있다. 미리보기의 한도는 예시다.
-
-Pi가 공개 진행 메시지에 `[작업 목록]`과 체크리스트를 보내면 입력창 위에 최신 목록이 표시된다. 진행 내역 표시를 끄면 목록도 숨겨진다. 미리보기에서 **작업 목록 예시**라고 보내면 완료된 목록을 확인할 수 있다.
-
-탭 순서는 이 브라우저에, 분할 배치와 비율은 프로젝트별로 저장된다. 좁은 화면에서는 탭 줄을 가로로 스크롤한다. 탭을 닫아도 대화와 페이지 데이터는 삭제되지 않는다. 대화 입력 초안은 현재 창에만 남고 새로고침하면 사라진다.
-
-## 대화와 작업 패널
-
-- 왼쪽 위 로고 옆 버튼으로 사이드바를 접거나 펼친다. 접어도 같은 자리에 버튼과 알림 표시가 남는다. 왼쪽 도구 모음에서 받은함·작업 기록·자동화·설정을 연다. 사이드바의 봇·프로젝트·스레드는 따로 접거나 스크롤할 수 있다. 프로젝트 밖 대화는 작업 탭을 만들지 않으며, 프로젝트 탭을 닫아도 대화는 삭제되지 않는다. 입력 중인 초안은 창 안에서만 유지된다. `⌘K`로 빠른 이동을 열고 다시 눌러 닫고, `⌘J`로 오른쪽 패널을 열거나 닫는다. 떠오른 창은 바깥이나 `Esc`로 닫는다. 입력을 시작한 폼은 실수로 지워지지 않도록 바깥을 눌러도 열어 둔다.
-- 프로젝트 이름 옆의 +로 같은 폴더에 새 대화를 만든다. 프로젝트 화면에서 대화 이름, 연결된 봇과 적용 지침을 관리한다. 파일 패널에서는 폴더를 이동하고 상대 경로를 복사할 수 있다. 파일 내용이나 숨김 항목, 심볼릭 링크는 표시하지 않는다.
-- 프로젝트 홈 제목 아래에 현재 브랜치, 변경 파일 수, 실행 중인 대화 수가 표시된다. 에이전트가 남기고 간 워크트리 기록이 있으면 **기록 치우기**가 `git worktree prune`으로 지워진 디렉터리의 기록만 치운다. 프로젝트 대화의 요청에는 폴더에서 직접 작업하고 워크트리나 임시 체크아웃을 만들지 않는 규칙이 붙고, 같은 프로젝트의 다른 대화가 진행 중이면 작업 트리를 바꾸는 git 명령을 피하라는 안내가 더해진다.
-- 폴더를 옮겼다면 **프로젝트 설정 → 일반 → 정보와 지침 편집**에서 호스트 폴더 경로를 새로 입력한다. 진행 중인 대화가 있으면 거부되고, 기존 대화는 새 폴더에서 이어진다. 홈 프로젝트의 경로는 바꾸지 못한다. CLI는 `orbit project status|prune ID`, `orbit project folder ID PATH`이다.
-- 봇 설정에서 캐릭터 9종 또는 심볼 18종을 고른다. 프로젝트는 폴더를 고르거나 경로를 붙이면 이름을 채우고, 저장할 때 로컬 PNG·WebP(최대 512KiB)를 찾는다. favicon, logo, 앱·Tauri 아이콘과 대표 HTML·TSX의 로컬 아이콘 링크를 확인한다. 없으면 이름을 최대 두 글자로 표시한다. 외부 주소는 가져오지 않는다. **프로젝트 설정 → 일반 → 정보와 지침 편집**에서 이미지를 직접 선택하거나 자동 찾기, 심볼·색상으로 변경할 수 있다. 직접 올린 PNG·JPEG·WebP(최대 8MB)는 프로젝트는 비율을 유지하고 봇은 가운데를 잘라 96×96 PNG로 저장한다. `project.icon` 명령은 다른 설정을 건드리지 않고 `id`의 아이콘만 바꾼다(`icon: null`은 다시 찾기).
-- 기존 Pi 모드에서는 답변이 작성되는 동안 공개 텍스트와 실행 중인 도구 이름을 볼 수 있다. 최종 답변의 코드와 표는 채팅에서 읽고 복사한다.
-
-## CLI
+The detailed guides are in Korean: [User guide](README.ko.md) · [Architecture](docs/architecture.md) · [Host and backups](docs/host.md) · [Plugin SDK](docs/plugin-sdk.md) · [Agent adapters](docs/adapters.md).
 
 ```sh
-npm run --silent cli -- agents
-npm run --silent cli -- apps PROJECT
-npm run --silent cli -- code PROJECT
-npm run --silent cli -- bots
-npm run --silent cli -- rooms
-npm run --silent cli -- room "출시 회의" <봇-ID-1> <봇-ID-2>
-npm run --silent cli -- chat <단체방-ID>
-npm run --silent cli -- send <단체방-ID> "@기획자 출시 조건을 정리해 줘"
-npm run --silent cli -- offers
-npm run --silent cli -- accept <제안-ID>
-npm run --silent cli -- dismiss <제안-ID>
-npm run --silent cli -- projects
-npm run --silent cli -- project status PROJECT
-npm run --silent cli -- project prune PROJECT
-npm run --silent cli -- project folder PROJECT /new/absolute/path
-npm run --silent cli -- chat <대화-ID>
-npm run --silent cli -- send <대화-ID> "오늘의 진행 상황을 요약해줘"
-npm run --silent cli -- automations
-npm run --silent cli -- run <자동화-ID>
-npm run --silent cli -- inbox
-npm run --silent cli -- command --json '{"type":"group.add","id":"Game Studio","parent":null,"instructions":"음소거 후 테스트"}'
+npm run check   # generated plugin metadata and TypeScript
+npm test        # unit tests
+npm run test:sdk # isolated agent sessions with a local model
 ```
 
-응답 중 보낸 일반 대화 메시지는 입력란 위 대기열에 표시된다. 연필을 눌러 **전송 보류**가 표시되면 해당 메시지와 같은 대화의 뒤따르는 메시지는 기다린다. **저장**(Enter)으로 수정본을 보내거나 **원문으로 재개**로 기존 요청을 유지한다. 휴지통으로 삭제할 수도 있다. 창을 닫아도 보류는 유지되지만 저장하지 않은 수정본은 창 안에만 남는다. 이미 시작된 요청, 승인한 요청, 자동화, 단체방과 사용 한도 재시도는 편집 대상이 아니다. 스트리밍 연결이 끊기면 마지막으로 받은 내용을 유지하고 같은 실행에 다시 연결한다.
-
-`<…>`는 실제 ID로 바꾼다. `--port`를 붙여 다른 로컬 호스트를 선택할 수 있다. 메시지·결과 등 민감한 데이터가 포함될 수 있으므로 CLI 출력과 셸 기록을 공유하지 않는다. 입력 계약은 [shared/model.ts](shared/model.ts), 경계와 복구는 [docs/host.md](docs/host.md)를 참조한다.
-
-## 검증
-
-```sh
-npm run check
-npm test
-npm run test:sdk
-node --test test/claude.integration.ts  # 설치된 Claude Code + 로컬 모의 모델 (Unix)
-npm run test:update
-npm run build
-npm run build:mac
-npm run test:mac
-npm run --silent host:plist -- --pi | plutil -lint -
-```
-
-실제 계정 검증은 별도 명령인 `npm run test:pi`로 실행한다. 도구를 끈 채 기본 모델에 짧은 요청 두 건을 보내므로 사용량이 발생한다. 임시 DB와 세션으로 첫 답변을 확인하고 엔진을 다시 열어 `orbit chat`으로 같은 세션의 이전 메시지에만 담긴 임의 코드를 기억하는지 검증한다.
-
-`node --test test/browser.integration.ts`는 설치된 Chrome과 임시 프로필, 로컬 테스트 페이지로 기본 제어와 사이트 차단, 단체방 제한, 강제 단절 후 자동 재연결과 탭 복구를 검사한다.
-
-`test:sdk`는 임시 홈과 로컬 모델로 Durable 대화 복원, 진행 표시, 중단·재개, 도구 사용과 제한, 이전 SDK 세션 재개를 검사한다. 실제 계정, 원격 기기, macOS 권한은 별도 검증 대상이다.
+For [bug reports](https://github.com/a7garden/orbit/issues), include your OS, Orbit version, how you started it and the smallest reproduction you can share. Remove private prompts, paths, tokens and session data first.

@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' && github.event.repository.private
+    if: github.ref == 'refs/heads/main' && github.repository == 'a7garden/orbit'
     permissions:
       contents: write
     runs-on: windows-latest
@@ -44,7 +44,7 @@ jobs:
       - name: Build installer from verified desktop
         working-directory: windows
         run: npm exec -- electron-builder --win nsis --x64 --prepackaged dist/win-unpacked --publish never
-      - name: Publish private installer
+      - name: Publish Windows installer and checksums
         shell: bash
         working-directory: windows/dist
         env:

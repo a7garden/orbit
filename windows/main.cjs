@@ -9,10 +9,9 @@ const {
   Tray,
   shell,
 } = require('electron')
-const { fork, execFile } = require('node:child_process')
+const { fork } = require('node:child_process')
 const { join, basename } = require('node:path')
-const { promisify } = require('node:util')
-const { repo, releases, newer } = require('./release.cjs')
+const { latestTag, releases, newer } = require('./release.cjs')
 const url = 'http://127.0.0.1:47821/'
 const root = join(process.resourcesPath, 'runtime')
 let tray, win, host, blocker, notified, checking
@@ -48,16 +47,7 @@ function menu() {
 }
 async function latest() {
   try {
-    const { stdout } = await promisify(execFile)(
-      'gh.exe',
-      ['api', 'repos/' + repo + '/releases/latest', '--jq', '.tag_name'],
-      {
-        timeout: 15000,
-        windowsHide: true,
-        env: { ...process.env, GH_HOST: 'github.com', GH_PROMPT_DISABLED: '1' },
-      },
-    )
-    const tag = stdout.trim()
+    const tag = await latestTag()
     if (!newer(app.getVersion(), tag)) return '최신 버전입니다.'
     releaseURL = releases + '/tag/' + tag
     if (tag !== notified) {
@@ -68,7 +58,7 @@ async function latest() {
     }
     return tag + ' 사용 가능 · 트레이 → 업데이트 확인에서 릴리스를 여세요.'
   } catch {
-    return '업데이트 확인 실패 · 네트워크와 GitHub CLI(gh auth login) 저장소 접근 권한을 확인하세요.'
+    return '업데이트 확인 실패 · 네트워크를 확인하거나 GitHub 릴리스 페이지를 여세요.'
   }
 }
 function check() {
