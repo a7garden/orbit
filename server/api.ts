@@ -400,12 +400,19 @@ export function createAPI(
         remote: c.req.header('Host') !== authority,
         since: Date.now(),
       }
+      const reveal = (e: Event) => {
+        void stream
+          .writeSSE({ event: 'browser-open', data: (e as CustomEvent<string>).detail })
+          .catch(() => {})
+      }
+      if (!client.remote) events.addEventListener('browser-open', reveal)
       clients.add(client)
       events.addEventListener('change', signal)
       try {
         await stream.writeSSE({ data: engine.instance })
         await closed
       } finally {
+        events.removeEventListener('browser-open', reveal)
         clients.delete(client)
         events.removeEventListener('change', signal)
       }
@@ -462,7 +469,14 @@ export function createAPI(
     if (!input.success) return c.json({ error: '지원하지 않는 브라우저 명령입니다.' }, 400)
     if (!engine.browserAllowed(c.req.param('id')))
       return c.json({ error: '브라우저 제어가 차단되었습니다.' }, 403)
-    return c.json(await browser.agent(c.req.param('id'), input.data))
+    const id = c.req.param('id')
+    if (input.data.action === 'open' && c.req.header('Host') !== authority)
+      return c.json({ error: '호스트에서만 요청할 수 있습니다.' }, 403)
+    return c.json(
+      await browser.agent(id, input.data, () => {
+        events.dispatchEvent(new CustomEvent('browser-open', { detail: id }))
+      }),
+    )
   })
   app.onError((error, c) => {
     if (error instanceof InputError) return c.json({ error: error.message }, 409)

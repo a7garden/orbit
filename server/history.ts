@@ -3,7 +3,7 @@ import type { MessageHit, MessageResults, SearchQuery } from '../shared/preferen
 
 // Search the complete transcript, not the UI's most recent page. Do not index private run context.
 export function messages(db: DatabaseSync, filter: SearchQuery): MessageResults {
-  const where: string[] = []
+  const where = ['queue_item>=0']
   const args: SQLInputValue[] = []
   for (const [key, clause] of [
     ['thread', 'thread=?'],
@@ -28,7 +28,7 @@ export function messages(db: DatabaseSync, filter: SearchQuery): MessageResults 
   const rows = db
     .prepare(
       `SELECT rowid AS cursor,id,thread,phase,created,prompt,result,title FROM runs
- ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY rowid DESC LIMIT 41`,
+ WHERE ${where.join(' AND ')} ORDER BY rowid DESC LIMIT 41`,
     )
     .iterate(...args)
   const hits: MessageHit[] = []

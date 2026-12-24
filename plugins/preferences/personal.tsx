@@ -106,9 +106,8 @@ export function ChatOptions() {
         <Check
           field="suggestions"
           title="다음 메시지 자동 제안"
-          hint="답변에 맞는 후속 질문을 이 기기에서 추천합니다. 선택하면 초안에만 넣습니다."
+          hint="답변에 맞는 후속 질문을 이 기기에서 추천합니다. Tab을 누르면 초안에만 넣습니다."
         />
-        <Check field="folder" title="입력창에 프로젝트와 Git 브랜치 표시" />
       </Group>
 
       <Group

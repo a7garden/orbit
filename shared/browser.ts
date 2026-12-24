@@ -24,7 +24,11 @@ export const browserInput = z.discriminatedUnion('action', [
   }),
   z.strictObject({ action: z.literal('find'), query: z.string().min(1).max(180), previous: z.boolean() }),
   z.strictObject({ action: z.literal('background'), url: z.string().max(4096) }),
-  z.strictObject({ action: z.literal('navigate'), url: z.string().max(4096) }),
+  z.strictObject({
+    action: z.literal('navigate'),
+    url: z.string().max(4096),
+    initial: z.boolean().optional(),
+  }),
   z.strictObject({ action: z.enum(['back', 'forward', 'reload', 'new']) }),
   z.strictObject({ action: z.enum(['switch', 'close']), index: z.int().min(0).max(16) }),
   z.strictObject({ action: z.literal('click'), ...position }),
@@ -60,6 +64,7 @@ export type BrowserInput = z.infer<typeof browserInput>
 export type TabInfo = { title: string; url: string }
 export type BrowserState = { tabs: TabInfo[]; current: number; info?: string }
 export const agentInput = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('open'), url: z.url({ protocol: /^https?$/ }).max(3500) }),
   z.strictObject({ action: z.literal('inspect') }),
   z.strictObject({
     action: z.literal('click'),

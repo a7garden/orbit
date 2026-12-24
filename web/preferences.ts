@@ -76,7 +76,6 @@ const preferenceSchema = z.object({
   spell: z.boolean().default(true),
   tools: z.boolean().default(true),
   suggestions: z.boolean().default(true),
-  folder: z.boolean().default(true),
   alerts: z.boolean().default(false),
   backgroundAlerts: z.boolean().default(false),
   muteHidden: z.boolean().default(false),
@@ -99,7 +98,7 @@ const preferenceSchema = z.object({
   home: z.union([z.literal(''), http]).default(''),
   engine: searchEngine.default('google'),
   backgroundLink: z.boolean().default(false),
-  links: z.enum(['external', 'orbit', 'ask']).default('external'),
+  links: z.enum(['external', 'orbit', 'ask']).default('ask'),
   browserZoom: z.number().min(0.5).max(2).default(1),
   copySelect: z.boolean().default(false),
   trimCopy: z.boolean().default(false),
@@ -119,7 +118,10 @@ export const deviceDefaults = preferenceSchema.parse({})
 const key = 'orbit.device.v1'
 function read() {
   try {
-    return preferenceSchema.parse(JSON.parse(localStorage.getItem(key) ?? '{}'))
+    const saved = JSON.parse(localStorage.getItem(key) ?? '{}')
+    // Older devices persisted the old external default alongside the folder toggle.
+    if (saved && 'folder' in saved && saved.links === 'external') saved.links = 'ask'
+    return preferenceSchema.parse(saved)
   } catch {
     return deviceDefaults
   }
