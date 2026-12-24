@@ -205,6 +205,11 @@
   max-height: calc(100dvh - 10px);
   overflow: auto;
 }
+.orbit-context hr {
+  border: 0;
+  border-top: 1px solid var(--edge);
+  margin: 5px -5px;
+}
 :is(.orbit-context, .composer-menu) .plain {
   display: flex;
   width: 100%;

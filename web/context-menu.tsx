@@ -1,10 +1,17 @@
 import { useEffect, useEffectEvent } from 'react'
-import { requestTerminal } from './preferences.ts'
+import { configure, currentDevice, requestTerminal } from './preferences.ts'
 import { sessionTabs } from '../shared/session-tabs.ts'
 import { useWindowTabs } from './workspace.tsx'
 import { useOrbit } from './ui.tsx'
 
-export type Action = [string, () => unknown]
+export type Action = [string, () => unknown, startGroup?: boolean]
+
+function deviceAction(field: 'hidden' | 'muted', key: string): Action {
+  const next = !currentDevice()[field][key]
+  const label =
+    field === 'hidden' ? (next ? '사이드바에서 숨기기' : '사이드바에 표시') : next ? '알림 끄기' : '알림 켜기'
+  return [label, () => configure({ [field]: { ...currentDevice()[field], [key]: next } }), true]
+}
 let dismiss: (() => void) | undefined
 
 // Keep menus inside the active modal. A manual popover is not clipped by scroll containers.
@@ -26,7 +33,8 @@ export function openMenu(event: MouseEvent, actions: Action[]) {
     if (restore && opener instanceof HTMLElement) opener.focus({ preventScroll: true })
   }
   dismiss = close
-  const items = actions.map(([label, run]) => {
+  const items = actions.map(([label, run, startGroup]) => {
+    if (startGroup) menu.append(document.createElement('hr'))
     const item = document.createElement('button')
     item.type = 'button'
     item.className = 'plain'
@@ -139,7 +147,7 @@ function fieldMenu(field: HTMLTextAreaElement | HTMLInputElement): Action[] {
 }
 
 export function ContextMenus() {
-  const { state, go, edit, page, sheet } = useOrbit()
+  const { state, go, edit, page, sheet, execute, busy } = useOrbit()
   const workspace = useWindowTabs()
   const show = useEffectEvent((event: MouseEvent) => {
     if (event.defaultPrevented || !(event.target instanceof Element)) return
@@ -149,6 +157,10 @@ export function ContextMenus() {
     const items: Action[] = []
     const copy = (text: string, label: string) =>
       items.push([label, () => navigator.clipboard.writeText(text)])
+    function notifications(key: string) {
+      items.push(deviceAction('muted', key))
+      if (!currentDevice().alerts) items.push(['기기 알림 설정…', () => go('settings', 'notifications')])
+    }
     const selection = getSelection()
     if (selection?.toString() && selection.containsNode(target, true))
       copy(selection.toString(), '선택 영역 복사')
@@ -182,10 +194,18 @@ export function ContextMenus() {
           ],
           ['브라우저 탭 열기', () => go('thread', thread.id, 'browser')],
         )
-      if (thread.kind === 'staff') items.push(['봇 설정', () => edit({ kind: 'staff', staff: thread })])
-      else if (thread.kind === 'room') items.push(['단체방 설정', () => edit({ kind: 'room', room: thread })])
+      if (thread.kind === 'staff') {
+        items.push(['봇 설정', () => edit({ kind: 'staff', staff: thread })])
+        if (!thread.archived && !busy)
+          items.push([
+            thread.paused ? '봇 재개' : '봇 일시 정지',
+            () => execute({ type: 'thread.pause', id: thread.id, paused: !thread.paused }),
+          ])
+      } else if (thread.kind === 'room')
+        items.push(['단체방 설정', () => edit({ kind: 'room', room: thread })])
       else items.push(['이름 변경', () => edit({ kind: 'rename', thread })])
       copy(thread.id, '세션 ID 복사')
+      notifications('thread:' + thread.id)
       if (workspace && sessionTabs(workspace.tabs, thread.id).length)
         items.push(['세션 닫기', () => workspace.closeSession(thread.id)])
     } else if (project) {
@@ -195,6 +215,9 @@ export function ContextMenus() {
         ['정보와 지침 편집', () => edit({ kind: 'project', project })],
       )
       copy(project.folder, '폴더 경로 복사')
+      const key = 'project:' + project.id
+      notifications(key)
+      items.push(deviceAction('hidden', key))
     } else if (run) {
       if (run.result && target.closest('.message,.run-item')) copy(run.result, '답변 복사')
       copy(run.prompt, '요청 복사')
@@ -217,6 +240,12 @@ export function ContextMenus() {
         ['프로젝트 추가', () => edit({ kind: 'project' })],
       )
     }
+    if (
+      target.closest('.navigation-shell') &&
+      !thread &&
+      state.projects.some((p) => currentDevice().hidden['project:' + p.id])
+    )
+      items.push(['프로젝트 표시 설정…', () => go('settings', 'appearance')])
     if (!items.length) {
       const text = target.closest<HTMLElement>('p,li,td,h1,h2,h3,.copy')?.innerText
       if (text) copy(text, '텍스트 복사')
