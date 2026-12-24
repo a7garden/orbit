@@ -1143,13 +1143,45 @@ aside.settings-nav {
   border-radius: 8px;
   scroll-margin: 28px;
 }
+.latest-anchor {
+  position: relative;
+  flex: 0 0 0;
+}
 .latest-button {
   position: absolute;
   z-index: 3;
-  bottom: 148px;
+  bottom: 4px;
   left: 50%;
-  transform: translateX(-50%);
+  translate: -50% 0;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
   box-shadow: var(--shadow-md);
+}
+.latest-button:hover {
+  background: var(--card);
+}
+.latest-button span {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--focus);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+@media (pointer: coarse) {
+  .latest-button {
+    width: 44px;
+    height: 44px;
+  }
 }
 .orbit-notice {
   display: flex;
@@ -1209,6 +1241,31 @@ aside.settings-nav {
 }
 .chat .transcript {
   overflow-anchor: none;
+  overscroll-behavior-y: contain;
+  --fade-bottom: 60px;
+}
+:is(.transcript, .sidebar-viewport, .settings-body, .category-scroll) {
+  scroll-padding-block: 28px var(--fade-bottom, 28px);
+}
+[data-edges] {
+  --fade-start: 0px;
+  --fade-end: 0px;
+}
+[data-edges='top'],
+[data-edges='both'] {
+  --fade-start: min(28px, 20%);
+}
+[data-edges='bottom'],
+[data-edges='both'] {
+  --fade-end: min(var(--fade-bottom, 28px), 35%);
+}
+[data-edges]:not([data-edges='none'], :focus-visible, :has(:focus-visible)) {
+  mask-image: linear-gradient(
+    transparent,
+    black var(--fade-start),
+    black calc(100% - var(--fade-end)),
+    transparent
+  );
 }
 .handoff.plain,
 .inline-link.plain {

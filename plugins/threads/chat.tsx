@@ -1,3 +1,4 @@
+import { measureEdges } from '../../web/scrollbars.ts'
 import { TaskDock } from '../../web/task-dock.tsx'
 import { readTasks, type Task } from '../../shared/tasks.ts'
 import { requestedSurface, useDevice } from '../../web/preferences.ts'
@@ -7,6 +8,7 @@ import { useComposer } from '../../web/pi-controls.tsx'
 import { OfferCard } from '../bots/team.tsx'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
+  ArrowDown,
   ArrowUp,
   ArrowUpRight,
   CalendarClock,
@@ -63,6 +65,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
     allowed.computer === 'agent'
       ? state.tools?.geist?.includes(allowed.engine)
       : allowed.computer === 'cua' && state.tools?.cuaReady
+  const [behind, setBehind] = useState(false)
   const [newer, notify] = useState(false)
   const rows = state.runs.filter(
     (r) => r.thread === t.id && r.phase !== 'approval' && (r.phase !== 'rejected' || r.id === focus),
@@ -159,7 +162,11 @@ export function Chat({ thread: t }: { thread: Thread }) {
       position.current = null
     }
     const follow = () => {
-      if (sticky.current && view.clientHeight) view.scrollTop = view.scrollHeight
+      if (!view.clientHeight) return
+      if (sticky.current) view.scrollTop = view.scrollHeight
+      const away = measureEdges(view) >= 6
+      setBehind(away)
+      if (!away) notify(false)
     }
     const revision = last ? last.id + ':' + last.phase : ''
     if (!first.current && !paginating && changed.current !== revision) {
@@ -170,6 +177,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
     first.current = false
     const observer = new ResizeObserver(follow)
     observer.observe(view)
+    for (const child of view.children) observer.observe(child)
     follow()
     if (device.follow === 'never') sticky.current = false
     return () => observer.disconnect()
@@ -213,9 +221,12 @@ export function Chat({ thread: t }: { thread: Thread }) {
       <div
         ref={scroll}
         className="transcript"
+        tabIndex={-1}
+        aria-label="대화 내역"
         onScroll={(e) => {
           const v = e.currentTarget
-          const end = v.scrollHeight - v.scrollTop - v.clientHeight < 80
+          const end = measureEdges(v) < 6
+          setBehind(!end)
           sticky.current = device.follow !== 'never' && end
           if (end) notify(false)
         }}
@@ -473,16 +484,25 @@ export function Chat({ thread: t }: { thread: Thread }) {
           </Empty>
         )}
       </div>
-      {newer && (
-        <button
-          className="latest-button"
-          onClick={() => {
-            if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
-            notify(false)
-          }}
-        >
-          새 메시지 ↓
-        </button>
+      {behind && (
+        <div className="latest-anchor">
+          <button
+            type="button"
+            className="latest-button"
+            aria-label={newer ? '새 메시지로 이동' : '최신 메시지로 이동'}
+            title="최신 메시지로 이동"
+            onClick={() => {
+              const view = scroll.current
+              if (!view) return
+              view.focus({ preventScroll: true })
+              const reduce = device.reduce || matchMedia('(prefers-reduced-motion: reduce)').matches
+              view.scrollTo({ top: view.scrollHeight, behavior: reduce ? 'instant' : 'smooth' })
+            }}
+          >
+            <ArrowDown size={16} aria-hidden />
+            {newer && <span aria-hidden />}
+          </button>
+        </div>
       )}
       <div className="composer">
         {device.tools && latest && tasks.length > 0 && (

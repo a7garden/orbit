@@ -27,7 +27,7 @@ import './rooms.css'
 import './rail.css'
 import './preferences.css'
 import './controls.css'
-import './scrollbars.ts'
+import { watchEdges } from './scrollbars.ts'
 import { ProviderUsage } from './provider-usage.tsx'
 import { RailLists } from './rail.tsx'
 
@@ -127,6 +127,7 @@ function Sidebar({
         </div>
         <div className="sidebar-scroll-line" data-scrolled={mode === 'workspaces' && scrolled} aria-hidden />
         <div
+          ref={watchEdges}
           className="sidebar-viewport"
           hidden={mode !== 'workspaces'}
           onScroll={(e) => {
@@ -148,7 +149,7 @@ function Sidebar({
           </nav>
           <RailLists focus={focus} />
         </div>
-        <div className="sidebar-viewport activity-list" hidden={mode !== 'activity'}>
+        <div ref={watchEdges} className="sidebar-viewport activity-list" hidden={mode !== 'activity'}>
           <ActivityList />
         </div>
         <footer className="sidebar-footer">

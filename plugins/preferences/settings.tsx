@@ -28,6 +28,7 @@ import {
   Info,
   X,
 } from 'lucide-react'
+import { watchEdges } from '../../web/scrollbars.ts'
 import { Icon, useOrbit } from '../../web/ui.tsx'
 import { OrbitBrand } from '../../web/orbit-brand.tsx'
 import { useNativeGrip } from '../../web/chrome.tsx'
@@ -247,6 +248,7 @@ export function Settings() {
   const activeEntry = items.find(([, k]) => k === current) ?? items[0]
   const [activeGroup, activeKey, tab, , Content, , pageDesc] = activeEntry
   const detail = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => watchEdges(detail.current), [])
   const drag = useRef<HTMLSpanElement>(null)
   const [highlight, highlightTerm] = useState('')
 
@@ -405,7 +407,7 @@ export function Settings() {
           </label>
         </div>
 
-        <div className="category-scroll">
+        <div ref={watchEdges} className="category-scroll">
           {trimmedQuery ? (
             <div className="settings-search-results" role="listbox" aria-label="검색 결과">
               {flatResults.map((res, idx) => {
