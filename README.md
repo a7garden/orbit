@@ -5,7 +5,7 @@
 <p align="center"><strong>A local workspace for Pi, Claude Code and Codex.</strong><br>
 Keep agent conversations, terminals, browser tabs and task boards alongside the project they belong to.</p>
 <p align="center">
-  <a href="https://github.com/a7garden/orbit/releases/latest">Download for Windows</a> ·
+  <a href="https://github.com/a7garden/orbit/releases/latest">Download for Windows and macOS</a> ·
   <a href="#try-the-demo">Try the demo</a> ·
   <a href="#run-from-source">Run from source</a> ·
   <a href="#how-orbit-works">How it works</a> ·
@@ -25,7 +25,7 @@ Keep agent conversations, terminals, browser tabs and task boards alongside the 
 | --- | --- |
 | Explore Orbit without a model account | [Local demo](#try-the-demo) with a temporary workspace |
 | Install the desktop app on Windows x64 | [Latest installer](https://github.com/a7garden/orbit/releases/latest) with Node.js included |
-| Use the desktop app on an Apple silicon Mac | [Build the macOS app](#macos) with Xcode |
+| Use the desktop app on an Apple silicon Mac | [Download the ZIP or build from source](#macos) |
 | Work in your browser | [Run the local host](#local-web) and open `127.0.0.1:47821` |
 
 Orbit follows your system language. Choose **English, Korean, Japanese, Simplified Chinese or Traditional Chinese** during setup or in **Settings → General → Language**. The choice is local to this device. Changing it reloads the window and leaves your conversations and files as written. Unsupported languages fall back to English.
@@ -58,7 +58,9 @@ Follow the demo commands through `npm run build`. If the demo is running, stop i
 
 ### macOS
 
-On an Apple silicon Mac with Xcode installed:
+For macOS 26 or later on Apple silicon, download `Orbit-<version>-macOS-arm64.zip` and `SHA256SUMS` from the [same release](https://github.com/a7garden/orbit/releases/latest). Compare `shasum -a 256 Orbit-*-macOS-arm64.zip` with the ZIP entry before extracting `orbit.app` and moving it to Applications. The app is ad hoc signed, not Developer ID signed or notarized. If Gatekeeper blocks it, build from source instead.
+
+To build with Xcode after the source setup above:
 
 ```sh
 npm run build:mac

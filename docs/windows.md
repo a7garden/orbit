@@ -8,6 +8,6 @@
 
 ## 배포
 
-`a7garden/orbit`의 GitHub `main`이 갱신되면 `.github/workflows/windows.yml`이 Windows에서 타입·선택 테스트, 웹 빌드, NSIS 패키징, 패키지 내 임시 호스트의 HTTP 응답과 정상 종료, 실제 Electron 창 렌더링·설치 버전·창을 닫은 뒤 호스트 유지를 검사한다. 통과하면 같은 러너의 마지막 단계가 별도 Actions 아티팩트 없이 `windows-v0.6.<run_number>` 설치본과 해시를 공개 릴리스로 게시한다. 같은 버전을 덮어쓰지 않는다. 새 빌드는 Actions에서 새 실행을 시작한다. 포크에서는 배포하지 않는다.
+`a7garden/orbit`의 GitHub `main`이 갱신되면 `.github/workflows/windows.yml`이 Windows와 macOS를 병렬로 빌드한다. Windows에서는 타입·선택 테스트, NSIS 패키징, 임시 호스트와 Electron 창 동작을 검사한다. macOS에서는 `mac/package-release.sh`로 ZIP을 다시 풀어 앱 서명·버전·arm64 실행 파일과 내장 Node를 검사한다. 두 빌드가 모두 통과해야 게시 작업이 설치본, ZIP, 공통 `SHA256SUMS`를 하나의 릴리스로 공개한다. 기존 Windows 앱의 업데이트 확인을 위해 태그는 `windows-v0.6.<run_number>`를 유지한다. 같은 버전을 덮어쓰지 않는다. 새 빌드는 Actions에서 새 실행을 시작한다. 포크에서는 배포하지 않는다.
 
 호스트는 `windows/runtime`에 전용 Node와 운영 의존성을 포함한다. 다시 패키징할 때는 생성한 staging 디렉터리가 없는 깨끗한 체크아웃을 사용한다. 설치 후 별도 실기기 확인: 로그인 시작, 폴더 선택, 메모장 대상 첫 승인 및 거절, 터미널, 창 닫기와 트레이 복귀, 이전 버전의 업데이트 알림.

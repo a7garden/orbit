@@ -1,6 +1,6 @@
 # Orbit 사용 안내
 
-[English](README.md) · [Windows 설치본](https://github.com/a7garden/orbit/releases/latest) · [소스에서 실행](#소스에서-실행) · [설계에 영향을 준 프로젝트](#설계에-영향을-준-프로젝트)
+[English](README.md) · [Windows·macOS 다운로드](https://github.com/a7garden/orbit/releases/latest) · [소스에서 실행](#소스에서-실행) · [설계에 영향을 준 프로젝트](#설계에-영향을-준-프로젝트)
 
 Mac·Windows 앱 또는 로컬 웹에서 사용하는 개인용 에이전트 워크스페이스다. 봇은 한 대화를 이어 쓰고, 프로젝트에서는 같은 폴더에 대화를 여러 개 열 수 있다. Mac 앱과 웹, CLI는 같은 호스트와 SQLite 기록을 본다. 원본 폴더를 옮기거나 Git worktree를 만들지 않는다.
 
@@ -59,6 +59,8 @@ Mac·Windows 앱 또는 로컬 웹에서 사용하는 개인용 에이전트 워
 Mac 앱은 호스트를 설치할 수 있는 번들을 포함한다. 기존 Pi 로그인, Chrome 및 공식 Cua Driver 앱은 시스템 설치본을 사용한다. [설치 및 복구 절차](docs/host.md)를 참고한다.
 
 ## Windows에서 실행
+
+**macOS 26 이상 · Apple Silicon**: [GitHub Releases](https://github.com/a7garden/orbit/releases/latest)에서 `Orbit-*-macOS-arm64.zip`과 `SHA256SUMS`를 받는다. `shasum -a 256 Orbit-*-macOS-arm64.zip` 결과를 ZIP 항목과 비교한 뒤 압축을 풀고 `orbit.app`을 응용 프로그램 폴더로 옮긴다. 임시 서명만 적용했으며 Developer ID 서명과 Apple 공증은 없다. Gatekeeper가 차단하면 소스에서 빌드한다.
 
 **Windows x64 설치본**: [GitHub Releases](https://github.com/a7garden/orbit/releases/latest)에서 `Orbit-*-x64.exe`를 받는다. Node는 포함되며 Pi 로그인, Chrome, [Cua Driver](https://cua.ai/docs/cua-driver)는 별도다. 창을 닫으면 트레이에서 계속 실행된다. 자동 시작과 종료는 트레이 메뉴에서 선택한다. 0.6.5부터 로그인 없이 업데이트를 확인한다. [배포와 업데이트](docs/windows.md)
 

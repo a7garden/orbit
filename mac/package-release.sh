@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+build=${1:?Expected GitHub run number}
+[[ "$build" =~ ^[1-9][0-9]*$ ]]
+version="0.6.$build"
+app=.build/orbit.app
+zip=".build/Orbit-$version-macOS-arm64.zip"
+plist="$app/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string "$version" "$plist"
+plutil -replace CFBundleVersion -string "$build" "$plist"
+# Ad hoc only: seal the completed bundle, not a Developer ID signature.
+codesign --force --sign - "$app"
+ditto -c -k --keepParent "$app" "$zip"
+
+check=$(mktemp -d)
+trap 'rm -rf "$check"' EXIT
+ditto -x -k "$zip" "$check"
+contents="$check/orbit.app/Contents"
+codesign --verify --deep --strict "$check/orbit.app"
+test "$(plutil -extract CFBundleShortVersionString raw "$contents/Info.plist")" = "$version"
+lipo -verify_arch arm64 "$contents/MacOS/orbit"
+test -x "$contents/Resources/bootstrap.sh"
+tar -xzf "$contents/Resources/host.tgz" -C "$check"
+test -s "$check/dist/index.html"
+test "$("$check/node_modules/.bin/node" -p process.arch)" = arm64
+"$check/node_modules/.bin/node" "$check/mac/agent.ts" --pi | plutil -lint -

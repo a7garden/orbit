@@ -11,7 +11,11 @@ for n in 16 32 128 256 512; do
   sips -z "$((n*2))" "$((n*2))" public/axis.png --out "$icons/icon_${n}x${n}@2x.png" >/dev/null
 done
 iconutil -c icns "$icons" -o "$app/Resources/Axis.icns"
-xcrun swiftc -parse-as-library -O -framework AppKit -framework WebKit -framework Security mac/Language.swift mac/Orbit.swift mac/Notices.swift mac/AppUpdate.swift mac/PermissionDrop.swift -o "$app/MacOS/orbit"
+swift_flags=(-parse-as-library -O)
+if [[ -n "${MACOSX_DEPLOYMENT_TARGET:-}" ]]; then
+  swift_flags+=(-target "$(uname -m)-apple-macosx${MACOSX_DEPLOYMENT_TARGET}")
+fi
+xcrun swiftc "${swift_flags[@]}" -framework AppKit -framework WebKit -framework Security mac/Language.swift mac/Orbit.swift mac/Notices.swift mac/AppUpdate.swift mac/PermissionDrop.swift -o "$app/MacOS/orbit"
 mkdir -p "$app/Resources/locales"
 cp web/locales/*.json "$app/Resources/locales/"
 test -s "$app/Resources/Axis.icns"
