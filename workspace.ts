@@ -1,4 +1,5 @@
 import type { AccountUsage, SessionUsage } from './shared/pi.ts'
+import { inPromptOrder, type MessageImage } from './shared/message-images.ts'
 import { messages } from './server/history.ts'
 import {
   hostPolicy,
@@ -70,7 +71,8 @@ const threadFields =
   ',' +
   mainField +
   ',' +
-  modelField
+  modelField +
+  ",(SELECT value FROM settings WHERE id='thinking:'||threads.id) AS thinking"
 
 export class Workspace {
   #db: DatabaseSync
@@ -122,6 +124,7 @@ export class Workspace {
       'engine TEXT',
       'computer TEXT',
       'model TEXT',
+      'thinking TEXT',
       'resume_at INTEGER',
       'attempts INTEGER NOT NULL DEFAULT 0',
       'round_id TEXT',
@@ -586,6 +589,19 @@ export class Workspace {
   run(id: string) {
     return this.#one<Run>('SELECT * FROM runs WHERE id=?', id)
   }
+  image(id: string, slot: number) {
+    return this.#all<{ png: Uint8Array }>(
+      'SELECT png FROM message_images WHERE run=? AND slot=?',
+      id,
+      slot,
+    )[0]?.png
+  }
+  images(id: string): MessageImage[] {
+    return this.#all<{ slot: number; png: Uint8Array }>(
+      'SELECT slot,png FROM message_images WHERE run=? ORDER BY slot',
+      id,
+    ).map(({ slot, png }) => ({ slot, data: Buffer.from(png).toString('base64') }))
+  }
   #automation(id: string) {
     return asAutomation(this.#one<AutomationRow>('SELECT * FROM automations WHERE id=?', id))
   }
@@ -597,7 +613,7 @@ export class Workspace {
       ...window,
     ).length
     const runs = this.#all<Run>(
-      `SELECT id,thread,automation,title,native_app,engine,model,resume_at,attempts,round_id,speaker,speaker_name,parent_run,depth,prompt,created,phase,revision,result,unread,finished,
+      `SELECT id,thread,automation,title,native_app,engine,model,thinking,resume_at,attempts,round_id,speaker,speaker_name,parent_run,depth,prompt,created,phase,revision,result,unread,finished,
         (SELECT kind FROM isolated_runs WHERE run=runs.id) AS isolated,connector,
         CASE WHEN phase='approval' THEN context ELSE '' END AS context FROM runs WHERE rowid IN (
           SELECT rowid FROM (SELECT rowid FROM runs ${filter} ORDER BY rowid DESC LIMIT ?)
@@ -612,6 +628,20 @@ export class Workspace {
     )
     const byId = new Map(runs.map((r) => [r.id, r]))
     if (runs.length) {
+      // Room replies share one copy of the question and its images. Never inline bytes into /api/state.
+      const slots = new Map<string, number[]>()
+      for (const { run, slot } of this.#all<{ run: string; slot: number }>(
+        'SELECT run,slot FROM message_images WHERE run IN (SELECT value FROM json_each(?)) ORDER BY slot',
+        JSON.stringify(runs.map((r) => r.round_id ?? r.id)),
+      )) {
+        const group = slots.get(run) ?? []
+        group.push(slot)
+        slots.set(run, group)
+      }
+      for (const row of runs) {
+        const images = slots.get(row.round_id ?? row.id)
+        if (images) row.imageSlots = images
+      }
       const offers = this.#all<BotOffer>(
         'SELECT * FROM bot_offers WHERE run IN (SELECT value FROM json_each(?)) ORDER BY rowid',
         JSON.stringify([...byId.keys()]),
@@ -710,6 +740,8 @@ export class Workspace {
           if (this.target(c.id).kind === 'room') throw new InputError('모델은 각 봇의 대화에서 선택하세요.')
           if (c.model) this.#save('model:' + c.id, c.model)
           else this.#write('DELETE FROM settings WHERE id=?', 'model:' + c.id)
+          if (c.thinking) this.#save('thinking:' + c.id, c.thinking)
+          else this.#write('DELETE FROM settings WHERE id=?', 'thinking:' + c.id)
           return c.id
         case 'global.save':
           this.#write("INSERT OR REPLACE INTO settings VALUES ('global',?)", c.instructions)
@@ -1060,9 +1092,34 @@ export class Workspace {
         }
         case 'message.send': {
           const target = this.target(c.thread)
-          if (target.kind === 'room') return this.#rooms.send(target, c, now)
-          if (c.recipients || c.roomRevision) throw new InputError('단체방을 확인하세요.')
-          const id = this.#enqueue(c.request, c.thread, c.prompt, now, undefined, c.nativeApp)
+          const room = target.kind === 'room'
+          if (!room && (c.recipients || c.roomRevision)) throw new InputError('단체방을 확인하세요.')
+          const images = c.images ?? []
+          if (images.length && !room && this.effective(target).engine !== 'orbit')
+            throw new InputError('이미지를 보내려면 Orbit 엔진을 선택하세요.')
+          if (inPromptOrder(c.prompt, images).length !== images.length)
+            throw new InputError('첨부 이미지의 위치를 확인하세요.')
+          const existing = this.#db.prepare('SELECT 1 FROM runs WHERE id=?').get(c.request)
+          const id = room
+            ? this.#rooms.send(target, c, now)
+            : this.#enqueue(c.request, c.thread, c.prompt, now, undefined, c.nativeApp)
+          if (existing) {
+            const prior = this.images(id)
+            if (
+              prior.length !== images.length ||
+              prior.some((p) => !images.some((i) => p.slot === i.slot && p.data === i.data))
+            )
+              throw new InputError('다른 요청에 쓰인 ID입니다.')
+          } else {
+            for (const { slot, data } of images)
+              this.#write(
+                'INSERT INTO message_images(run,slot,png) VALUES(?,?,?)',
+                id,
+                slot,
+                Buffer.from(data, 'base64'),
+              )
+          }
+          if (room) return id
           if (target.project)
             this.#events.emit(
               {
@@ -1258,8 +1315,8 @@ export class Workspace {
         threadId,
       )
     this.#write(
-      `INSERT INTO runs (id,thread,automation,title,native_app,prompt,context,created,phase,revision,unread,model,engine,computer)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO runs (id,thread,automation,title,native_app,prompt,context,created,phase,revision,unread,model,thinking,engine,computer)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       id,
       threadId,
       automation?.id ?? null,
@@ -1272,6 +1329,7 @@ export class Workspace {
       randomUUID(),
       Number(approval),
       isolated || policy.engine === 'orbit' ? policy.model : null,
+      !isolated && policy.engine === 'orbit' ? (thread.thinking ?? null) : null,
       isolated ? 'orbit' : policy.engine,
       nativeApp ? policy.computer : null,
     )

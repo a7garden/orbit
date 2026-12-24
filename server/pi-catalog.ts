@@ -1,17 +1,32 @@
-import { modelKey, type PiCatalog, type ModelItem, type SessionUsage } from '../shared/pi.ts'
+import { modelKey, type PiCatalog, type Thinking, type ModelItem, type SessionUsage } from '../shared/pi.ts'
 
 // Never forward raw SDK model objects (headers/base URLs), command paths or session metadata.
 export function catalogFrom(state: {
   model?: { provider: string; id: string }
   thinkingLevel?: string
-  models: readonly { provider: string; id: string; name: string; contextWindow?: number }[]
+  models: readonly {
+    provider: string
+    id: string
+    name: string
+    contextWindow?: number
+    input?: readonly string[]
+    levels?: Thinking[]
+    defaultThinking?: Thinking
+  }[]
   commands: readonly { source: string; name: string; description?: string }[]
 }): PiCatalog {
   const models: ModelItem[] = []
   for (const m of state.models) {
     const key = modelKey.safeParse(m.provider + '/' + m.id)
     if (key.success && typeof m.name === 'string')
-      models.push({ key: key.data, name: m.name.slice(0, 100), contextWindow: natural(m.contextWindow) })
+      models.push({
+        key: key.data,
+        name: m.name.slice(0, 100),
+        contextWindow: natural(m.contextWindow),
+        images: m.input?.includes('image'),
+        levels: m.levels,
+        defaultThinking: m.defaultThinking,
+      })
   }
   const commands: PiCatalog['commands'] = []
   for (const c of state.commands) {

@@ -116,8 +116,8 @@ export class Rooms {
         '대화 전용입니다. 도구 호출, 파일 변경, 외부 작업, 봇 생성은 하지 마세요. 요청의 @이름은 수신자 표시입니다.',
       ].join('\n')
       this.#write(
-        `INSERT INTO runs(id,thread,round_id,speaker,speaker_name,title,model,prompt,context,created,revision,phase,unread)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,'queued',0)`,
+        `INSERT INTO runs(id,thread,round_id,speaker,speaker_name,title,model,thinking,prompt,context,created,revision,phase,unread)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'queued',0)`,
         i ? randomUUID() : c.request,
         room.id,
         c.request,
@@ -125,6 +125,7 @@ export class Rooms {
         bot.name,
         '단체방 · ' + bot.name,
         bot.model ?? null,
+        bot.thinking ?? null,
         c.prompt,
         context,
         now,

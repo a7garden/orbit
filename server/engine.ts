@@ -1,6 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import type { SearchQuery } from '../shared/preferences.ts'
 import { widgetGuide } from '../shared/intelligence.ts'
+import { audience } from '../shared/rooms.ts'
+import { checkImages } from './message-images.ts'
 import { projectIcon } from './project-icon.ts'
 import { listFolder } from './tree.ts'
 import { cuaReady, type Tools } from './tools.ts'
@@ -147,6 +149,9 @@ export class Engine {
     if (!this.#runtime?.catalog) throw new InputError('로컬 Pi 모드에서 사용할 수 있습니다.')
     return this.#runtime.catalog(refresh)
   }
+  image(id: string, slot: number) {
+    return this.#db.image(id, slot)
+  }
   picture(id: string) {
     return this.#db.picture(id)
   }
@@ -258,6 +263,28 @@ export class Engine {
 
   async execute(command: Command) {
     if (this.#closed) throw new InputError('서버가 종료 중입니다.')
+    if (command.type === 'message.send' && command.images) {
+      const target = this.#db.target(command.thread)
+      if (target.kind !== 'room' && this.#db.effective(target).engine !== 'orbit')
+        throw new InputError('이미지를 보내려면 Orbit 엔진을 선택하세요.')
+      await checkImages(command.images)
+      if (this.#runtime?.catalog) {
+        const catalog = await this.catalog()
+        // Rooms always use restricted Pi sessions. Check only the actual recipients.
+        const recipients =
+          target.kind === 'room'
+            ? audience(
+                command.prompt,
+                (target.members ?? []).map((id) => this.#db.target(id)),
+              ).bots
+            : [target]
+        for (const bot of recipients) {
+          const selected = this.#db.effective(bot).model || catalog.defaultModel
+          if (catalog.models.find((m) => m.key === selected)?.images === false)
+            throw new InputError(bot.name + ': 이미지 입력을 지원하는 모델을 선택하세요.')
+        }
+      }
+    }
     if (command.type === 'agent.start' && this.mode === 'preview')
       throw new InputError('미리보기에서는 외부 프로세스를 실행할 수 없습니다.')
     const selected =
@@ -268,6 +295,15 @@ export class Engine {
           : null
     if (selected && !(await this.catalog()).models.some((m) => m.key === selected)) {
       throw new InputError('선택한 Pi 모델을 사용할 수 없습니다.')
+    }
+    if (command.type === 'model.pick' && command.thinking) {
+      const catalog = await this.catalog()
+      const key =
+        command.model ||
+        this.#db.effective({ ...this.#db.target(command.id), model: null }).model ||
+        catalog.defaultModel
+      if (!catalog.models.find((model) => model.key === key)?.levels?.includes(command.thinking))
+        throw new InputError('이 모델에서 지원하는 추론 강도를 선택하세요.')
     }
     const nativeApp =
       command.type === 'message.send'
@@ -504,6 +540,7 @@ export class Engine {
           },
         }
       }
+      const images = row.attempts ? [] : this.#db.images(row.round_id ?? row.id)
       sending = true
       await runtime.send(
         session,
@@ -516,6 +553,12 @@ export class Engine {
         false,
         isolated || grant ? [] : this.#db.allowedTools(thread),
         isolated ? undefined : bridge,
+        {
+          thinking: row.thinking,
+          images: images.length ? images : undefined,
+          // Earlier room turns can quote the same marker. Do not parse separators from user text.
+          imageStart: text.endsWith(row.prompt) ? text.length - row.prompt.length : 0,
+        },
       )
       this.#db.running(row.id)
     } catch (error) {

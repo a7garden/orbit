@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { quotaInfo, type AccountUsage } from '../shared/pi.ts'
 import { usageMeter } from './pi-meter.ts'
 import { modelUsage, sessionStats, usageReset } from './pi-catalog.ts'
+import { turnContent } from './message-images.ts'
 import type { Job, Reply } from './local-pi.ts'
 
 type Turn = Extract<Job, { type: 'turn' }>
@@ -151,7 +152,15 @@ export async function durableTurn(
     }
     const submission = existing
       ? await harness.submission(existing.id, ctx)
-      : await root.submit({ type: 'input', requestId: key, content, whenBusy: 'reject' }, ctx)
+      : await root.submit(
+          {
+            type: 'input',
+            requestId: key,
+            content: turnContent(content, job.images, job.imageStart),
+            whenBusy: 'reject',
+          },
+          ctx,
+        )
     if (!submission) return uncertain
     cancel = () => {
       void submission.abort(ctx).then((status) => (status === 'already_placed' ? root.abort(ctx) : undefined))

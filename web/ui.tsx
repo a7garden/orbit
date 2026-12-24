@@ -53,7 +53,8 @@ export type Sheet =
   | { kind: 'group'; group?: Group; parent?: string }
   | { kind: 'project'; project?: Project; parent?: string }
   | { kind: 'session'; configure?: boolean; project?: string; surface?: 'terminal' | 'chat' }
-  | { kind: 'permissions'; enable: () => void }
+  | { kind: 'nativeTarget'; app: string | null; agent: boolean; select: (app: string) => void }
+  | { kind: 'messageFile'; name: string; text: string }
   | { kind: 'search'; thread?: string; query?: string }
   | { kind: 'delegate'; run: Run }
   | { kind: 'switch' }

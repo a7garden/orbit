@@ -3,13 +3,15 @@ import { useDevice, matches } from './preferences.ts'
 import { chatCommands } from '../shared/plugins.ts'
 import { navigationCommands } from './navigation.tsx'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Check, ChevronDown, Gauge, RefreshCw, Slash } from 'lucide-react'
+import { Check, ChevronDown, Gauge, RefreshCw } from 'lucide-react'
 import { Dialog, Icon, useOrbit } from './ui.tsx'
 import { useWindowTabs } from './workspace.tsx'
 import { RoomUsage } from './rooms.tsx'
 import type { Thread } from '../shared/model.ts'
-import type { PiCatalog } from '../shared/pi.ts'
+import { Dropdown } from './dropdown.tsx'
+import { modelContext, thinkingName, type PiCatalog } from '../shared/pi.ts'
 
+const catalogChange = new EventTarget()
 let cached: PiCatalog | undefined
 let loading: Promise<PiCatalog> | undefined
 export function usePi() {
@@ -31,7 +33,7 @@ export function usePi() {
             loading = undefined
           })
       cached = await loading
-      set(cached)
+      catalogChange.dispatchEvent(new Event('change'))
     } catch {
       error(true)
     } finally {
@@ -39,9 +41,58 @@ export function usePi() {
     }
   }
   useEffect(() => {
-    if (state.mode === 'pi' && !cached) void fetchList()
+    const update = () => set(cached)
+    catalogChange.addEventListener('change', update)
+    if (state.mode !== 'offline' && !cached) void fetchList()
+    else update()
+    return () => catalogChange.removeEventListener('change', update)
   }, [state.mode])
   return { data, problem, busy, reload: () => void fetchList(true) }
+}
+
+function ThinkingPicker({
+  thread,
+  current,
+  dialog = false,
+}: {
+  thread: Thread
+  current: ReturnType<typeof modelContext>
+  dialog?: boolean
+}) {
+  const { busy, execute, edit } = useOrbit()
+  if (current.levels.length < 2) return null
+  const change = async (value: string) => {
+    const thinking = current.levels.find((level) => level === value) ?? null
+    if (
+      (await execute({ type: 'model.pick', id: thread.id, model: thread.model ?? null, thinking })) &&
+      dialog
+    )
+      edit(null)
+  }
+  const picker = (
+    <Dropdown
+      className="plain thinking-level"
+      aria-label="추론 강도"
+      disabled={busy}
+      value={current.selected ?? ''}
+      onChange={(event) => void change(event.target.value)}
+    >
+      <option value="">기본{!current.selected && current.thinking ? ' · ' + current.thinking : ''}</option>
+      {current.levels.map((level) => (
+        <option value={level} key={level}>
+          {thinkingName[level]}
+        </option>
+      ))}
+    </Dropdown>
+  )
+  return dialog ? (
+    <div className="model-reasoning">
+      <span>{current.label} · 추론 강도</span>
+      {picker}
+    </div>
+  ) : (
+    picker
+  )
 }
 
 export function ModelDialog({ thread }: { thread: Thread }) {
@@ -53,7 +104,9 @@ export function ModelDialog({ thread }: { thread: Thread }) {
     data?.models.filter((m) => (m.key + ' ' + m.name).toLowerCase().includes(query.trim().toLowerCase())) ??
     []
   const save = async (model: string | null) => {
-    if (await execute({ type: 'model.pick', id: thread.id, model })) edit(null)
+    const effective = (key?: string | null) => key || inherited || data?.defaultModel
+    const thinking = effective(model) === effective(thread.model) ? thread.thinking : null
+    if (await execute({ type: 'model.pick', id: thread.id, model, thinking })) edit(null)
   }
   return (
     <Dialog title="모델 선택">
@@ -70,6 +123,11 @@ export function ModelDialog({ thread }: { thread: Thread }) {
           <RefreshCw className={busy ? 'spin' : ''} />
         </Icon>
       </div>
+      <ThinkingPicker
+        dialog
+        thread={thread}
+        current={modelContext(data, forThread(state, thread).model, undefined, thread.thinking)}
+      />
       <div className="model-list">
         <button
           className="plain"
@@ -93,13 +151,13 @@ export function ModelDialog({ thread }: { thread: Thread }) {
           >
             <div>
               <b>{m.name}</b>
-              <small>{m.key}</small>
+              <small>
+                {m.key}
+                {m.images && ' · 이미지 지원'}
+              </small>
             </div>
-            {thread.model === m.key ? (
-              <Check />
-            ) : (
-              m.contextWindow > 0 && <small>{Math.round(m.contextWindow / 1000)}K</small>
-            )}
+            {m.contextWindow > 0 && <small>{Math.round(m.contextWindow / 1000)}K</small>}
+            {thread.model === m.key && <Check />}
           </button>
         ))}
         {!busy && !options.length && (
@@ -121,6 +179,8 @@ const date = (time: number) =>
 export function Usage({ thread }: { thread?: Thread }) {
   const { state } = useOrbit()
   const stats = thread && state.usage?.[thread.id]
+  const { data } = usePi()
+  const current = modelContext(data, thread && forThread(state, thread).model, stats, thread?.thinking)
   const quota = state.quota
   return (
     <div className="usage-box">
@@ -130,6 +190,23 @@ export function Usage({ thread }: { thread?: Thread }) {
         thread && (
           <section>
             <h3>{thread.name} · 세션 사용량</h3>
+            <div className="meter-label">
+              <span>{current.label}</span>
+              <span>{current.thinking ? '추론 ' + current.thinking : ''}</span>
+            </div>
+            <div className="meter-label">
+              컨텍스트
+              <span>
+                {current.capacity
+                  ? (current.used == null ? '한도 ' : current.used.toLocaleString() + ' / ') +
+                    current.capacity.toLocaleString() +
+                    ' 토큰'
+                  : '한도 정보 없음'}
+              </span>
+            </div>
+            {current.capacity > 0 && current.used != null && (
+              <progress aria-label="컨텍스트 사용량" value={current.used} max={current.capacity} />
+            )}
             {stats ? (
               <>
                 <small>
@@ -146,17 +223,6 @@ export function Usage({ thread }: { thread?: Thread }) {
                     출력<b>{stats.output.toLocaleString()}</b>
                   </div>
                 </div>
-                {stats.capacity > 0 && stats.context != null && (
-                  <>
-                    <div className="meter-label">
-                      컨텍스트
-                      <span>
-                        {stats.context.toLocaleString()} / {stats.capacity.toLocaleString()}
-                      </span>
-                    </div>
-                    <progress value={stats.context} max={stats.capacity} />
-                  </>
-                )}
                 <small>누적 토큰은 캐시를 포함합니다.</small>
               </>
             ) : (
@@ -278,7 +344,7 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
   const { newSession } = useWindowTabs()
   const { data } = usePi()
   const engine = thread.kind === 'room' ? 'orbit' : forThread(state, thread).engine
-  const pi = state.mode === 'pi' && engine === 'orbit'
+  const pi = state.mode !== 'offline' && engine === 'orbit'
   const [index, move] = useState(0)
   const [closed, hide] = useState('')
   const popup = useRef<HTMLDivElement>(null)
@@ -393,16 +459,39 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
     document.addEventListener('pointerdown', outside)
     return () => document.removeEventListener('pointerdown', outside)
   }, [slash, items.length, draft])
-  const active = forThread(state, thread).model || data?.defaultModel
-  const label =
-    data?.models.find((m) => m.key === active)?.name ||
-    active?.split('/').slice(1).join('/') ||
-    'Pi 기본 모델'
-  const stats = state.usage?.[thread.id]
-  const percent =
-    stats?.capacity && stats.context != null ? Math.round((stats.context / stats.capacity) * 100) : null
+  const current = modelContext(
+    data,
+    forThread(state, thread).model,
+    state.usage?.[thread.id],
+    thread.thinking,
+  )
+  const { label, thinking, capacity, used, percent } = current
+  const room = thread.kind === 'room'
+  const tooltip = room
+    ? '참여 봇별 사용량과 한도'
+    : !capacity
+      ? '컨텍스트 한도 정보 없음 · 사용량 보기'
+      : used == null
+        ? '컨텍스트 한도 · ' + capacity.toLocaleString() + ' 토큰 · 사용량 집계 전'
+        : '컨텍스트 · ' +
+          used.toLocaleString() +
+          ' / ' +
+          capacity.toLocaleString() +
+          ' 토큰 (' +
+          percent +
+          '% 사용)'
+  const compact = (n: number) =>
+    n < 1000
+      ? String(n)
+      : new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
   return {
+    imageProblem: !pi
+      ? '이미지를 보내려면 Orbit 엔진으로 전환하세요.'
+      : !room && current.images === false
+        ? '이미지 입력을 지원하는 모델을 선택하세요.'
+        : '',
     keydown,
+    dismiss: () => hide(draft),
     submit: () => {
       if (slash && items.length) {
         choose(items[selected])
@@ -430,39 +519,46 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
     ),
     controls: (
       <>
-        {!draft && (
-          <button
-            type="button"
-            className="plain slash-pill"
-            aria-label="슬래시 명령어"
-            onClick={() => replace('/')}
-          >
-            <Slash />
-            <span>명령</span>
-          </button>
+        {engine !== 'orbit' && (
+          <span className="model-pick truncate" title={engineNames[engine]}>
+            {engineNames[engine]}
+          </span>
         )}
-        {engine !== 'orbit' && <span className="model-pick">{engineNames[engine]}</span>}
         {pi && (
           <>
-            {thread.kind !== 'room' && (
+            {!room && (
               <button
                 className="plain model-pick"
                 onClick={model}
-                title={active || 'Pi 기본 모델'}
+                data-tip={'모델 선택 · ' + (current.key || label) + (thinking ? ' · 추론 ' + thinking : '')}
                 aria-label={'모델 선택 · ' + label}
               >
                 <span className="truncate">{label}</span>
                 <ChevronDown />
               </button>
             )}
-            <button
-              className="plain usage-pick"
-              aria-label="사용량과 한도"
-              title="사용량과 한도"
-              onClick={usage}
-            >
-              <Gauge />
-              {percent !== null && <span>{percent}%</span>}
+            {!room && <ThinkingPicker thread={thread} current={current} />}
+            <button className="plain usage-pick" aria-label={tooltip} data-tip={tooltip} onClick={usage}>
+              {room ? (
+                <Gauge />
+              ) : (
+                <svg className="context-ring" viewBox="0 0 20 20" aria-hidden="true">
+                  <circle cx="10" cy="10" r="8" />
+                  <circle
+                    cx="10"
+                    cy="10"
+                    r="8"
+                    pathLength="100"
+                    strokeDasharray={Math.min(100, percent ?? 0) + ' 100'}
+                  />
+                </svg>
+              )}
+              {!room && capacity > 0 && (
+                <span>
+                  {used != null && compact(used) + ' / '}
+                  {compact(capacity)}
+                </span>
+              )}
             </button>
           </>
         )}

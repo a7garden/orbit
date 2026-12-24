@@ -1,5 +1,11 @@
 import type { AccountUsage, PiCatalog, SessionUsage } from '../shared/pi.ts'
 
+export type TurnOptions = {
+  images?: import('../shared/message-images.ts').MessageImage[]
+  imageStart?: number
+  thinking?: import('../shared/pi.ts').Thinking | null
+}
+
 export interface AgentRuntime {
   setIdleSeconds?(seconds: number): void
   catalog?(refresh?: boolean): Promise<PiCatalog>
@@ -16,6 +22,7 @@ export interface AgentRuntime {
     recover?: boolean,
     tools?: import('../shared/model.ts').CodingTool[],
     pages?: import('./page-bridge.ts').PageBridge,
+    options?: TurnOptions,
   ): Promise<void>
   read(session: string): Promise<{
     state: 'working' | 'idle'

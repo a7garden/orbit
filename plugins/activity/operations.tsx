@@ -14,6 +14,7 @@ import {
 import { active, pending, phaseLabels, formatKST, type Run } from '../../shared/model.ts'
 import { Reply } from '../../web/reply.tsx'
 import { OfferCard } from '../bots/team.tsx'
+import { RunImages } from '../../web/message-images.tsx'
 import { Avatar, Dialog, Empty, Icon, Review, Time, useOrbit } from '../../web/ui.tsx'
 
 export function Phase({ run: r }: { run: Run }) {
@@ -51,6 +52,7 @@ export function RunDetail({ id }: { id: string }) {
         <Time at={r.created} />
         <Phase run={r} />
       </div>
+      <RunImages run={r} />
       <p className="copy">{r.prompt}</p>
       {r.phase === 'approval' ? (
         <Review run={r} />
@@ -323,6 +325,7 @@ export function Operations({ history = false }: { history?: boolean }) {
                   <Time at={r.created} />
                 </div>
                 <h2>{r.title || '직접 요청'}</h2>
+                <RunImages run={r} />
                 <p className="request-prompt copy">{r.prompt}</p>
                 <Review run={r} />
               </div>

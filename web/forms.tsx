@@ -11,7 +11,7 @@ import { autoIcon } from '../shared/identity.ts'
 import { Plus } from 'lucide-react'
 import { dayNames, type Schedule, type Command } from '../shared/model.ts'
 import { Dialog, Save, type Sheet, useOrbit, Switcher } from './ui.tsx'
-import { Access } from './device.tsx'
+import { Access, mac } from './device.tsx'
 import { MarkPicker, readIcon, ProjectMark } from './marks.tsx'
 import { ProjectFields } from './setup.tsx'
 import { RunDetail } from '../plugins/activity/operations.tsx'
@@ -62,6 +62,73 @@ function Instructions({
   )
 }
 
+function NativeTarget({ sheet }: { sheet: Extract<Sheet, { kind: 'nativeTarget' }> }) {
+  const { state, edit } = useOrbit()
+  const [app, setApp] = useState(sheet.app ?? '')
+  const [pickerError, warn] = useState(false)
+  const ready = sheet.agent || (state.tools?.cua && state.tools.cuaReady)
+  const valid = app.trim() && app.length <= 60 && !/\p{Cc}/u.test(app)
+  return (
+    <Dialog title="Mac 앱 조작 요청">
+      <p className="hint">
+        봇이 Mac에서 직접 클릭하거나 입력해야 할 때만 앱을 지정하세요. 메시지를 보낸 뒤 승인해야 실행됩니다.
+      </p>
+      {!ready ? (
+        <Access />
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!valid) return
+            edit(null)
+            sheet.select(app.trim())
+          }}
+        >
+          <div className="folder-group">
+            <label htmlFor="native-target">조작할 앱</label>
+            <div className="folder-field">
+              <input
+                id="native-target"
+                data-first
+                required
+                maxLength={60}
+                placeholder="예: 계산기"
+                value={app}
+                onChange={(e) => {
+                  warn(false)
+                  setApp(e.target.value)
+                }}
+              />
+              {mac && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const target = await mac?.postMessage('pick-app')
+                      if (typeof target === 'string') {
+                        if (target.length > 60 || /\p{Cc}/u.test(target)) throw Error()
+                        setApp(target)
+                        warn(false)
+                      }
+                    } catch {
+                      warn(true)
+                    }
+                  }}
+                >
+                  앱 선택…
+                </button>
+              )}
+            </div>
+            {pickerError && <small role="alert">앱 이름을 직접 입력하세요.</small>}
+          </div>
+          <small className="hint">이번 메시지에만 적용됩니다. 할 일은 메시지에 적어 주세요.</small>
+          <Save label={sheet.app ? '대상 변경' : '메시지에 추가'} disabled={!valid} />
+        </form>
+      )}
+    </Dialog>
+  )
+}
+
 export function Forms({ sheet: s }: { sheet: Sheet }) {
   const { state, edit, go, execute } = useOrbit()
   const [confirmArchive, confirm] = useState(false)
@@ -80,27 +147,12 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
         <Usage thread={s.thread} />
       </Dialog>
     )
-  if (s.kind === 'permissions')
+  if (s.kind === 'nativeTarget') return <NativeTarget sheet={s} />
+  if (s.kind === 'messageFile')
     return (
-      <Dialog title="Mac 앱 제어">
-        <p className="hint">
-          두 권한을 허용한 뒤 앱을 지정하세요. Mac 앱을 조작하는 요청은 매번 실행 전에 승인을 받습니다.
-        </p>
-        <Access />
-        <footer className="actions">
-          <button onClick={() => edit(null)}>대화로 돌아가기</button>
-          {state.tools?.cuaReady && (
-            <button
-              className="primary"
-              onClick={() => {
-                edit(null)
-                s.enable()
-              }}
-            >
-              앱 지정하기
-            </button>
-          )}
-        </footer>
+      <Dialog title={s.name}>
+        <p className="hint">전송하면 아래 내용이 메시지와 함께 대화 기록에 남습니다.</p>
+        <pre className="message-file-text">{s.text}</pre>
       </Dialog>
     )
   if (s.kind === 'switch') return <Switcher />

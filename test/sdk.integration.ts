@@ -14,6 +14,61 @@ import { connectors, inspectConnector } from '../server/connections.ts'
 import { Engine } from '../server/engine.ts'
 
 test(
+  'Durable and existing SDK sessions deliver image bytes to the loopback model',
+  { timeout: 45000 },
+  async (t) => {
+    const received: unknown[] = []
+    const effort: (string | undefined)[] = []
+    const preview = await makePreview((_, __, last, thinking) => {
+      received.push(last)
+      effort.push(thinking)
+    })
+    const sessions = join(preview.dir, 'sessions')
+    const runtime = new LocalPi(sessions, { preview: preview.env })
+    t.after(async () => {
+      await runtime.close()
+      preview.close()
+    })
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAGAAAABgAQAAAADK40qVAAAAHklEQVR4nGP8z4AATEhshlEOwyiHYZQzGgYQMDQ5ALNbAb8tf01jAAAAAElFTkSuQmCC'
+    const old = crypto.randomUUID()
+    mkdirSync(join(sessions, old), { recursive: true })
+    for (const id of [await runtime.open(), 'pi:' + old]) {
+      const request = crypto.randomUUID()
+      await runtime.send(
+        id,
+        request,
+        'before [이미지 #2] after',
+        preview.dir,
+        undefined,
+        false,
+        0,
+        false,
+        undefined,
+        undefined,
+        { images: [{ slot: 2, data: png }], thinking: 'high' },
+      )
+      await new Response(runtime.progress(request)).text()
+      const response = await runtime.read(id)
+      assert.equal(response.answers[0]?.text, previewReply, response.failure)
+      assert.equal(effort.at(-1), 'high')
+      const parts = received.at(-1)
+      assert.ok(Array.isArray(parts))
+      assert.deepEqual(
+        parts.filter((part) => part.type === 'image_url').map((part) => part.image_url.url),
+        ['data:image/png;base64,' + png],
+      )
+      if (id.startsWith('pi:durable:')) {
+        assert.ok(parts[0].text.endsWith('before [이미지 #2]'))
+        assert.equal(parts[1].type, 'image_url')
+        assert.ok(parts[2].text.includes('after'))
+      }
+    }
+    assert.equal(received.length, 2)
+  },
+)
+
+test(
   'Durable on loopback: manual and approved scheduled work share a session, including after restart',
   { timeout: 90000 },
   async () => {

@@ -6,7 +6,7 @@ import type { PiCatalog } from '../shared/pi.ts'
 import { restrictedOptions } from './worker-policy.ts'
 import { SessionWorkers, workerScope } from './session-workers.ts'
 import { LiveTurn } from './progress.ts'
-import type { AgentRuntime } from './runtime.ts'
+import type { AgentRuntime, TurnOptions } from './runtime.ts'
 import { InputError } from './input-error.ts'
 import type { PageBridge, PageCall, PageReply } from './page-bridge.ts'
 
@@ -16,7 +16,7 @@ type Turn = { live: LiveTurn; status: Status; abort: (pause?: boolean) => void; 
 const idle: Status = { state: 'idle', answers: [] }
 export type Job =
   | { type: 'catalog' }
-  | {
+  | (TurnOptions & {
       type: 'turn'
       dir: string
       id: string
@@ -31,7 +31,7 @@ export type Job =
       pageTools?: PageBridge['tools']
       connector?: boolean
       tools?: import('../shared/model.ts').CodingTool[]
-    }
+    })
 export type Reply =
   | PageCall
   | { type: 'catalog'; value: PiCatalog }
@@ -118,6 +118,7 @@ export class LocalPi implements AgentRuntime {
     recover = false,
     tools?: import('../shared/model.ts').CodingTool[],
     pages?: PageBridge,
+    options?: TurnOptions,
   ) {
     const durable = session.startsWith('pi:durable:')
     const id = session.slice(durable ? 11 : 3)
@@ -143,6 +144,7 @@ export class LocalPi implements AgentRuntime {
       dir,
       requestId,
       text,
+      ...options,
       selected,
       discussion,
       noTools: !!this.#options.noTools,

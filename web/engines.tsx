@@ -76,7 +76,7 @@ export function EngineFields({
           </label>
           <small>
             {computer === 'off'
-              ? 'Mac 앱 조작 요청 버튼을 숨깁니다.'
+              ? '입력창의 + 메뉴에서 Mac 앱 조작 요청을 숨깁니다.'
               : computer === 'agent' && !geist(engine)
                 ? '이 엔진에서 Geist를 찾지 못했습니다. 다른 도구를 선택하세요.'
                 : '앱을 지정하고 요청을 승인해야 합니다. ' +

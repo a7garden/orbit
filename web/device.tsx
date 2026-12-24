@@ -35,6 +35,7 @@ type Action =
   | 'revision'
   | 'apply-update'
   | 'folder'
+  | 'pick-app'
   | 'accessibility'
   | 'screen'
   | 'driver'

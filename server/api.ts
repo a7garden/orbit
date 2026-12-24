@@ -18,7 +18,8 @@ import type { BrowserManager } from './browser.ts'
 import { agentInput } from '../shared/browser.ts'
 import { mcpRequest, changeConnector, connectors, inspectConnector } from './connections.ts'
 import { searchQuery } from '../shared/preferences.ts'
-import { command } from '../shared/model.ts'
+import { command, messageSend } from '../shared/model.ts'
+import { imageCount, imageDataLimit } from '../shared/message-images.ts'
 import { InputError } from '../workspace.ts'
 import type { Engine } from './engine.ts'
 
@@ -369,6 +370,28 @@ export function createAPI(
         events.removeEventListener('change', signal)
       }
     }),
+  )
+  app.get('/api/message-images/:id/:slot', (c) => {
+    const slot = Number(c.req.param('slot'))
+    if (!Number.isInteger(slot) || slot < 1 || slot > 999) return c.notFound()
+    const png = engine.image(c.req.param('id'), slot)
+    return png ? c.body(new Uint8Array(png), 200, { 'Content-Type': 'image/png' }) : c.notFound()
+  })
+  // Keep the normal command limit in place; only image messages get a larger body.
+  app.post(
+    '/api/message-images',
+    bodyLimit({
+      maxSize: imageCount * imageDataLimit + 256 * 1024,
+      onError: (c) => c.json({ error: '이미지 용량을 줄여 주세요.' }, 413),
+    }),
+    async (c) => {
+      if (c.req.header('Content-Type')?.split(';')[0] !== 'application/json')
+        return c.json({ error: 'JSON 요청이 필요합니다.' }, 415)
+      const data = messageSend.safeParse(await c.req.json().catch(() => null))
+      if (!data.success || !data.data.images)
+        return c.json({ error: '이미지와 메시지 길이를 확인하세요.' }, 400)
+      return c.json({ id: await engine.execute(data.data) })
+    },
   )
   app.post(
     '/api/commands',

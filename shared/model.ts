@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { messageImages } from './message-images.ts'
 import {
   executionFields,
   type EngineId,
@@ -7,7 +8,7 @@ import {
   type Override,
 } from './preferences.ts'
 import { codingTools, pageAccess, type PageAccess, type CodingTool } from './plugins.ts'
-import { modelKey, type AccountUsage, type SessionUsage } from './pi.ts'
+import { modelKey, thinkingLevel, type Thinking, type AccountUsage, type SessionUsage } from './pi.ts'
 
 import { agentCommands } from './agents.ts'
 import { eventCommands } from './events.ts'
@@ -23,7 +24,8 @@ const roster = z
   .max(roomLimit)
   .refine((ids) => new Set(ids).size === ids.length)
 const nullableName = name.nullable()
-const text = z.string().trim().max(12000)
+export const messageLimit = 12000
+const text = z.string().trim().max(messageLimit)
 const prompt = text.min(1)
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 export const schedule = z.discriminatedUnion('kind', [
@@ -91,6 +93,17 @@ export const projectApp = z.strictObject({
 export type ProjectApp = z.infer<typeof projectApp>
 const approve = z.string().regex(/^[0-9a-f]{64}$/)
 const installed = { project: name, id: appKey, current: z.int().positive() }
+export const messageSend = z.strictObject({
+  type: z.literal('message.send'),
+  thread: id,
+  prompt,
+  images: messageImages.optional(),
+  request: id,
+  nativeApp: name.max(60).optional(),
+  recipients: z.array(id).min(1).max(roomLimit).optional(),
+  roomRevision: id.optional(),
+})
+
 export const command = z.discriminatedUnion('type', [
   ...eventCommands,
   ...agentCommands,
@@ -162,7 +175,12 @@ export const command = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('room.archive'), id, archived: z.boolean(), revision: id }),
   z.strictObject({ type: z.literal('room.stop'), round: id }),
   z.strictObject({ type: z.literal('session.add'), name: name.optional(), project: nullableName.optional() }),
-  z.strictObject({ type: z.literal('model.pick'), id, model: modelKey.nullable() }),
+  z.strictObject({
+    type: z.literal('model.pick'),
+    id,
+    model: modelKey.nullable(),
+    thinking: thinkingLevel.nullable().optional(),
+  }),
   z.strictObject({ type: z.literal('settings.continue'), enabled: z.boolean() }),
   z.strictObject({ type: z.literal('settings.intelligence'), enabled: z.boolean() }),
   z.strictObject({ type: z.literal('global.save'), instructions: text }),
@@ -201,15 +219,7 @@ export const command = z.discriminatedUnion('type', [
     engine: executionFields.engine,
   }),
   z.strictObject({ type: z.literal('project.renameChat'), id, name }),
-  z.strictObject({
-    type: z.literal('message.send'),
-    thread: id,
-    prompt,
-    request: id,
-    nativeApp: name.max(60).optional(),
-    recipients: z.array(id).min(1).max(roomLimit).optional(),
-    roomRevision: id.optional(),
-  }),
+  messageSend,
   automation,
   z.strictObject({ type: z.literal('automation.archive'), id, archived: z.boolean() }),
   z.strictObject({ type: z.literal('automation.pause'), id, paused: z.boolean() }),
@@ -242,6 +252,7 @@ export type Thread = {
   policy?: Override
   main?: number
   model?: string | null
+  thinking?: Thinking | null
   id: string
   icon?: string | null
   untitled?: number
@@ -270,6 +281,7 @@ export type Phase =
 export type AlertRun = Pick<Run, 'id' | 'thread' | 'title' | 'prompt' | 'phase' | 'automation' | 'resume_at'>
 export type ThreadPreview = Pick<Run, 'thread' | 'created' | 'phase' | 'prompt' | 'title'>
 export type Run = {
+  imageSlots?: number[]
   engine?: EngineId | null
   computer?: 'agent' | 'cua' | null
   isolated?: 'event' | 'studio' | null
@@ -281,6 +293,7 @@ export type Run = {
   speaker_name?: string | null
   offers?: BotOffer[]
   model?: string | null
+  thinking?: Thinking | null
   resume_at?: number | null
   attempts?: number
   id: string

@@ -1,7 +1,12 @@
 import { measureEdges } from '../../web/scrollbars.ts'
 import { TaskDock } from '../../web/task-dock.tsx'
+import { PhotoTile, RunImages } from '../../web/message-images.tsx'
+import { imageTag, inPromptOrder, type MessageImage } from '../../shared/message-images.ts'
+import { encodePhoto, insertPhotos, photoAtKey, removePhoto, type Photo } from './photos.ts'
 import { readTasks, type Task } from '../../shared/tasks.ts'
-import { requestedSurface, useDevice } from '../../web/preferences.ts'
+import { keyLabel, requestedSurface, useDevice } from '../../web/preferences.ts'
+import { AddMenu, Addition } from './additions.tsx'
+import { attachText, codeBlock, composeMessage, macControl, type MessageFile } from './composer.ts'
 import { forThread } from '../../shared/preferences.ts'
 import { RoomEmpty, RoomHeader, useRecipients } from '../../web/rooms.tsx'
 import { useComposer } from '../../web/pi-controls.tsx'
@@ -14,21 +19,26 @@ import {
   CalendarClock,
   Clock3,
   Folder,
-  Monitor,
   Pause,
   Play,
   ShieldCheck,
   Sparkles,
   Square,
 } from 'lucide-react'
-import { active, type Thread } from '../../shared/model.ts'
+import { active, messageLimit, type Thread } from '../../shared/model.ts'
 import { Avatar, Empty, Icon, Review, Time, useOrbit } from '../../web/ui.tsx'
 import { AppAnswer } from '../records/preview.tsx'
 import { Working } from '../../web/reply.tsx'
 import { Phase } from '../activity/operations.tsx'
 
 // Drafts never leave this window.
-type Draft = { text: string; nativeApp: string | null; request: ReturnType<typeof crypto.randomUUID> }
+type Draft = {
+  text: string
+  photos: Photo[]
+  files: MessageFile[]
+  nativeApp: string | null
+  request: ReturnType<typeof crypto.randomUUID>
+}
 const drafts = new Map<string, Draft>()
 export const hasDrafts = () => drafts.size > 0
 export function subscribeDrafts(notify: () => void) {
@@ -61,10 +71,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
     }
   }, [device.folder, t.project])
   const allowed = forThread(state, t)
-  const nativeReady =
-    allowed.computer === 'agent'
-      ? state.tools?.geist?.includes(allowed.engine)
-      : allowed.computer === 'cua' && state.tools?.cuaReady
+  const native = macControl(state, t, allowed)
   const [behind, setBehind] = useState(false)
   const [newer, notify] = useState(false)
   const rows = state.runs.filter(
@@ -73,12 +80,20 @@ export function Chat({ thread: t }: { thread: Thread }) {
   const awaiting = state.runs.filter((r) => r.thread === t.id && r.phase === 'approval')
   const [draft, set] = useState(() => drafts.get(t.id)?.text || '')
   const [nativeApp, setNative] = useState<string | null>(() => drafts.get(t.id)?.nativeApp ?? null)
+  const [files, setFiles] = useState<MessageFile[]>(() => drafts.get(t.id)?.files ?? [])
+  const [photos, setPhotos] = useState<Photo[]>(() => drafts.get(t.id)?.photos ?? [])
+  const [encoding, setEncoding] = useState(false)
+  const highlights = useRef<HTMLDivElement>(null)
+  const [reading, setReading] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const [notice, setNotice] = useState('')
   const request = useRef(drafts.get(t.id)?.request ?? crypto.randomUUID())
   useLayoutEffect(() => {
-    if (draft || nativeApp !== null) drafts.set(t.id, { text: draft, nativeApp, request: request.current })
+    if (draft || files.length || nativeApp)
+      drafts.set(t.id, { text: draft, files, photos, nativeApp, request: request.current })
     else drafts.delete(t.id)
     window.dispatchEvent(new Event('orbit-drafts'))
-  }, [t.id, draft, nativeApp])
+  }, [t.id, draft, files, photos, nativeApp])
   const scroll = useRef<HTMLDivElement>(null)
   const sticky = useRef(true)
   const changed = useRef('')
@@ -99,11 +114,127 @@ export function Chat({ thread: t }: { thread: Thread }) {
     return () => window.removeEventListener('orbit-refocus', reveal)
   }, [targeted, focus])
   const input = useRef<HTMLTextAreaElement>(null)
-  const disabled = !!t.paused || state.mode === 'offline'
-  const nativeMissing = nativeApp !== null && (!nativeApp.trim() || !nativeReady)
-  function toggleNative() {
-    setNative(nativeApp === null ? '' : null)
+  const disabled = !!t.paused || !!t.archived || state.mode === 'offline'
+  const prompt = composeMessage(draft, files)
+  const hasMessage = !!prompt.trim()
+  const nativeMissing = nativeApp && !native?.ready
+  const over = prompt.length - messageLimit
+  const caretAfterInsert = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const field = input.current
+    if (!field) return
+    if (!CSS.supports('field-sizing', 'content')) {
+      field.style.height = 'auto'
+      field.style.height = field.scrollHeight + 'px'
+    }
+    const caret = caretAfterInsert.current
+    if (caret !== null) {
+      field.setSelectionRange(caret, caret)
+      caretAfterInsert.current = null
+    }
+  }, [draft])
+  const controls = useComposer(t, draft, replace, disabled)
+  const imageProblem = photos.length && controls.imageProblem
+  const problem =
+    imageProblem ||
+    (nativeMissing
+      ? 'Mac 앱을 조작할 수 없습니다. 대상 앱을 다시 선택하거나 요청을 해제하세요.'
+      : over > 0
+        ? '첨부 내용을 포함해 ' + over.toLocaleString() + '자 초과했습니다.'
+        : '')
+  const sendKey = device.enter ? 'Enter' : keyLabel('Mod+Enter')
+  const blocked = disabled || busy || reading || encoding || !hasMessage || !!problem
+  function setTarget(value: string | null) {
     request.current = crypto.randomUUID()
+    setNative(value)
+    requestAnimationFrame(() => input.current?.focus())
+  }
+  const chooseApp =
+    native && !disabled
+      ? () => edit({ kind: 'nativeTarget', app: nativeApp, agent: native.agent, select: setTarget })
+      : undefined
+  function changeFiles(next: MessageFile[]) {
+    request.current = crypto.randomUUID()
+    setFiles(next)
+    setNotice('')
+    input.current?.focus()
+  }
+  function removeImage(slot: number) {
+    const { value, caret } = removePhoto(draft, slot, input.current?.selectionStart ?? draft.length)
+    caretAfterInsert.current = caret
+    replace(value)
+  }
+  async function attach(selected: File[]) {
+    const field = input.current
+    if (!field || !selected.length || disabled || busy || reading || encoding) return
+    const pictures = selected.filter((file) => file.type.startsWith('image/'))
+    const documents = selected.filter((file) => !file.type.startsWith('image/'))
+    const { selectionStart, selectionEnd } = field
+    const before = request.current
+    setReading(true)
+    setNotice('')
+    try {
+      const added = pictures.length
+        ? insertPhotos(draft, photos, pictures, selectionStart, selectionEnd)
+        : undefined
+      const next = documents.length ? await attachText(documents, files) : undefined
+      if (!field.isConnected) return
+      if (before !== request.current) throw Error('초안이 바뀌었습니다. 파일을 다시 첨부하세요.')
+      if (next) changeFiles(next)
+      if (added) {
+        caretAfterInsert.current = added.caret
+        setPhotos(added.photos)
+        set(added.value)
+        request.current = crypto.randomUUID()
+        field.focus()
+      }
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : '파일을 읽지 못했습니다.')
+    } finally {
+      setReading(false)
+    }
+  }
+  // macOS dispatches paste for Command-V. Also honor an explicit Control-V in this field.
+  async function pasteControlV(field: HTMLTextAreaElement) {
+    const before = request.current
+    const { selectionStart, selectionEnd } = field
+    try {
+      const items = await navigator.clipboard.read()
+      const files: File[] = []
+      for (const item of items) {
+        const type = item.types.find((type) => type.startsWith('image/'))
+        if (type) files.push(new File([await item.getType(type)], 'paste', { type }))
+      }
+      const plain = items.find((item) => item.types.includes('text/plain'))
+      const text = !files.length && plain ? await (await plain.getType('text/plain')).text() : ''
+      if (
+        before !== request.current ||
+        !field.isConnected ||
+        document.activeElement !== field ||
+        field.selectionStart !== selectionStart ||
+        field.selectionEnd !== selectionEnd
+      )
+        return
+      field.setSelectionRange(selectionStart, selectionEnd)
+      if (files.length) return attach(files)
+      if (text) {
+        const value = draft.slice(0, selectionStart) + text + draft.slice(selectionEnd)
+        if (value.length > messageLimit) return setNotice('메시지는 12,000자까지 입력할 수 있습니다.')
+        caretAfterInsert.current = selectionStart + text.length
+        replace(value)
+      }
+    } catch {
+      setNotice('클립보드를 읽지 못했습니다. ⌘V로 붙여넣어 주세요.')
+    }
+  }
+  function insertCode() {
+    const field = input.current
+    if (!field) return
+    const { value, caret } = codeBlock(draft, field.selectionStart, field.selectionEnd)
+    if (value.length > messageLimit) return setNotice('코드 블록을 추가하려면 메시지를 줄여 주세요.')
+    setNotice('')
+    caretAfterInsert.current = caret
+    replace(value)
   }
   function suggest(text: string) {
     if (draft) return
@@ -115,6 +246,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
   const followUp =
     device.suggestions &&
     !draft &&
+    !files.length &&
     !disabled &&
     nativeApp === null &&
     !awaiting.length &&
@@ -127,6 +259,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
       ? nextMessage(last.result)
       : ''
   const activeRun = rows.find((r) => active(r.phase))
+  const action = nativeApp || allowed.approve ? '승인 요청' : activeRun ? '대기열에 추가' : '보내기'
   const [plan, setPlan] = useState<{ id: string; tasks: Task[] }>()
   const latest = activeRun ?? last
   const finalTasks = latest?.result ? readTasks(latest.result) : []
@@ -146,11 +279,12 @@ export function Chat({ thread: t }: { thread: Thread }) {
     return () => window.removeEventListener('orbit-answer', add)
   }, [draft, disabled, passive])
   function replace(text: string) {
+    if (photos.length) setPhotos(photos.filter((p) => text.includes(imageTag(p.slot))))
     set(text)
+    setNotice('')
     request.current = crypto.randomUUID()
     input.current?.focus()
   }
-  const controls = useComposer(t, draft, replace, disabled)
   const audience = useRecipients(t, draft, replace, disabled)
 
   useLayoutEffect(() => {
@@ -183,16 +317,30 @@ export function Chat({ thread: t }: { thread: Thread }) {
     return () => observer.disconnect()
   }, [rows.length, last?.id, last?.phase, activeRun?.id, device.follow])
   async function send() {
-    if (!draft.trim() || disabled || busy || nativeMissing) return
+    if (blocked) return
     if (controls.submit()) return
     if (audience.error) return
     const sent = request.current
+    const images: MessageImage[] = []
+    if (photos.length) {
+      setEncoding(true)
+      try {
+        for (const photo of inPromptOrder(draft, photos)) images.push(await encodePhoto(photo))
+        if (sent !== request.current || !input.current?.isConnected) return
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : '이미지를 읽을 수 없습니다.')
+        return
+      } finally {
+        setEncoding(false)
+      }
+    }
     const id = await execute({
       type: 'message.send',
       thread: t.id,
-      prompt: draft,
+      prompt,
       ...audience.fields,
-      request: request.current,
+      request: sent,
+      images: images.length ? images : undefined,
       nativeApp: nativeApp?.trim(),
     })
     if (id) {
@@ -205,6 +353,9 @@ export function Chat({ thread: t }: { thread: Thread }) {
         setNative(null)
         edit({ kind: 'run', id })
       }
+      setFiles([])
+      setPhotos([])
+      setNotice('')
       set((current) => (current === draft ? '' : current))
       request.current = crypto.randomUUID()
       if (device.jump && scroll.current) {
@@ -267,7 +418,12 @@ export function Chat({ thread: t }: { thread: Thread }) {
                       <Phase run={r} />
                     </button>
                   ) : (
-                    !sameQuestion && <p className="bubble copy">{r.prompt}</p>
+                    !sameQuestion && (
+                      <>
+                        <RunImages run={r} />
+                        <p className="bubble copy">{r.prompt}</p>
+                      </>
+                    )
                   )}
                   {(r.result || r.phase === 'running' || r.phase === 'starting') && (
                     <div className="message">
@@ -367,6 +523,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
                   </div>
                   <Time at={r.created} />
                 </div>
+                <RunImages run={r} />
                 <p className="request-prompt copy">{r.prompt}</p>
                 <Review run={r} />
               </div>
@@ -393,7 +550,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
                     ? '이 폴더의 파일과 지침을 바탕으로 작업을 시작합니다.'
                     : '독립된 세션에서 새 작업을 시작합니다.')}
             </p>
-            {!disabled && !draft && (
+            {!disabled && !draft && !files.length && !nativeApp && (
               <div className="starter-grid">
                 {!!t.main ? (
                   <>
@@ -559,72 +716,162 @@ export function Chat({ thread: t }: { thread: Thread }) {
             ↳ {followUp}
           </button>
         )}
-        <div className="editor">
+        <div
+          className="editor"
+          data-dragging={dragging || undefined}
+          onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes('Files')) return
+            e.preventDefault()
+            const enabled = !disabled && !busy && !reading && !encoding
+            e.dataTransfer.dropEffect = enabled ? 'copy' : 'none'
+            setDragging(enabled)
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false)
+          }}
+          onDrop={(e) => {
+            setDragging(false)
+            if (!e.dataTransfer.types.includes('Files')) return
+            e.preventDefault()
+            void attach(Array.from(e.dataTransfer.files))
+          }}
+        >
           {controls.menu}
           {audience.menu}
-          {nativeApp !== null && (
-            <label className="native-prompt">
-              <span>이번 요청에 사용할 Mac 앱 이름</span>
-              <input
-                autoFocus
-                value={nativeApp}
-                placeholder="예: 계산기"
-                maxLength={60}
-                onChange={(e) => {
-                  setNative(e.target.value)
-                  request.current = crypto.randomUUID()
-                }}
-              />
-              <small>
-                {nativeReady
-                  ? '전송 후 승인하면 실행됩니다. 앱 범위는 에이전트 지침 기준입니다.'
-                  : '권한을 확인할 수 없습니다. 해제 후 Mac 권한을 다시 설정하세요.'}
-              </small>
-            </label>
+          {photos.length > 0 && (
+            <div className="photo-strip">
+              {photos.map(({ slot, file }) => (
+                <PhotoTile key={slot} source={file} slot={slot} remove={() => removeImage(slot)} />
+              ))}
+            </div>
           )}
-          <textarea
-            aria-label="메시지"
-            autoFocus={requestedSurface(t.id) === 'chat'}
-            rows={1}
-            spellCheck={device.spell}
-            autoCorrect={device.spell ? 'on' : 'off'}
-            ref={input}
-            disabled={disabled}
-            value={draft}
-            maxLength={12000}
-            placeholder={
-              t.paused
-                ? '일시 정지된 대화입니다'
-                : state.mode === 'offline'
-                  ? 'Pi 연결이 필요합니다'
-                  : room
-                    ? '전체에 메시지 보내기 · @로 봇 지정'
-                    : t.kind === 'staff'
-                      ? t.main
-                        ? '메시지를 입력하세요. / 로 명령어 보기'
-                        : t.name + '에게 메시지 보내기…'
-                      : '메시지 보내기…'
-            }
-            onChange={(e) => {
-              set(e.target.value)
-              request.current = crypto.randomUUID()
-            }}
-            onKeyDown={(e) => {
-              if (audience.keydown(e) || controls.keydown(e)) return
-              if (
-                e.key === 'Enter' &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing &&
-                (device.enter || e.metaKey || e.ctrlKey)
-              ) {
-                e.preventDefault()
-                void send()
+          {(nativeApp || files.length > 0) && (
+            <div className="message-additions">
+              {nativeApp && (
+                <Addition
+                  native
+                  label={'조작할 Mac 앱 변경 · ' + nativeApp}
+                  open={chooseApp}
+                  remove={() => setTarget(null)}
+                >
+                  {'Mac 조작 · ' + nativeApp}
+                </Addition>
+              )}
+              {files.map((file, i) => (
+                <Addition
+                  key={i}
+                  label={file.name + ' 내용 보기'}
+                  open={() => edit({ kind: 'messageFile', ...file })}
+                  remove={() => changeFiles(files.filter((_, j) => i !== j))}
+                  disabled={reading}
+                >
+                  {file.name}
+                </Addition>
+              ))}
+            </div>
+          )}
+          {(notice || problem || reading || encoding) && (
+            <div className="composer-notice" role="status">
+              {problem || notice || (encoding ? '이미지 준비 중…' : '파일을 읽는 중…')}
+              {notice && !problem && (
+                <button className="plain" onClick={() => setNotice('')}>
+                  닫기
+                </button>
+              )}
+            </div>
+          )}
+          <div className="composer-input">
+            {photos.length > 0 && (
+              <div className="image-markers" aria-hidden="true" ref={highlights}>
+                {draft
+                  .split(/(\[이미지 #\d+\])/g)
+                  .map((part, i) =>
+                    photos.some((p) => imageTag(p.slot) === part) ? <mark key={i}>{part}</mark> : part,
+                  )}
+                {'\u200b'}
+              </div>
+            )}
+            <textarea
+              aria-label="메시지"
+              autoFocus={requestedSurface(t.id) === 'chat'}
+              rows={1}
+              spellCheck={device.spell}
+              autoCorrect={device.spell ? 'on' : 'off'}
+              ref={input}
+              disabled={disabled}
+              value={draft}
+              maxLength={messageLimit}
+              placeholder={
+                t.paused
+                  ? '일시 정지된 대화입니다'
+                  : state.mode === 'offline'
+                    ? 'Pi 연결이 필요합니다'
+                    : t.archived
+                      ? '보관한 대화입니다'
+                      : nativeApp
+                        ? nativeApp + '에서 할 일을 적어 주세요'
+                        : room
+                          ? '전체에 메시지 보내기 · @로 봇 지정'
+                          : t.main
+                            ? '무엇이든 물어보세요'
+                            : t.kind === 'staff'
+                              ? t.name + '에게 메시지 보내기…'
+                              : '메시지 보내기…'
               }
-            }}
-          />
+              onScroll={(e) => {
+                if (highlights.current) highlights.current.scrollTop = e.currentTarget.scrollTop
+              }}
+              onPaste={(e) => {
+                const pasted = Array.from(e.clipboardData.files).filter((file) =>
+                  file.type.startsWith('image/'),
+                )
+                if (!pasted.length) return
+                e.preventDefault()
+                void attach(pasted)
+              }}
+              onChange={(e) => replace(e.target.value)}
+              onKeyDown={(e) => {
+                if (audience.keydown(e) || controls.keydown(e) || e.nativeEvent.isComposing) return
+                if (
+                  e.isTrusted &&
+                  e.ctrlKey &&
+                  !e.metaKey &&
+                  !e.altKey &&
+                  !e.shiftKey &&
+                  e.code === 'KeyV' &&
+                  /Mac/.test(navigator.platform)
+                ) {
+                  e.preventDefault()
+                  if (!e.repeat) void pasteControlV(e.currentTarget)
+                  return
+                }
+                const { selectionStart, selectionEnd } = e.currentTarget
+                if (photos.length && selectionStart === selectionEnd) {
+                  const photo = photoAtKey(draft, photos, selectionStart, e.key)
+                  if (photo) {
+                    e.preventDefault()
+                    removeImage(photo.slot)
+                    return
+                  }
+                }
+                if (e.key === 'Enter' && !e.shiftKey && (device.enter || e.metaKey || e.ctrlKey)) {
+                  e.preventDefault()
+                  void send()
+                }
+              }}
+            />
+          </div>
           <div className="editor-tools">
             <div className="editor-context">
-              {!disabled && controls.controls}
+              {!disabled && (
+                <AddMenu
+                  onOpen={controls.dismiss}
+                  attach={attach}
+                  insert={insertCode}
+                  native={chooseApp}
+                  disabled={reading || encoding || busy}
+                />
+              )}
               {audience.trigger}
               {device.folder && t.project && (
                 <button
@@ -640,39 +887,14 @@ export function Chat({ thread: t }: { thread: Thread }) {
                 </button>
               )}
             </div>
-            {!room &&
-              state.tools?.platform !== 'win32' &&
-              ((allowed.native &&
-                allowed.computer !== 'off' &&
-                (allowed.computer !== 'agent' || nativeReady)) ||
-                nativeApp) &&
-              state.mode === 'pi' &&
-              !disabled && (
-                <Icon
-                  label={
-                    nativeApp !== null
-                      ? 'Mac 앱 조작 해제'
-                      : nativeReady
-                        ? 'Mac 앱 조작 요청'
-                        : 'Mac 앱 조작 권한 설정'
-                  }
-                  aria-pressed={nativeApp !== null}
-                  onClick={() => {
-                    if (nativeApp === null && !nativeReady)
-                      edit({ kind: 'permissions', enable: toggleNative })
-                    else toggleNative()
-                  }}
-                >
-                  <Monitor />
-                </Icon>
-              )}
-            {!disabled && draft.trim() && (
-              <span className="composer-hint" aria-hidden="true">
-                {activeRun ? '대기열 추가 · ' : ''}
-                {device.enter ? '⏎' : '⌘⏎'} 전송
+            {!disabled && hasMessage && (files.length > 0 || action !== '보내기') && (
+              <span className="composer-hint">
+                {files.length > 0 && prompt.length.toLocaleString() + ' / 12,000'}
+                {action !== '보내기' && ' ' + action}
               </span>
             )}
-            {round && !draft ? (
+            {!disabled && <div className="composer-models">{controls.controls}</div>}
+            {round && !hasMessage ? (
               <Icon
                 label="이번 질문의 답변 중단"
                 className="icon stop-btn"
@@ -681,7 +903,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
               >
                 <Square />
               </Icon>
-            ) : activeRun?.phase === 'running' && !draft ? (
+            ) : activeRun?.phase === 'running' && !hasMessage ? (
               <Icon
                 label="실행 중단"
                 className="icon stop-btn"
@@ -691,9 +913,9 @@ export function Chat({ thread: t }: { thread: Thread }) {
               </Icon>
             ) : (
               <Icon
-                label={device.enter ? '보내기 (Enter)' : '보내기 (⌘Enter)'}
+                label={action + ' (' + sendKey + ')'}
                 className="icon primary send"
-                disabled={disabled || busy || !draft.trim() || nativeMissing || !!audience.error}
+                disabled={blocked || !!audience.error}
                 onClick={() => void send()}
               >
                 <ArrowUp />

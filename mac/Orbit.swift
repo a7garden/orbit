@@ -235,7 +235,7 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
             }
         }
         guard let action = message.body as? String else { reply(nil, "Invalid request"); return }
-        // No URLs, paths, or commands from JavaScript. Only the owner can select a folder or grant access.
+        // No URLs, paths, or commands from JavaScript. Only the owner can pick a folder, an app or grant access.
         switch action {
         case "request-notifications":
             Task { @MainActor in
@@ -256,17 +256,24 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
                 reply(opened, nil)
                 if opened { NSApp.terminate(nil) }
             }
-        case "folder":
+        case "folder", "pick-app":
             guard window.attachedSheet == nil else { reply(nil, "Busy"); return }
+            let app = action == "pick-app"
             let picker = NSOpenPanel()
-            picker.canChooseDirectories = true
-            picker.canChooseFiles = false
+            picker.canChooseDirectories = !app
+            picker.canChooseFiles = app
             picker.canCreateDirectories = false
             picker.allowsMultipleSelection = false
-            picker.prompt = "폴더 선택"
-            picker.message = "프로젝트에 연결할 작업 폴더를 선택하세요."
+            picker.prompt = app ? "앱 선택" : "폴더 선택"
+            picker.message = app ? "이번 메시지에서 조작할 앱을 선택하세요." : "프로젝트에 연결할 작업 폴더를 선택하세요."
+            if app {
+                picker.allowedContentTypes = [.applicationBundle]
+                picker.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+            }
             picker.beginSheetModal(for: window) { result in
-                reply(result == .OK ? picker.url?.path : nil, nil)
+                guard result == .OK, let url = picker.url else { reply(nil, nil); return }
+                // An app selection names the target in the approval request; it never launches the app.
+                reply(app ? url.deletingPathExtension().lastPathComponent : url.path, nil)
             }
         case "accessibility", "screen":
             permissionDrop?.dismiss()
@@ -295,10 +302,13 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
               origin.host == "127.0.0.1", origin.port == address.port, window.attachedSheet == nil
         else { completionHandler(nil); return }
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.png, .jpeg, .webP]
-        panel.allowsMultipleSelection = false
+        // WebKit doesn't pass the accept list. The composer allows multiple text files;
+        // avatar pickers take exactly one image. Both validate the chosen data in the web UI.
+        let text = parameters.allowsMultipleSelection
+        panel.allowedContentTypes = text ? [.text, .json, .xml, .yaml] : [.png, .jpeg, .webP]
+        panel.allowsMultipleSelection = text
         panel.canChooseDirectories = false
-        panel.prompt = "이미지 선택"
+        panel.prompt = text ? "텍스트 파일 선택" : "이미지 선택"
         panel.beginSheetModal(for: window) { result in completionHandler(result == .OK ? panel.urls : nil) }
     }
 

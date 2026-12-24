@@ -7,6 +7,9 @@ import {
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { durableTurn } from './durable.ts'
+import { clampThinkingLevel, getSupportedThinkingLevels } from '@earendil-works/pi-ai'
+import { piImage } from './message-images.ts'
+import { imageTag, inPromptOrder } from '../shared/message-images.ts'
 import type { Job, Reply } from './local-pi.ts'
 import { catalogFrom, modelUsage, sessionStats, usageReset } from './pi-catalog.ts'
 import meter from './pi-meter.ts'
@@ -56,6 +59,10 @@ async function run(job: Job, preview: boolean, token: string): Promise<Reply> {
   })
   try {
     await session.bindExtensions({})
+    const preferred = (model: { provider: string; id: string }) =>
+      session.settingsManager.getModelThinkingLevel(model.provider, model.id) ??
+      session.settingsManager.getDefaultThinkingLevel() ??
+      'medium'
     if (job.type === 'catalog') {
       const commands = [
         ...session.promptTemplates.map((p) => ({
@@ -72,7 +79,15 @@ async function run(job: Job, preview: boolean, token: string): Promise<Reply> {
         value: catalogFrom({
           model: session.model,
           thinkingLevel: session.thinkingLevel,
-          models: await session.modelRuntime.getAvailable(),
+          models: (await session.modelRuntime.getAvailable()).map((model) => ({
+            provider: model.provider,
+            id: model.id,
+            name: model.name,
+            input: model.input,
+            contextWindow: model.contextWindow,
+            levels: getSupportedThinkingLevels(model),
+            defaultThinking: clampThinkingLevel(model, preferred(model)),
+          })),
           commands,
         }),
       }
@@ -86,6 +101,14 @@ async function run(job: Job, preview: boolean, token: string): Promise<Reply> {
       if (session.model?.id !== target.id || session.model.provider !== target.provider)
         await session.setModel(target)
     }
+    if (!job.recover && session.model?.reasoning && job.thinking !== undefined) {
+      if (job.thinking && !session.getAvailableThinkingLevels().includes(job.thinking))
+        return failed('선택한 모델이 이 추론 강도를 지원하지 않습니다. 추론 설정을 변경하세요.')
+      // Never write the thread override into the owner's Pi settings.
+      session.setThinkingLevel(job.thinking ?? preferred(session.model), { persist: false })
+    }
+    if (job.images?.length && !session.model?.input.includes('image'))
+      return failed('이 모델은 이미지를 읽을 수 없습니다. 이미지 입력을 지원하는 모델을 선택하세요.')
     if (job.durable) return await durableTurn(session, job, restricted || job.noTools, send, token)
     const marker = join(job.dir, '.submitted')
     if (
@@ -139,7 +162,11 @@ async function run(job: Job, preview: boolean, token: string): Promise<Reply> {
     if (!existsSync(marker)) writeFileSync(marker, '', { flag: 'wx', mode: 0o600 })
     send({ type: 'ready' })
     let handled = false
-    await session.prompt(job.text, {
+    // The legacy SDK appends all images to the text; label the order explicitly.
+    const attachments = inPromptOrder(job.text, job.images ?? [], job.imageStart)
+    const order = attachments.map(({ slot }) => imageTag(slot)).join(', ')
+    await session.prompt(order ? job.text + '\n\n첨부 이미지 순서: ' + order : job.text, {
+      images: attachments.length ? attachments.map(piImage) : undefined,
       preflightResult: (result) => {
         handled = result === 'handled'
       },

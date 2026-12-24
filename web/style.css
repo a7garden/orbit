@@ -1305,11 +1305,11 @@ main {
   font-size: 12.5px;
 }
 .editor {
-  padding: 10px 10px 8px;
+  padding: 9px 9px 8px;
   background: var(--card);
   border: 1px solid var(--edge);
-  border-radius: 18px;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 4%, transparent);
+  border-radius: 15px;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--ink) 4%, transparent);
   overflow: hidden;
   transition:
     border-color 0.16s ease,
@@ -1320,19 +1320,19 @@ main {
   border-color: color-mix(in srgb, var(--ink) 30%, var(--edge));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink) 4%, transparent);
 }
-.native-prompt {
-  padding-bottom: 10px;
-  margin-bottom: 8px;
-  border-bottom: 1px solid var(--line);
+.editor[data-dragging] {
+  background: var(--focus-bg);
+  border-color: var(--focus);
 }
 .editor textarea {
   width: 100%;
   background: transparent;
-  padding: 3px 5px 6px;
+  padding: 2px 6px 4px;
   border: none;
   outline: 0;
-  min-height: 44px;
-  max-height: 26vh;
+  min-height: max(36px, 1lh + 6px);
+  max-height: max(2lh + 6px, min(30dvh, 280px));
+  overflow-wrap: anywhere;
   resize: none;
   display: block;
   field-sizing: content;
@@ -1340,13 +1340,14 @@ main {
 }
 .editor-tools {
   gap: 6px;
-  margin-top: 6px;
+  margin-top: 5px;
 }
 .editor-tools .icon:is(.send, .stop-btn) {
   border-radius: 50%;
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
+  width: var(--composer-button);
+  height: var(--composer-button);
+  min-width: var(--composer-button);
+  min-height: var(--composer-button);
 }
 .follow-up.plain {
   display: block;
@@ -1368,27 +1369,16 @@ main {
 }
 .editor-tools .project-link {
   color: var(--muted);
-  font-size: 12.5px;
-  min-width: 0;
-  padding: 3px 8px;
+  font-size: 12px;
+  padding: 3px 7px;
+  gap: 5px;
   min-height: 28px;
-  border-radius: 7px;
-  background: var(--rail);
-  border: 1px solid var(--line);
+  max-width: 300px;
 }
 .editor-tools .project-link:hover {
   color: var(--ink);
-  border-color: var(--edge);
-}
-.editor-tools .icon.send {
-  width: 33px;
-  height: 33px;
-  border-radius: 50%;
 }
 .editor-tools .icon.stop-btn {
-  width: 33px;
-  height: 33px;
-  border-radius: 50%;
   background: var(--hover);
   color: var(--red);
   border: 1px solid var(--edge);

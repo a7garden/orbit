@@ -599,7 +599,8 @@ function App() {
     setBusy(true)
     warn('')
     try {
-      const response = await fetch('/api/commands', {
+      const url = command.type === 'message.send' && command.images ? '/api/message-images' : '/api/commands'
+      const response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Orbit-Client': '1' },
         body: JSON.stringify(command),

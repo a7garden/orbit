@@ -115,6 +115,7 @@ CREATE TABLE IF NOT EXISTS runs (
   engine TEXT,
   computer TEXT,
   model TEXT,
+  thinking TEXT,
   resume_at INTEGER,
   attempts INTEGER NOT NULL DEFAULT 0,
   round_id TEXT,
@@ -131,6 +132,12 @@ CREATE TABLE IF NOT EXISTS runs (
   result TEXT,
   unread INTEGER NOT NULL DEFAULT 0,
   finished INTEGER
+) STRICT;
+CREATE TABLE IF NOT EXISTS message_images (
+  run TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  slot INTEGER NOT NULL CHECK(slot BETWEEN 1 AND 999),
+  png BLOB NOT NULL,
+  PRIMARY KEY(run,slot)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS isolated_runs (
   run TEXT PRIMARY KEY REFERENCES runs(id),

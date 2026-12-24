@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { attachText, codeBlock, composeMessage, macControl } from '../plugins/threads/composer.ts'
+import { command, messageLimit, type Thread } from '../shared/model.ts'
+
+test('code blocks preserve surrounding text, place the caret inside and escape nested fences', () => {
+  const empty = codeBlock('', 0, 0)
+  assert.equal(empty.value.slice(0, empty.caret) + 'x' + empty.value.slice(empty.caret), '```\nx\n```\n')
+  assert.equal(codeBlock('before ``` after', 7, 10).value, 'before \n````\n```\n````\n after')
+  assert.equal(codeBlock('a\nb\nc', 2, 3).value, 'a\n```\nb\n```\nc')
+})
+
+test('files stay in the draft as text, in order, with no implicit command or native app', async () => {
+  const first = new File(['한글\n```\n'], '노트.md', { type: 'text/markdown' })
+  const files = await attachText([first, new File(['/new'], 'list.txt')], [])
+  assert.equal(composeMessage('/help', []), '/help')
+  const full = composeMessage('요약해 줘', files)
+  assert.equal(
+    full,
+    '요약해 줘\n\n첨부 파일: 노트.md\n````\n한글\n```\n````\n\n첨부 파일: list.txt\n```\n/new\n```',
+  )
+  assert.ok(!composeMessage('', files.slice(1)).startsWith('/'))
+  const send = { type: 'message.send', thread: crypto.randomUUID(), request: crypto.randomUUID() }
+  assert.deepEqual(command.parse({ ...send, prompt: full }), { ...send, prompt: full })
+  const prefix = 'a'.repeat(messageLimit - composeMessage('', files).length - 2)
+  assert.ok(command.safeParse({ ...send, prompt: composeMessage(prefix, files) }).success)
+  assert.ok(!command.safeParse({ ...send, prompt: composeMessage(prefix + 'b', files) }).success)
+})
+
+test('attachment batches reject binary, invalid UTF-8, empty, duplicate and oversized files without partial changes', async () => {
+  const file = new File(['existing'], 'sample.txt')
+  const current = await attachText([file], [])
+  for (const invalid of [
+    new File(['\0abc'], 'nul.txt'),
+    new File([new Uint8Array([255])], 'bad.txt'),
+    new File(['%PDF-1.7'], 'test.pdf', { type: 'application/pdf' }),
+    new File([' \n'], 'empty.txt'),
+    new File(['x'.repeat(messageLimit)], 'long.txt'),
+    file,
+  ]) {
+    await assert.rejects(attachText([new File(['new'], 'new.md'), invalid], current))
+    assert.deepEqual(current, [{ name: 'sample.txt', text: 'existing' }])
+  }
+  await assert.rejects(attachText(Array(5).fill(file), current), /5개/)
+})
+
+test('Mac attachment is opt-in, respects project policy, capability and host mode', () => {
+  const thread: Thread = {
+    id: 't',
+    kind: 'staff',
+    name: '봇',
+    role: '',
+    project: 'p',
+    paused: 0,
+    archived: 0,
+  }
+  const tools = { platform: 'darwin', chrome: false, cua: 'test', cuaReady: false }
+  const state = { mode: 'pi' as const, projects: [], tools }
+  assert.deepEqual(macControl(state, thread), { agent: false, ready: false })
+  tools.cuaReady = true
+  assert.deepEqual(macControl(state, thread), { agent: false, ready: true })
+  for (const mode of ['offline', 'preview'] as const)
+    assert.equal(macControl({ ...state, mode }, thread), null)
+  assert.equal(macControl({ ...state, tools: { ...tools, platform: 'win32' } }, thread), null)
+  assert.equal(macControl(state, { ...thread, kind: 'room' }), null)
+  assert.equal(macControl(state, { ...thread, policy: { computer: 'off' } }), null)
+  const project = { id: 'p', folder: '/demo', group_id: null, packs: [], policy: { native: false } }
+  assert.equal(macControl({ ...state, projects: [project] }, { ...thread, policy: { native: true } }), null)
+  const agent: Thread = { ...thread, policy: { computer: 'agent', engine: 'codex' } }
+  assert.equal(macControl(state, agent), null)
+  assert.deepEqual(macControl({ ...state, tools: { ...tools, geist: ['codex'] } }, agent), {
+    agent: true,
+    ready: true,
+  })
+})

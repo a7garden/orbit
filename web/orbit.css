@@ -115,6 +115,7 @@
   margin-top: 12px;
 }
 .composer {
+  --composer-button: 30px;
   container-type: inline-size;
 }
 .editor {
@@ -122,40 +123,180 @@
   overflow: visible;
 }
 .editor-tools .editor-context {
-  flex: 1;
-  gap: 1px;
-  align-items: center;
+  flex: 1 1 0;
+  min-width: var(--composer-button);
+  gap: 3px;
 }
-.editor-context .icon,
-.editor-context .plain {
-  min-width: 28px;
-  padding-inline: 6px;
-  flex-shrink: 0;
-}
-.editor-context .model-pick,
 .editor-context .project-link {
   flex-shrink: 1;
   min-width: 0;
   overflow: hidden;
 }
-.editor-context .model-pick {
-  font-size: 12px;
-  font-weight: 530;
-  color: var(--ink);
+.composer-models {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   gap: 4px;
-  max-width: 210px;
+  min-width: 0;
+  max-width: 62%;
 }
-.editor-context .model-pick svg {
+.composer-models .model-pick {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ink);
+  gap: 5px;
+  padding: 4px 5px;
+  max-width: 285px;
+  min-width: 0;
+  flex-shrink: 1;
+  white-space: nowrap;
+}
+.composer-models .model-pick svg {
   width: 13px;
+  flex: none;
+}
+.model-pick svg,
+.thinking-level {
+  font-weight: 450;
   color: var(--muted);
 }
-.editor-context .usage-pick {
+.model-reasoning {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  gap: 10px;
+}
+button.orbit-picker.thinking-level {
+  flex: none;
   gap: 4px;
+  padding-inline: 5px;
+  font-size: 12px;
+  width: auto;
+  background: transparent;
+  color: var(--muted);
+}
+button.orbit-picker.thinking-level:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.composer-models .usage-pick {
+  padding-inline: 5px;
+  gap: 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.composer-models .usage-pick svg {
+  width: 16px;
+  height: 16px;
+}
+.context-ring {
+  transform: rotate(-90deg);
+  stroke: currentColor;
+  stroke-width: 2.5;
+  fill: none;
+}
+.context-ring circle:first-child {
+  opacity: 0.35;
+}
+.context-ring circle:last-child {
+  color: var(--ink);
+}
+.composer-input {
+  position: relative;
+}
+.chat .editor .image-markers {
+  position: absolute;
+  inset: 0;
+  white-space: pre-wrap;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  user-select: none;
+  color: transparent;
+  padding: 2px 6px 4px;
+  font-family: var(--reading-font, inherit);
+  font-size: var(--chat-size);
+  line-height: var(--chat-leading);
+  font-weight: 410;
+}
+.image-markers mark {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: transparent;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--edge);
+  box-decoration-break: clone;
+}
+.composer-input textarea {
+  position: relative;
+}
+.photo-strip {
+  display: flex;
+  gap: 10px;
+  padding: 6px 6px 8px;
+  flex-wrap: wrap;
+}
+.turn > .photo-strip {
+  justify-content: flex-end;
+}
+.photo-tile {
+  position: relative;
+  flex: none;
+}
+.photo-tile .photo-thumb {
+  width: 58px;
+  height: 58px;
+  border-radius: 9px;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--edge);
+  background: var(--surface);
   font-size: 11px;
 }
-.editor-context .usage-pick svg,
-.editor-context .icon svg {
-  width: 15px;
+.photo-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.photo-thumb b {
+  position: absolute;
+  bottom: 3px;
+  left: 3px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 1.3;
+  color: white;
+  background: rgb(0 0 0 / 76%);
+}
+.photo-tile .photo-remove {
+  position: absolute;
+  right: -6px;
+  top: -6px;
+  border: 1px solid var(--edge);
+  background: var(--card);
+  border-radius: 50%;
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  min-height: 18px;
+}
+.photo-remove svg {
+  width: 12px;
+  height: 12px;
+}
+dialog:has(> .dialog-content > .photo-large) {
+  width: fit-content;
+  max-width: calc(100vw - 24px);
+}
+.photo-large {
+  display: block;
+  max-width: 100%;
+  max-height: 72dvh;
+  margin-inline: auto;
+  object-fit: contain;
 }
 .slash-menu {
   position: absolute;
@@ -799,24 +940,104 @@ progress::-webkit-progress-value {
 .chat-approval .request-prompt {
   margin-top: 10px;
 }
-.slash-pill.plain {
-  gap: 4px;
-  min-height: 28px;
-  padding: 3px 9px;
-  border-radius: 7px;
-  font-size: 12px;
-  font-weight: 540;
+.editor-context .icon.composer-add {
+  width: var(--composer-button);
+  min-width: var(--composer-button);
+  height: var(--composer-button);
+  min-height: var(--composer-button);
+  padding: 0;
+  background: transparent;
+  border-radius: 50%;
   color: var(--muted);
-  background: var(--rail);
+  border: 0;
+}
+.editor-context .composer-add svg {
+  width: 17px;
+  height: 17px;
+}
+.editor-context .composer-add:hover,
+.editor-context .composer-add:has(~ .composer-menu:popover-open) {
+  background: var(--on);
+  border-color: var(--muted);
+}
+.composer-menu .plain svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.message-additions {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 1px 2px 6px;
+  max-height: max(72px, 16dvh);
+  overflow-y: auto;
+}
+.message-addition {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: min(100%, 248px);
   border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
 }
-.slash-pill.plain:hover {
+.message-addition .plain {
+  min-width: 0;
+  flex-shrink: 1;
+  gap: 6px;
+  padding: 3px 5px 3px 8px;
+  font-size: 12px;
   color: var(--ink);
-  border-color: var(--edge);
 }
-.slash-pill svg {
-  width: 13px;
-  height: 13px;
+.message-addition svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.message-addition .icon svg {
+  width: 12px;
+  height: 12px;
+}
+.composer-notice {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 6px 4px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+dialog:has(.message-file-text) h2 {
+  overflow-wrap: anywhere;
+}
+.message-file-text {
+  max-height: 55dvh;
+  overflow: auto;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font:
+    12px/1.6 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+@media (pointer: coarse) {
+  .composer {
+    --composer-button: 40px;
+  }
+  .composer-menu:popover-open .plain,
+  .composer-models .plain {
+    min-height: 40px;
+  }
+  .photo-tile .photo-remove {
+    width: 26px;
+    height: 26px;
+  }
 }
 .composer-hint {
   font-size: 11px;
@@ -852,28 +1073,25 @@ progress::-webkit-progress-value {
 }
 @container (max-width:555px) {
   .editor-context .project-link,
-  .editor-context .usage-pick span,
+  .composer-models .thinking-level,
   .composer-hint {
     display: none;
   }
   .editor-tools {
     gap: 1px;
   }
-  .editor-tools .icon {
-    min-width: 28px;
-    width: 30px;
+}
+@container (max-width:450px) {
+  .composer-models .usage-pick span {
+    display: none;
   }
 }
 @container (max-width:335px) {
   .editor-tools .editor-context {
-    flex-basis: 100%;
+    gap: 1px;
   }
-  .editor-tools {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-  .editor-context .model-pick {
-    max-width: 65%;
+  .editor-context .room-target {
+    flex-shrink: 1;
   }
 }
 @media (max-width: 760px) {

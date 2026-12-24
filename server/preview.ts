@@ -9,7 +9,9 @@ import type { Workspace } from '../workspace.ts'
 export const previewReply =
   '테스트 모델이 요청을 받았습니다. 실제 도구를 실행하거나 외부 서비스에 접속하지 않았습니다.'
 
-export async function makePreview(onRequest?: (messages: number, tools: number) => void | Promise<void>) {
+export async function makePreview(
+  onRequest?: (messages: number, tools: number, last: unknown, effort?: string) => void | Promise<void>,
+) {
   const home = mkdtempSync(join(tmpdir(), 'orbit-'))
   const dir = join(home, 'pi')
   mkdirSync(dir, { mode: 0o700 })
@@ -20,8 +22,8 @@ export async function makePreview(onRequest?: (messages: number, tools: number) 
     // Exercise the same final-answer protocol without calling a real provider.
     try {
       const body = JSON.parse(input)
-      await onRequest?.(body.messages?.length ?? 0, body.tools?.length ?? 0)
       const last = body.messages?.at(-1)?.content
+      await onRequest?.(body.messages?.length ?? 0, body.tools?.length ?? 0, last, body.reasoning_effort)
       const text =
         typeof last === 'string' ? last : Array.isArray(last) ? last.map((p) => p.text ?? '').join('') : ''
       const prompt = text.split('[요청]').at(-1) ?? ''
@@ -99,6 +101,10 @@ export async function makePreview(onRequest?: (messages: number, tools: number) 
             model: 'orbit-model',
             created: Math.floor(Date.now() / 1000),
             choices: [{ index: 0, ...chunk }],
+            // Fixed preview usage exercises the same meter as a provider-reported turn.
+            ...(chunk.finish_reason
+              ? { usage: { prompt_tokens: 8100, completion_tokens: 92, total_tokens: 8192 } }
+              : {}),
           }) +
           '\n\n',
       )
@@ -117,7 +123,16 @@ export async function makePreview(onRequest?: (messages: number, tools: number) 
           baseUrl: 'http://127.0.0.1:' + addr.port + '/v1',
           api: 'openai-completions',
           apiKey: 'offline',
-          models: [{ id: 'orbit-model', name: 'Orbit local', contextWindow: 32000, maxTokens: 2048 }],
+          models: [
+            {
+              id: 'orbit-model',
+              name: 'Orbit local',
+              reasoning: true,
+              input: ['text', 'image'],
+              contextWindow: 32000,
+              maxTokens: 2048,
+            },
+          ],
         },
       },
     }),
