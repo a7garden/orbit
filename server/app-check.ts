@@ -17,12 +17,20 @@ export type CheckReport = {
 }
 type Parameters = { provider?: string; previous?: Scenario[] }
 
+// DOM readiness alone does not guarantee layout: a newly mounted frame may
+// still have zero-sized controls or be waiting for its first font layout.
+async function rendered(frame: Frame) {
+  await frame.evaluate(async () => {
+    await document.fonts.ready
+    await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+  })
+}
+
 async function inspect(page: Page, frame: Frame, width: number, dark: boolean): Promise<Screen> {
   await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light' })
   await page.locator('iframe').evaluate((el, w) => el.setAttribute('width', String(w)), width)
-  await frame.evaluate(
-    () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
-  )
+  await frame.waitForFunction((target) => innerWidth === target, width)
+  await rendered(frame)
   const issues = await frame.evaluate(() => {
     const warnings = new Set<string>()
     if (document.documentElement.scrollWidth > innerWidth + 2) warnings.add('가로 화면 넘침')
@@ -208,6 +216,7 @@ export async function checkApp(app: Design, options: Parameters = {}): Promise<C
         )
         live = page.frames().find((f) => f.url() === root + 'frame')!
         await live.waitForFunction(() => document.readyState === 'complete' && 'orbit' in window)
+        await rendered(live)
         return live
       }
       // Drive virtual timers, then drain the real host bridge. No fixed wall-clock sleeps.
