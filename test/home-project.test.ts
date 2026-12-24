@@ -51,6 +51,7 @@ test('Home does not adopt an existing name, path or conversation and stays at th
   assert.notEqual(db.project(home).folder, existing)
   assert.equal(db.target(db.execute({ type: 'session.add' })).project, home)
   db.execute({ type: 'group.add', id: '작업', parent: null, instructions: '' })
+  assert.throws(() => db.execute({ type: 'project.move', id: home, group: '작업' }), /홈 프로젝트/)
   assert.throws(() => db.execute({ type: 'project.edit', id: home, group: '작업', packs: [] }), /홈 프로젝트/)
   db.close()
 })

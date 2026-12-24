@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type DragEvent, type ReactNode } from 'react'
 import {
   ChevronRight,
   ChevronsDownUp,
@@ -23,6 +23,41 @@ const ProjectSessions = createContext<{ sessions: Map<string, Row[]>; now: numbe
   sessions: new Map(),
   now: 0,
 })
+const ProjectDrag = createContext<{
+  source: Project | null
+  start: (project: Project | null) => void
+  over: string | null | undefined
+  hover: (group: string | null | undefined) => void
+} | null>(null)
+
+const projectType = 'application/x-orbit-project'
+
+function useProjectDrop(group: string | null, reveal?: () => void) {
+  const { source, start, over, hover } = useContext(ProjectDrag)!
+  const { execute, busy } = useOrbit()
+  if (!source || source.group_id === group || busy) return {}
+  return {
+    'data-project-drop': over === group,
+    onDragOver(e: DragEvent) {
+      if (!e.dataTransfer.types.includes(projectType)) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'move'
+      hover(group)
+    },
+    onDragLeave(e: DragEvent) {
+      if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return
+      if (over === group) hover(undefined)
+    },
+    async onDrop(e: DragEvent) {
+      if (e.dataTransfer.getData(projectType) !== source.id) return
+      e.preventDefault()
+      start(null)
+      hover(undefined)
+      if (await execute({ type: 'project.move', id: source.id, group })) reveal?.()
+    },
+  }
+}
+
 function NavItem({
   label,
   icon,
@@ -37,10 +72,24 @@ function NavItem({
   children?: ReactNode
 }) {
   const { state, page, current, go } = useOrbit()
+  const drag = useContext(ProjectDrag)
+  const movable = target === 'project' && id !== state.homeProject && drag
+    ? state.projects.find((p) => p.id === id)
+    : undefined
   const activePage = target === page && id === current
   return (
     <button
       className="nav"
+      draggable={movable ? true : undefined}
+      onDragStart={movable && drag ? (e) => {
+        e.dataTransfer.effectAllowed = 'move'
+        e.dataTransfer.setData(projectType, movable.id)
+        drag.start(movable)
+      } : undefined}
+      onDragEnd={movable && drag ? () => {
+        drag.start(null)
+        drag.hover(undefined)
+      } : undefined}
       aria-current={activePage ? 'page' : undefined}
       onClick={() => {
         if (target === 'project' && id) {
@@ -156,6 +205,10 @@ function GroupBranch({ group: g }: { group: Group }) {
   const hasChildren =
     state.groups.some((s) => s.parent === g.id) || state.projects.some((p) => p.group_id === g.id)
   const [expanded, set] = useExpansion('group:' + g.id)
+  const drop = useProjectDrop(g.id, () => {
+    preference('group:' + g.id, 'open')
+    set(true)
+  })
   useEffect(() => {
     const project =
       page === 'project'
@@ -178,7 +231,7 @@ function GroupBranch({ group: g }: { group: Group }) {
   }, [page, current, g.id])
   return (
     <div className="branch">
-      <div className="tree-head group-head">
+      <div className="tree-head group-head" {...drop}>
         {hasChildren ? (
           <Icon
             label={g.id + (expanded ? ' 접기' : ' 펼치기')}
@@ -224,7 +277,14 @@ function Folders({ parent = null }: { parent?: string | null }) {
   )
 }
 
+function UngroupTarget() {
+  const drop = useProjectDrop(null)
+  return <div className="project-ungroup" {...drop}>그룹 밖으로 이동</div>
+}
+
 export function Projects({ title, all, now }: SectionProps) {
+  const [source, start] = useState<Project | null>(null)
+  const [over, hover] = useState<string | null>()
   const sessions = new Map<string, Row[]>()
   for (const row of all) {
     if (row.t.kind !== 'project' || !row.t.project) continue
@@ -263,7 +323,10 @@ export function Projects({ title, all, now }: SectionProps) {
       }
     >
       <ProjectSessions.Provider value={{ sessions, now }}>
-        <Folders />
+        <ProjectDrag.Provider value={{ source, start, over, hover }}>
+          <Folders />
+          {source?.group_id && <UngroupTarget />}
+        </ProjectDrag.Provider>
       </ProjectSessions.Provider>
       {!state.projects.length && !state.groups.length && (
         <button className="nav understated" onClick={() => edit({ kind: 'project' })}>

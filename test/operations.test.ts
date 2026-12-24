@@ -42,6 +42,20 @@ test('KST produces strict next occurrences with no duplicate at the exact bounda
   assert.equal(nextDue({ kind: 'daily', at: '00:00' }, now), now + 6 * 3600000)
 })
 
+test('moving a project only changes its group chain', (t) => {
+  const { db } = setup(t)
+  const before = db.project('Game')
+  const move = (group: string | null) => db.execute({ type: 'project.move', id: 'Game', group })
+  assert.equal(move('Games'), 'Game')
+  assert.deepEqual(db.project('Game').groups.map((g) => g.id), ['Games'])
+  assert.throws(() => move('missing'), /FOREIGN/)
+  assert.deepEqual(db.project('Game').groups.map((g) => g.id), ['Games'])
+  move(null)
+  assert.deepEqual(db.project('Game').groups, [])
+  move('2D')
+  assert.deepEqual(db.project('Game'), before)
+})
+
 test('nested membership changes are atomic and cycles are rejected', (t) => {
   const { db } = setup(t)
   assert.throws(

@@ -943,6 +943,7 @@ export class Workspace {
           this.#mark('project:' + c.id, c.icon)
           return c.id
         case 'project.add':
+        case 'project.move':
         case 'project.edit':
           if (c.type === 'project.add') this.addProject(c.id, c.folder, c.group)
           else {
@@ -950,6 +951,7 @@ export class Workspace {
             if (c.group && c.id === this.#setting('homeProject'))
               throw new InputError('홈 프로젝트는 그룹으로 옮길 수 없습니다.')
             this.#write('UPDATE projects SET group_id=? WHERE id=?', c.group, c.id)
+            if (c.type === 'project.move') return c.id
             this.#write('DELETE FROM membership WHERE project=?', c.id)
           }
           this.#mark('project:' + c.id, c.icon)
