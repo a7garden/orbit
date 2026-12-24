@@ -178,7 +178,7 @@ function App() {
       if (sequence.current === latest) {
         if (
           !location.hash &&
-          !preference('welcome') &&
+          !data.policy?.onboarded &&
           data.mode !== 'preview' &&
           !!main &&
           data.threads.length === 1 &&

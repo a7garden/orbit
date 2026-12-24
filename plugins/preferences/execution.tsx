@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Check, Choice, Row, Toggle, useHost } from './controls.tsx'
+import { EngineFields } from '../../web/engines.tsx'
 import { useOrbit } from '../../web/ui.tsx'
 import { AgentPreferences, usePi } from '../../web/pi-controls.tsx'
 import { active, codingTools, type CodingTool, type Thread } from '../../shared/model.ts'
@@ -301,6 +302,10 @@ export function Sessions() {
   return (
     <>
       <section>
+        <EngineFields
+          value={policy}
+          change={(next) => void save({ engine: next.engine ?? 'orbit', computer: next.computer ?? 'cua' })}
+        />
         <Choice
           title="새 세션 열기"
           hint="새 세션을 만들 때 다른 방식을 직접 지정할 수 있습니다."

@@ -56,6 +56,10 @@ export function Chat({ thread: t }: { thread: Thread }) {
     }
   }, [device.folder, t.project])
   const allowed = forThread(state, t)
+  const nativeReady =
+    allowed.computer === 'agent'
+      ? state.tools?.geist?.includes(allowed.engine)
+      : allowed.computer === 'cua' && state.tools?.cuaReady
   const [newer, notify] = useState(false)
   const rows = state.runs.filter(
     (r) => r.thread === t.id && r.phase !== 'approval' && (r.phase !== 'rejected' || r.id === focus),
@@ -90,7 +94,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
   }, [targeted, focus])
   const input = useRef<HTMLTextAreaElement>(null)
   const disabled = !!t.paused || state.mode === 'offline'
-  const nativeMissing = nativeApp !== null && (!nativeApp.trim() || !state.tools?.cuaReady)
+  const nativeMissing = nativeApp !== null && (!nativeApp.trim() || !nativeReady)
   function toggleNative() {
     setNative(nativeApp === null ? '' : null)
     request.current = crypto.randomUUID()
@@ -506,8 +510,8 @@ export function Chat({ thread: t }: { thread: Thread }) {
                 }}
               />
               <small>
-                {state.tools?.cuaReady
-                  ? '전송 후 승인하면 실행됩니다. 앱 범위는 Pi 지침 기준입니다.'
+                {nativeReady
+                  ? '전송 후 승인하면 실행됩니다. 앱 범위는 에이전트 지침 기준입니다.'
                   : '권한을 확인할 수 없습니다. 해제 후 Mac 권한을 다시 설정하세요.'}
               </small>
             </label>
@@ -569,25 +573,31 @@ export function Chat({ thread: t }: { thread: Thread }) {
                 </button>
               )}
             </div>
-            {!room && (allowed.native || nativeApp) && state.mode === 'pi' && !disabled && (
-              <Icon
-                label={
-                  nativeApp !== null
-                    ? 'Mac 앱 조작 해제'
-                    : state.tools?.cuaReady
-                      ? 'Mac 앱 조작 요청'
-                      : 'Mac 앱 조작 권한 설정'
-                }
-                aria-pressed={nativeApp !== null}
-                onClick={() => {
-                  if (nativeApp === null && !state.tools?.cuaReady)
-                    edit({ kind: 'permissions', enable: toggleNative })
-                  else toggleNative()
-                }}
-              >
-                <Monitor />
-              </Icon>
-            )}
+            {!room &&
+              ((allowed.native &&
+                allowed.computer !== 'off' &&
+                (allowed.computer !== 'agent' || nativeReady)) ||
+                nativeApp) &&
+              state.mode === 'pi' &&
+              !disabled && (
+                <Icon
+                  label={
+                    nativeApp !== null
+                      ? 'Mac 앱 조작 해제'
+                      : nativeReady
+                        ? 'Mac 앱 조작 요청'
+                        : 'Mac 앱 조작 권한 설정'
+                  }
+                  aria-pressed={nativeApp !== null}
+                  onClick={() => {
+                    if (nativeApp === null && !nativeReady)
+                      edit({ kind: 'permissions', enable: toggleNative })
+                    else toggleNative()
+                  }}
+                >
+                  <Monitor />
+                </Icon>
+              )}
             {!disabled && draft.trim() && (
               <span className="composer-hint" aria-hidden="true">
                 {activeRun ? '대기열 추가 · ' : ''}

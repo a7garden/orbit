@@ -1,6 +1,13 @@
 import type { AccountUsage, SessionUsage } from './shared/pi.ts'
 import { messages } from './server/history.ts'
-import { hostPolicy, defaults, override, resolvePolicy, type SearchQuery } from './shared/preferences.ts'
+import {
+  hostPolicy,
+  defaults,
+  override,
+  resolvePolicy,
+  type SearchQuery,
+  type Override,
+} from './shared/preferences.ts'
 import { autoIcon } from './shared/identity.ts'
 import { proposalGuide, parseOffers, mainRole, legacyRole } from './plugins/bots/offers.ts'
 import type { BotOffer } from './shared/model.ts'
@@ -111,6 +118,8 @@ export class Workspace {
     const columns = new Set(this.#all<{ name: string }>('PRAGMA table_info(runs)').map((c) => c.name))
     for (const field of [
       'native_app TEXT',
+      'engine TEXT',
+      'computer TEXT',
       'model TEXT',
       'resume_at INTEGER',
       'attempts INTEGER NOT NULL DEFAULT 0',
@@ -263,12 +272,36 @@ export class Workspace {
       project ? 'project:%' : 'bot:%',
     ).map((row) => row.icon)
   }
+  #botExecution(id: string, { engine, computer }: Pick<Override, 'engine' | 'computer'>) {
+    if (engine === undefined && computer === undefined) return
+    this.#save(
+      'preferences.thread:' + id,
+      JSON.stringify({
+        ...this.#override('thread', id),
+        ...(engine === undefined ? {} : { engine }),
+        ...(computer === undefined ? {} : { computer }),
+      }),
+    )
+  }
+  cliHistory(row: Run) {
+    return this.#all<Pick<Run, 'prompt' | 'result'>>(
+      "SELECT substr(prompt,1,4000) AS prompt,substr(result,1,6000) AS result FROM runs WHERE thread=? AND engine=? AND phase='done' AND native_app IS NULL ORDER BY rowid DESC LIMIT 8",
+      row.thread,
+      row.engine!,
+    )
+      .reverse()
+      .map((r) => '사용자: ' + r.prompt + '\n답변: ' + r.result)
+      .join('\n')
+      .slice(-24000)
+  }
   #addBot({
+    engine,
+    computer,
     name,
     role,
     project,
     icon,
-  }: {
+  }: Pick<Override, 'engine' | 'computer'> & {
     name: string
     role: string
     project: string | null
@@ -282,6 +315,7 @@ export class Workspace {
       role,
       project,
     )
+    this.#botExecution(id, { engine, computer })
     this.#mark('bot:' + id, icon === undefined ? autoIcon(name, false, this.#icons(false)) : icon)
     return id
   }
@@ -513,7 +547,7 @@ export class Workspace {
       ...window,
     ).length
     const runs = this.#all<Run>(
-      `SELECT id,thread,automation,title,native_app,model,resume_at,attempts,round_id,speaker,speaker_name,parent_run,depth,prompt,created,phase,revision,result,unread,finished,
+      `SELECT id,thread,automation,title,native_app,engine,model,resume_at,attempts,round_id,speaker,speaker_name,parent_run,depth,prompt,created,phase,revision,result,unread,finished,
         (SELECT kind FROM isolated_runs WHERE run=runs.id) AS isolated,connector,
         CASE WHEN phase='approval' THEN context ELSE '' END AS context FROM runs WHERE rowid IN (
           SELECT rowid FROM (SELECT rowid FROM runs ${filter} ORDER BY rowid DESC LIMIT ?)
@@ -585,7 +619,9 @@ export class Workspace {
       .map((s) => '[' + s.label + ']\n' + s.instructions)
       .join('\n\n')
     if (context.length > 80000) throw new InputError('적용 지침이 너무 깁니다. 8만 자 이내로 줄이세요.')
-    return [context, nativeApp ? nativeToolNote(nativeApp) : ''].filter(Boolean).join('\n\n')
+    return [context, nativeApp ? nativeToolNote(nativeApp, this.effective(thread).computer === 'agent') : '']
+      .filter(Boolean)
+      .join('\n\n')
   }
 
   execute(c: Command, now = Date.now(), connector = false): string {
@@ -856,6 +892,7 @@ export class Workspace {
           ) {
             throw new InputError('봇을 찾을 수 없습니다.')
           }
+          this.#botExecution(c.id, c)
           this.#mark('bot:' + c.id, c.icon)
           return c.id
         case 'session.archive':
@@ -1018,7 +1055,12 @@ export class Workspace {
           else {
             const thread = this.target(run.thread)
             if (thread.paused) throw new InputError('봇을 재개한 뒤 승인하세요.')
-            if (run.native_app && !this.effective(thread).native)
+            if (run.engine && !this.isolated(run) && run.engine !== this.effective(thread).engine)
+              throw new InputError('엔진이 변경되었습니다. 반려 후 다시 요청하세요.')
+            if (
+              run.native_app &&
+              (!this.effective(thread).native || this.effective(thread).computer === 'off')
+            )
               throw new InputError('Mac 제어가 차단되었습니다.')
             if ((run.depth ?? 0) > this.policy().delegation)
               throw new InputError('허용된 위임 깊이를 넘었습니다.')
@@ -1107,7 +1149,8 @@ export class Workspace {
     const thread = this.target(threadId)
     if (thread.paused) throw new InputError('일시 정지된 대화입니다.')
     const policy = this.effective(thread)
-    if (nativeApp && !policy.native) throw new InputError('이 대화에서 Mac 제어가 차단되었습니다.')
+    if (nativeApp && (!policy.native || policy.computer === 'off'))
+      throw new InputError('이 대화에서 Mac 제어가 차단되었습니다.')
     const approval =
       !!parent ||
       !!isolated?.approval ||
@@ -1129,8 +1172,8 @@ export class Workspace {
         threadId,
       )
     this.#write(
-      `INSERT INTO runs (id,thread,automation,title,native_app,prompt,context,created,phase,revision,unread,model)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO runs (id,thread,automation,title,native_app,prompt,context,created,phase,revision,unread,model,engine,computer)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       id,
       threadId,
       automation?.id ?? null,
@@ -1142,7 +1185,9 @@ export class Workspace {
       approval ? 'approval' : 'queued',
       randomUUID(),
       Number(approval),
-      policy.model,
+      isolated || policy.engine === 'orbit' ? policy.model : null,
+      isolated ? 'orbit' : policy.engine,
+      nativeApp ? policy.computer : null,
     )
     if (parent)
       this.#write(

@@ -112,6 +112,8 @@ CREATE TABLE IF NOT EXISTS runs (
   automation TEXT REFERENCES automations(id),
   title TEXT,
   native_app TEXT,
+  engine TEXT,
+  computer TEXT,
   model TEXT,
   resume_at INTEGER,
   attempts INTEGER NOT NULL DEFAULT 0,

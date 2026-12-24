@@ -1,4 +1,4 @@
-import { forThread } from '../shared/preferences.ts'
+import { forThread, engineNames } from '../shared/preferences.ts'
 import { useDevice, matches } from './preferences.ts'
 import { chatCommands } from '../shared/plugins.ts'
 import { navigationCommands } from './navigation.tsx'
@@ -247,7 +247,8 @@ type Command = { key: string; title: string; run: () => void }
 export function useComposer(thread: Thread, draft: string, replace: (s: string) => void, disabled: boolean) {
   const { state, edit, go, execute, showThreads, sheet } = useOrbit()
   const { data } = usePi()
-  const pi = state.mode === 'pi'
+  const engine = thread.kind === 'room' ? 'orbit' : forThread(state, thread).engine
+  const pi = state.mode === 'pi' && engine === 'orbit'
   const [index, move] = useState(0)
   const [closed, hide] = useState('')
   const slash = draft.startsWith('/') && !/\s/.test(draft) && draft !== closed && !disabled
@@ -399,6 +400,7 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
             <span>명령</span>
           </button>
         )}
+        {engine !== 'orbit' && <span className="model-pick">{engineNames[engine]}</span>}
         {pi && (
           <>
             {thread.kind !== 'room' && (

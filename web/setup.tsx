@@ -4,7 +4,9 @@ import { Access, Appearance, Environment, FolderPicker, preference } from './dev
 import { MarkPicker, readIcon } from './marks.tsx'
 import { ErrorNote, useOrbit } from './ui.tsx'
 
-const steps = ['작업 환경', 'Mac 권한', '시작하기']
+import { EngineFields, type Selection } from './engines.tsx'
+import { engineNames } from '../shared/preferences.ts'
+const steps = ['작업 환경', '실행 설정', '시작하기']
 import { Avatar } from './ui.tsx'
 import { autoIcon } from '../shared/identity.ts'
 export function ProjectFields() {
@@ -59,6 +61,13 @@ export function ProjectFields() {
 export function Setup({ connected }: { connected: boolean }) {
   const { state, go, busy, execute, clear } = useOrbit()
   const [step, change] = useState(() => Math.max(0, steps.indexOf(preference('step') || '')))
+  const [selection, select] = useState<Selection>({
+    engine: state.policy?.engine ?? 'orbit',
+    computer: state.policy?.computer ?? 'cua',
+  })
+  const valid =
+    (selection.engine === 'orbit' || state.tools?.engines?.includes(selection.engine!)) &&
+    (selection.computer !== 'agent' || state.tools?.geist?.includes(selection.engine!))
   const [project, choose] = useState(false)
   const main = state.threads.find((t) => t.main)
   const title = useRef<HTMLHeadingElement>(null)
@@ -71,8 +80,8 @@ export function Setup({ connected }: { connected: boolean }) {
     preference('step', steps[next])
     change(next)
   }
-  function finish(page: 'inbox' | 'thread' | 'project', id?: string) {
-    preference('welcome', 'done')
+  async function finish(page: 'inbox' | 'thread' | 'project', id?: string) {
+    if (!(await execute({ type: 'preferences.host', patch: { onboarded: true } }))) return
     preference('step', '')
     go(page, id)
   }
@@ -94,7 +103,7 @@ export function Setup({ connected }: { connected: boolean }) {
     })
     if (id) finish('project', id)
   }
-  const canSkip = state.tools?.cuaReady || state.mode === 'preview' || state.mode === 'offline'
+
   return (
     <div className="setup">
       <div className="setup-art">
@@ -126,10 +135,10 @@ export function Setup({ connected }: { connected: boolean }) {
           </ol>
           <button
             className="plain skip"
-            disabled={busy}
+            disabled={busy || !connected}
             onClick={() => (main ? finish('thread', main.id) : finish('inbox'))}
           >
-            {main ? '메인 봇으로' : '건너뛰기'}
+            건너뛰기
           </button>
         </div>
         <div className="setup-body">
@@ -137,7 +146,7 @@ export function Setup({ connected }: { connected: boolean }) {
             {step + 1} / 3　{steps[step]}
           </small>
           <h1 ref={title} tabIndex={-1}>
-            {['orbit 시작하기', 'Mac 앱 제어 권한', '메인 봇이 준비됐습니다'][step]}
+            {['orbit 시작하기', '엔진과 Mac 앱 제어', '어디서 시작할까요?'][step]}
           </h1>
           <div className="step-stage" key={step}>
             {step === 0 ? (
@@ -153,11 +162,9 @@ export function Setup({ connected }: { connected: boolean }) {
               </>
             ) : step === 1 ? (
               <>
-                <p>
-                  봇이 Mac 앱을 보고 조작할 때만 두 권한이 필요합니다. 일반 대화와 프로젝트 작업은 권한 없이도
-                  시작할 수 있습니다.
-                </p>
-                <Access />
+                <p>Mac 앱과 웹에 함께 적용됩니다. 봇마다 다른 엔진과 도구를 지정할 수 있습니다.</p>
+                <EngineFields value={selection} change={select} />
+                {selection.computer === 'cua' && <Access />}
               </>
             ) : (
               <>
@@ -194,7 +201,9 @@ export function Setup({ connected }: { connected: boolean }) {
                       <Avatar thread={main} />
                       <div>
                         <b>{main.name}</b>
-                        <small>메인 봇</small>
+                        <small>
+                          메인 봇 · {engineNames[main.policy?.engine ?? state.policy?.engine ?? 'orbit']}
+                        </small>
                       </div>
                     </div>
                   )}
@@ -209,11 +218,7 @@ export function Setup({ connected }: { connected: boolean }) {
           <ErrorNote />
           <footer>
             {step > 0 && (
-              <button
-                className="plain"
-                disabled={busy}
-                onClick={() => move(step === 2 && canSkip ? 0 : step - 1)}
-              >
+              <button className="plain" disabled={busy} onClick={() => move(step - 1)}>
                 <ArrowLeft />
                 이전
               </button>
@@ -234,12 +239,21 @@ export function Setup({ connected }: { connected: boolean }) {
                 key="next"
                 type="button"
                 className="primary"
-                onClick={(event) => {
+                disabled={busy || !connected || (step === 1 && !valid)}
+                onClick={async (event) => {
                   event.preventDefault()
-                  move(step === 0 && !canSkip ? 1 : 2)
+                  if (
+                    step === 1 &&
+                    !(await execute({
+                      type: 'preferences.host',
+                      patch: { engine: selection.engine!, computer: selection.computer! },
+                    }))
+                  )
+                    return
+                  move(step + 1)
                 }}
               >
-                {step === 1 && !state.tools?.cuaReady ? '나중에 설정' : '계속'}
+                {step === 1 ? '저장하고 계속' : '계속'}
                 <ArrowRight />
               </button>
             )}

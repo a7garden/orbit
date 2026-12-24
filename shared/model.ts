@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { policyCommands, type HostPolicy, type Override } from './preferences.ts'
+import {
+  executionFields,
+  type EngineId,
+  policyCommands,
+  type HostPolicy,
+  type Override,
+} from './preferences.ts'
 import { codingTools, pageAccess, type PageAccess, type CodingTool } from './plugins.ts'
 import { modelKey, type AccountUsage, type SessionUsage } from './pi.ts'
 
@@ -164,14 +170,21 @@ export const command = z.discriminatedUnion('type', [
     ...membership,
   }),
   z.strictObject({ type: z.literal('project.edit'), id: name, ...membership }),
-  z.strictObject({ type: z.literal('staff.add'), ...profile, icon: botIcon }),
+  z.strictObject({ type: z.literal('staff.add'), ...executionFields, ...profile, icon: botIcon }),
   z.strictObject({
     type: z.literal('offer.accept'),
     id,
-    edit: z.strictObject({ ...profile, icon: botIcon }).optional(),
+    edit: z.strictObject({ ...executionFields, ...profile, icon: botIcon }).optional(),
   }),
   z.strictObject({ type: z.literal('offer.dismiss'), id }),
-  z.strictObject({ type: z.literal('staff.edit'), id, name, role: prompt, icon: botIcon }),
+  z.strictObject({
+    type: z.literal('staff.edit'),
+    ...executionFields,
+    id,
+    name,
+    role: prompt,
+    icon: botIcon,
+  }),
   z.strictObject({ type: z.literal('staff.archive'), id, archived: z.boolean() }),
   z.strictObject({ type: z.literal('thread.pause'), id, paused: z.boolean() }),
   z.strictObject({ type: z.literal('project.session'), name, project: name }),
@@ -243,6 +256,8 @@ export type Phase =
 export type AlertRun = Pick<Run, 'id' | 'thread' | 'title' | 'prompt' | 'phase' | 'automation' | 'resume_at'>
 export type ThreadPreview = Pick<Run, 'thread' | 'created' | 'phase' | 'prompt' | 'title'>
 export type Run = {
+  engine?: EngineId | null
+  computer?: 'agent' | 'cua' | null
   isolated?: 'event' | 'studio' | null
   connector?: number
   parent_run?: string | null
@@ -270,6 +285,8 @@ export type Run = {
 }
 export type Layer = { label: string; instructions: string }
 export type HostTools = {
+  engines?: EngineId[]
+  geist?: EngineId[]
   cua: string | null
   chrome: boolean
   cuaReady?: boolean

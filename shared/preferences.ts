@@ -4,6 +4,22 @@ import { modelKey } from './pi.ts'
 import { name } from './thing.ts'
 import type { Thread, View } from './model.ts'
 
+export const engines = z.enum(['orbit', 'pi', 'claude', 'codex', 'gemini', 'opencode', 'cursor'])
+export type EngineId = z.infer<typeof engines>
+export const engineNames: Record<EngineId, string> = {
+  orbit: 'Orbit · Pi Durable',
+  pi: 'Pi CLI',
+  claude: 'Claude Code',
+  codex: 'Codex',
+  gemini: 'Gemini CLI',
+  opencode: 'OpenCode',
+  cursor: 'Cursor Agent',
+}
+export const computer = z.enum(['cua', 'agent', 'off'])
+export const executionFields = {
+  engine: engines.nullable().optional(),
+  computer: computer.nullable().optional(),
+}
 const surface = z.enum(['chat', 'terminal'])
 export type Surface = z.infer<typeof surface>
 const tools = z
@@ -11,6 +27,9 @@ const tools = z
   .max(codingTools.length)
   .refine((v) => new Set(v).size === v.length)
 export const hostPolicy = z.strictObject({
+  engine: engines.optional(),
+  computer: computer.optional(),
+  onboarded: z.boolean().optional(),
   surface: surface,
   reopen: z.enum(['last', 'default', 'ask']),
   model: modelKey.nullable(),
@@ -44,6 +63,7 @@ export const defaults = hostPolicy.parse({
   autoTitle: false,
 })
 export const override = z.strictObject({
+  ...executionFields,
   surface: surface.nullable().optional(),
   model: modelKey.nullable().optional(),
   tools: tools.nullable().optional(),
@@ -84,6 +104,8 @@ export function resolvePolicy(
 ) {
   const permit = (key: 'native' | 'browser' | 'pages') => project?.[key] !== false && thread?.[key] !== false
   return {
+    engine: thread?.engine ?? project?.engine ?? host.engine ?? 'orbit',
+    computer: thread?.computer ?? project?.computer ?? host.computer ?? 'cua',
     surface: thread?.surface ?? project?.surface ?? host.surface,
     model: thread?.model ?? project?.model ?? host.model,
     tools: host.tools.filter((t) =>

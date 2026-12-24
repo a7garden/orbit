@@ -1,3 +1,4 @@
+import { EngineFields, type Selection } from './engines.tsx'
 import { forThread } from '../shared/preferences.ts'
 import { SearchMessages, Delegate } from './search.tsx'
 import { openAs, surfaceValue } from './preferences.ts'
@@ -62,6 +63,10 @@ function Instructions({
 export function Forms({ sheet: s }: { sheet: Sheet }) {
   const { state, edit, go, execute } = useOrbit()
   const [confirmArchive, confirm] = useState(false)
+  const [selection, select] = useState<Selection>({
+    engine: s.kind === 'staff' ? (s.staff?.policy?.engine ?? null) : null,
+    computer: s.kind === 'staff' ? (s.staff?.policy?.computer ?? null) : null,
+  })
   const [botName, setBotName] = useState('')
   if (s.kind === 'search') return <SearchMessages thread={s.thread} initial={s.query} />
   if (s.kind === 'delegate') return <Delegate run={s.run} />
@@ -148,6 +153,7 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
               placeholder="맡길 일과 보고 방식, 지켜야 할 기준을 적어 주세요."
             />
           </label>
+          <EngineFields bot value={selection} change={select} />
           {s.staff && !s.staff.main && !s.staff.archived ? (
             <div className="archive-action">
               {confirmArchive ? (
@@ -310,14 +316,14 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
       case 'staff': {
         const role = field(data, 'role')
         command = s.staff
-          ? { type: 'staff.edit', id: s.staff.id, name, role, icon }
+          ? { ...selection, type: 'staff.edit', id: s.staff.id, name, role, icon }
           : s.offer
             ? {
                 type: 'offer.accept',
                 id: s.offer.id,
-                edit: { name, role, icon, project: field(data, 'project') || null },
+                edit: { ...selection, name, role, icon, project: field(data, 'project') || null },
               }
-            : { type: 'staff.add', name, role, icon, project: field(data, 'project') || null }
+            : { ...selection, type: 'staff.add', name, role, icon, project: field(data, 'project') || null }
         break
       }
       case 'project':

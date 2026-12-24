@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { HostTools } from '../shared/model.ts'
+import { inventory } from './chat-cli.ts'
 export type Tools = HostTools
 const opts = {
   timeout: 5000,
@@ -35,19 +36,25 @@ export async function tools(): Promise<Tools> {
       maxBuffer: 8192,
     })
     const version = stdout.match(/[0-9]+\.[0-9]+(?:\.[0-9]+)?/)?.[0]
-    return { cua: version ?? '설치됨', chrome, ...(await inspectPermissions()) }
+    return { ...inventory(), cua: version ?? '설치됨', chrome, ...(await inspectPermissions()) }
   } catch {
-    return { cua: null, chrome }
+    return { ...inventory(), cua: null, chrome }
   }
 }
 
-export function nativeToolNote(app: string) {
+export function nativeToolNote(app: string, geist = false) {
   return [
     '[Computer Use · 이번 요청에 한함]',
     '대상 앱: ' + app,
-    '네이티브 화면이 꼭 필요한 경우에만 이 앱을 cua-driver CLI로 조작합니다. 다른 앱과 데스크톱 전체를 제어하지 않습니다.',
-    '먼저 cua-driver permissions status로 확인합니다. macOS 권한 또는 사용자 로그인이 필요하면 멈추고 보고하세요.',
-    'cua-driver describe <tool>로 형식을 확인한 뒤 cua-driver call을 사용합니다. list_windows로 대상 pid와 window_id를 확인하고, 동일 창에만 입력하고 다시 확인합니다.',
+    ...(geist
+      ? [
+          '설치된 Geist 스킬과 geist CLI만 사용합니다. 권한과 대상 앱의 창을 확인하고 해당 창만 조작합니다. 권한이나 로그인이 필요하면 중지하고 보고하세요.',
+        ]
+      : [
+          '네이티브 화면이 꼭 필요한 경우에만 이 앱을 cua-driver CLI로 조작합니다. 다른 앱과 데스크톱 전체를 제어하지 않습니다.',
+          '먼저 cua-driver permissions status로 확인합니다. macOS 권한 또는 사용자 로그인이 필요하면 멈추고 보고하세요.',
+          'cua-driver describe <tool>로 형식을 확인한 뒤 cua-driver call을 사용합니다. list_windows로 대상 pid와 window_id를 확인하고, 동일 창에만 입력하고 다시 확인합니다.',
+        ]),
     '창이 모호하거나 사용자 조작이 감지되면 중지합니다. 승인 없는 외부 발송, 게시, 구매, 삭제를 실행하지 않습니다.',
   ].join('\n')
 }

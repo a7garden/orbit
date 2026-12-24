@@ -13,7 +13,9 @@ import type { AgentRuntime } from './runtime.ts'
 const unknown =
   '전송 또는 결과를 확인하지 못했습니다. 중복 실행을 막기 위해 재전송하지 않았습니다. Pi 작업 상태를 확인하세요.'
 
+import { inventory, launchChat } from './chat-cli.ts'
 export class Engine {
+  #cli = new Map<string, AbortController>()
   #db: Workspace
   #runtime: AgentRuntime | undefined
   #root: string
@@ -211,7 +213,7 @@ export class Engine {
     // A shutdown between the durable send and its acknowledgement is ambiguous.
     // Do not start a second copy. A confirmed running turn is observed, not replayed.
     for (const row of this.#db.inFlight()) {
-      if (row.connector) {
+      if (row.connector || (row.engine && row.engine !== 'orbit')) {
         this.#uncertain(row)
         continue
       }
@@ -270,8 +272,16 @@ export class Engine {
         : command.type === 'run.review' && command.decision === 'approve'
           ? this.#db.run(command.id).native_app
           : null
-    if (nativeApp && (!this.tools?.cua || !this.tools.cuaReady || this.mode !== 'pi')) {
-      throw new InputError('이 서버에서 Cua Driver를 사용할 수 없습니다.')
+    if (nativeApp && (command.type === 'message.send' || command.type === 'run.review')) {
+      const policy = this.#db.effective(
+        this.#db.target(command.type === 'message.send' ? command.thread : this.#db.run(command.id).thread),
+      )
+      if (this.mode !== 'pi' || policy.computer === 'off') throw new InputError('Mac 제어가 꺼져 있습니다.')
+      if (policy.computer === 'agent') {
+        if (!this.tools?.geist?.includes(policy.engine))
+          throw new InputError('선택한 엔진에서 Geist 스킬을 찾지 못했습니다.')
+      } else if (!this.tools?.cua || !this.tools.cuaReady)
+        throw new InputError('이 서버에서 Cua Driver를 사용할 수 없습니다.')
     }
     if (
       !this.#runtime &&
@@ -344,12 +354,47 @@ export class Engine {
     try {
       if (row.connector && !grant)
         throw new InputError('MCP 조회 권한이 만료되었습니다. 설정에서 다시 요청하세요.')
-      if (row.native_app && !(await cuaReady()))
-        throw new InputError('Cua Driver의 손쉬운 사용 및 화면 기록 권한을 확인하세요.')
       const thread = this.#db.target(row.thread)
+      const policy = this.#checkGrants(row)
+      if (row.engine && !this.#db.isolated(row) && row.engine !== policy.engine)
+        throw new InputError('엔진이 바뀌었습니다. 새 요청으로 실행하세요.')
+      if (row.native_app) {
+        const geist = policy.computer === 'agent'
+        if (policy.computer === 'off' || policy.computer !== (row.computer ?? 'cua'))
+          throw new InputError('Mac 제어 설정이 바뀌었습니다. 다시 요청하세요.')
+        if (geist ? !inventory().geist.includes(policy.engine) : !(await cuaReady()))
+          throw new InputError('선택한 Mac 제어 도구의 설치와 권한을 확인하세요.')
+      }
       const isolated = !!this.#db.isolated(row)
       const folder = this.#db.executionFolder(row, this.#root)
       if (!thread.project) mkdirSync(folder, { recursive: true, mode: 0o700 })
+      if (row.engine && row.engine !== 'orbit') {
+        if (this.mode !== 'pi' || grant || policy.tools.length !== 4)
+          throw new InputError('제한된 코딩 도구나 MCP 요청에는 Orbit 엔진을 사용하세요.')
+        const controller = new AbortController()
+        const prompt = [
+          row.context,
+          thread.main && !row.automation && !row.native_app ? this.#db.mainGuide() : '',
+          this.#db.cliHistory(row),
+          '[요청]\n' + row.prompt,
+        ]
+          .filter(Boolean)
+          .join('\n\n')
+        this.#cli.set(row.id, controller)
+        try {
+          this.#db.running(row.id)
+          this.#changed()
+          const answer = await launchChat(row.engine, folder, prompt, controller.signal)
+          this.#db.finish(row.id, 'done', answer)
+        } catch (error) {
+          if (!controller.signal.aborted) throw error
+          this.#db.finish(row.id, 'cancelled', null)
+        } finally {
+          this.#cli.delete(row.id)
+        }
+        this.#changed()
+        return
+      }
       const history = this.#db.roomHistory(row)
       const existing = this.#db.session(row)
       let session = existing
@@ -508,6 +553,7 @@ export class Engine {
     if (this.#stopping.has(row.id) || !this.#runtime) throw new InputError('중단 요청을 확인할 수 없습니다.')
     this.#stopping.add(row.id)
     try {
+      this.#cli.get(row.id)?.abort()
       await this.#checking.get(row.id)
       const phase = this.#db.run(row.id).phase
       if (phase === 'queued' && row.round_id) {
@@ -538,6 +584,7 @@ export class Engine {
   }
   async close() {
     this.#closed = true
+    for (const task of this.#cli.values()) task.abort()
     clearInterval(this.#timer)
     this.#power(false)
     await this.settle()
