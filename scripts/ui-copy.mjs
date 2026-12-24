@@ -11,6 +11,7 @@ const support = new Set([
   'web/confirm.ts',
   'plugins/preferences/search.ts',
   'plugins/threads/photos.ts',
+  'plugins/threads/draft-store.ts',
   'plugins/browser/connection.ts',
   'shared/sidebar.ts',
   'shared/agents.ts',

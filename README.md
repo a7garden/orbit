@@ -35,7 +35,7 @@ Point Orbit at a folder you already use. Ask one agent to investigate a bug and 
 
 ## Try Orbit
 
-The preview uses a temporary database and a local test model. It doesn’t need a model account. The interface currently uses Korean.
+The preview uses a temporary database and a local test model. It doesn’t need a model account. The interface follows your system language. Choose **English**, **한국어**, **日本語**, **简体中文** or **繁體中文** during setup or under **Settings → General → Language**. Unsupported languages default to English. [Translation guide](docs/localization.md)
 
 ```sh
 git clone https://github.com/a7garden/orbit.git
@@ -75,7 +75,7 @@ On a local-only Pi host, **Settings → Pi and models** offers device-code sign-
 The detailed guides are in Korean: [User guide](README.ko.md) · [Architecture](docs/architecture.md) · [Host and backups](docs/host.md) · [Plugin SDK](docs/plugin-sdk.md) · [Agent adapters](docs/adapters.md).
 
 ```sh
-npm run check   # generated plugin metadata and TypeScript
+npm run check   # generated plugin metadata, translations and TypeScript
 npm test        # unit tests
 npm run test:sdk # isolated agent sessions with a local model
 ```
