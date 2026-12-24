@@ -73,8 +73,9 @@ export function ProjectPages({ project }: { project: Project }) {
       </div>
       {creating && (
         <div className="app-chooser">
-          <CreatePage key={generation} project={project.id} />
-          <PackagePreview key={project.id} project={project.id} installed={() => refresh((i) => i + 1)} />
+          <PackagePreview key={project.id} project={project.id} installed={() => refresh((i) => i + 1)}>
+            <CreatePage key={generation} project={project.id} />
+          </PackagePreview>
         </div>
       )}
       {pages.map((page) => {
@@ -108,7 +109,7 @@ function CreatePage({ project }: { project: string }) {
     return <p role="status">{failed ? '프로젝트 앱을 불러오지 못했습니다.' : '불러오는 중…'}</p>
   return (
     <form
-      className="page-create"
+      className="sdk-page-create"
       onSubmit={async (e) => {
         e.preventDefault()
         if (!selected) return
@@ -122,27 +123,48 @@ function CreatePage({ project }: { project: string }) {
         if (id) go('page', id)
       }}
     >
-      <Dropdown aria-label="앱 유형" value={kind} onChange={(e) => choose(e.target.value)}>
-        {data.map((a) => (
-          <optgroup key={a.id} label={a.name}>
-            {a.actions.map((item) => (
-              <option key={item.id} value={a.id + '/' + item.id}>
-                {item.name}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </Dropdown>
-      <input
-        aria-label="앱 페이지 이름"
-        placeholder={selected?.name}
-        value={title}
-        onChange={(e) => name(e.target.value)}
-        maxLength={72}
-      />
-      <button className="primary" disabled={busy || !selected}>
-        추가하고 열기
-      </button>
+      <fieldset>
+        <legend>앱 선택</legend>
+        <div className="sdk-page-types">
+          {data.flatMap((a) =>
+            a.actions.map((item) => {
+              const id = a.id + '/' + item.id
+              const Symbol = builtinPages[id]?.[0] ?? PanelsTopLeft
+              return (
+                <label key={id}>
+                  <input
+                    type="radio"
+                    name="app-kind"
+                    value={id}
+                    checked={kind === id}
+                    onChange={() => choose(id)}
+                  />
+                  <Symbol size={16} />
+                  <span>
+                    {item.name}
+                    {!builtinPages[id] && item.name !== a.name && <small>{a.name}</small>}
+                  </span>
+                </label>
+              )
+            }),
+          )}
+        </div>
+      </fieldset>
+      <div className="sdk-page-name">
+        <label>
+          페이지 이름
+          <input
+            aria-label="앱 페이지 이름"
+            placeholder={selected?.name}
+            value={title}
+            onChange={(e) => name(e.target.value)}
+            maxLength={72}
+          />
+        </label>
+        <button className="primary" disabled={busy || !selected}>
+          추가하고 열기
+        </button>
+      </div>
     </form>
   )
 }

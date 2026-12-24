@@ -1,3 +1,5 @@
+import { AppWindow, PanelsTopLeft, Sparkles, Braces, Settings2 } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Dropdown } from '../../web/dropdown.tsx'
 import { Designer } from './builder.tsx'
 import { examples } from './designer.ts'
@@ -50,16 +52,28 @@ export function AppAnswer({
     </>
   )
 }
+const modes = [
+  ['page', '앱 선택', AppWindow],
+  ['design', '양식으로 만들기', PanelsTopLeft],
+  ['ai', 'AI 초안', Sparkles],
+  ['json', 'JSON', Braces],
+  ['manage', '설치 관리', Settings2],
+] as const
+type Mode = (typeof modes)[number][0]
 export function PackagePreview({
+  children,
   project,
   installed,
   proposal,
 }: {
   project: string
   installed?: () => void
+  children?: ReactNode
   proposal?: AppProposal
 }) {
   const { busy, execute, go } = useOrbit()
+  const [mode, switchMode] = useState<Mode>(children ? 'page' : 'design')
+  const [reviewMode, reviewIn] = useState<Mode>(mode)
   const [source, set] = useState('')
   const [message, notify] = useState('')
   const [loading, wait] = useState(false)
@@ -95,7 +109,8 @@ export function PackagePreview({
     show(undefined)
     notify('')
   }
-  async function inspect(value = source, demo = false) {
+  async function inspect(value = source, demo = false, destination = mode) {
+    reviewIn(destination)
     notify('')
     show(undefined)
     fill({})
@@ -158,21 +173,39 @@ export function PackagePreview({
         </>
       ) : (
         <>
+          <div className="sdk-modes" role="group" aria-label="프로젝트 앱 작업">
+            {modes.map(
+              ([id, label, Icon]) =>
+                (id !== 'page' || !!children) && (
+                  <button
+                    type="button"
+                    key={id}
+                    disabled={loading || busy}
+                    aria-pressed={mode === id}
+                    onClick={() => switchMode(id)}
+                  >
+                    <Icon size={15} />
+                    {label}
+                  </button>
+                ),
+            )}
+          </div>
+          <div hidden={mode !== 'page'}>{children}</div>
           <Studio
+            mode={mode === 'ai' || mode === 'manage' ? mode : undefined}
             project={project}
             installed={() => installed?.()}
             locked={loading}
             load={(value) => {
+              switchMode('json')
               set(value)
-              void inspect(value)
+              void inspect(value, false, 'json')
             }}
           />
-          <details className="sdk-create">
-            <summary>양식으로 앱 만들기</summary>
+          <div hidden={mode !== 'design'}>
             <Designer locked={loading || busy} clear={clear} review={(value) => void inspect(value, true)} />
-          </details>
-          <details className="sdk-manual">
-            <summary>JSON으로 만들거나 업데이트하기</summary>
+          </div>
+          <div className="sdk-manual" hidden={mode !== 'json'}>
             <label>
               플러그인 JSON
               <textarea
@@ -191,123 +224,118 @@ export function PackagePreview({
             <button disabled={!source.trim() || loading || busy} onClick={() => inspect()}>
               미리보기
             </button>
-          </details>
+          </div>
           {loading && <p role="status">정의와 설치 이력을 확인하는 중…</p>}
         </>
       )}
-      {message && <p role="status">{message}</p>}
-      {sample && (
-        <>
-          <h2 className="preview-name" tabIndex={-1} ref={heading}>
-            {sample.pkg.name} · {sample.pkg.id} v{sample.pkg.version}
-          </h2>
-          {!proposal && (
-            <details className="sdk-source">
-              <summary>검증된 JSON 보기</summary>
-              <textarea
-                aria-label="검증된 JSON"
-                rows={9}
-                readOnly
-                value={JSON.stringify(sample.pkg, null, 2)}
-                onFocus={(e) => e.currentTarget.select()}
-              />
-            </details>
-          )}
-          {sample.before && <Changes before={sample.before} after={sample.pkg} />}
-          <p className="hint">미리보기에서 입력한 내용은 저장되지 않습니다.</p>
-          {defs.length > 1 && (
-            <label>
-              미리보기 페이지
-              <Dropdown value={page} onChange={(e) => select(e.target.value)}>
-                {defs.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} · {d.id}
-                  </option>
-                ))}
-              </Dropdown>
-            </label>
-          )}
-          {!items.length && !def.fields.some((f) => f.type === 'reference') && (
-            <button type="button" disabled={busy} onClick={() => change(() => examples(def.fields))}>
-              예시 3개 채우기
-            </button>
-          )}
-          <Editor
-            key={page}
-            links={links}
-            definition={def}
-            items={items}
-            busy={busy}
-            quick={async (action, id) =>
-              change((rows) =>
-                rows.map((row) => (row.id === id ? { ...row, [action.field]: action.value } : row)),
-              )
-            }
-            save={async (values, id) => {
-              change((rows) =>
-                id
-                  ? rows.map((r) => (r.id === id ? { id, ...values } : r))
-                  : [...rows, { id: crypto.randomUUID(), ...values }],
-              )
-              return true
-            }}
-          />
-          {def.view?.actions?.map((action) => (
-            <p className="hint" key={action.id}>
-              {action.label} · {def.fields.find((f) => f.key === action.field)?.label} →{' '}
-              {typeof action.value === 'boolean' ? (action.value ? '예' : '아니요') : action.value}
-            </p>
-          ))}
-          <p className="preview-grant">
-            {sample.pkg.agentEdit
-              ? '편집 권한이 있는 봇은 항목을 추가하고 수정할 수 있습니다.'
-              : '봇은 항목을 편집할 수 없습니다.'}{' '}
-            조회는 프로젝트 설정의 앱 접근 권한을 따릅니다.
-          </p>
-          <button
-            className="primary"
-            disabled={busy || sample.pkg.version <= sample.latest}
-            onClick={async () => {
-              const id = await execute({
-                type: 'plugin.install',
-                project,
-                manifest: sample.pkg,
-                current: sample.current,
-                approve: sample.digest,
-                ...(!sample.current ? { createPage: true as const } : {}),
-              })
-              if (id) {
-                installed?.()
-                if (!sample.current) {
-                  go('page', id)
-                  return
-                }
-                notify(sample.pkg.name + ' 업데이트 완료.')
-                show(undefined)
-                set('')
-                fill({})
+      <div hidden={mode !== reviewMode}>
+        {message && <p role="status">{message}</p>}
+        {sample && (
+          <>
+            <h2 className="preview-name" tabIndex={-1} ref={heading}>
+              {sample.pkg.name} · {sample.pkg.id} v{sample.pkg.version}
+            </h2>
+            {!proposal && (
+              <details className="sdk-source">
+                <summary>검증된 JSON 보기</summary>
+                <textarea
+                  aria-label="검증된 JSON"
+                  rows={9}
+                  readOnly
+                  value={JSON.stringify(sample.pkg, null, 2)}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              </details>
+            )}
+            {sample.before && <Changes before={sample.before} after={sample.pkg} />}
+            <p className="hint">미리보기에서 입력한 내용은 저장되지 않습니다.</p>
+            {defs.length > 1 && (
+              <label>
+                미리보기 페이지
+                <Dropdown value={page} onChange={(e) => select(e.target.value)}>
+                  {defs.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} · {d.id}
+                    </option>
+                  ))}
+                </Dropdown>
+              </label>
+            )}
+            {!items.length && !def.fields.some((f) => f.type === 'reference') && (
+              <button type="button" disabled={busy} onClick={() => change(() => examples(def.fields))}>
+                예시 3개 채우기
+              </button>
+            )}
+            <Editor
+              key={page}
+              links={links}
+              definition={def}
+              items={items}
+              busy={busy}
+              quick={async (action, id) =>
+                change((rows) =>
+                  rows.map((row) => (row.id === id ? { ...row, [action.field]: action.value } : row)),
+                )
               }
-            }}
-          >
-            {project}에 {sample.current ? '업데이트' : '추가하고 열기'}
-          </button>
-          {sample.pkg.version <= sample.latest && (
-            <p role="status">
-              {proposal
-                ? '같은 ID의 앱이 이미 있습니다. 프로젝트에서 기존 앱을 확인하세요.'
-                : `최근 배포 버전(v${sample.latest})보다 높은 버전을 입력하세요.`}
+              save={async (values, id) => {
+                change((rows) =>
+                  id
+                    ? rows.map((r) => (r.id === id ? { id, ...values } : r))
+                    : [...rows, { id: crypto.randomUUID(), ...values }],
+                )
+                return true
+              }}
+            />
+            {def.view?.actions?.map((action) => (
+              <p className="hint" key={action.id}>
+                {action.label} · {def.fields.find((f) => f.key === action.field)?.label} →{' '}
+                {typeof action.value === 'boolean' ? (action.value ? '예' : '아니요') : action.value}
+              </p>
+            ))}
+            <p className="preview-grant">
+              {sample.pkg.agentEdit
+                ? '편집 권한이 있는 봇은 항목을 추가하고 수정할 수 있습니다.'
+                : '봇은 항목을 편집할 수 없습니다.'}{' '}
+              조회는 프로젝트 설정의 앱 접근 권한을 따릅니다.
             </p>
-          )}
-        </>
-      )}
+            <button
+              className="primary"
+              disabled={busy || sample.pkg.version <= sample.latest}
+              onClick={async () => {
+                const id = await execute({
+                  type: 'plugin.install',
+                  project,
+                  manifest: sample.pkg,
+                  current: sample.current,
+                  approve: sample.digest,
+                  ...(!sample.current ? { createPage: true as const } : {}),
+                })
+                if (id) {
+                  installed?.()
+                  if (!sample.current) {
+                    go('page', id)
+                    return
+                  }
+                  notify(sample.pkg.name + ' 업데이트 완료.')
+                  show(undefined)
+                  set('')
+                  fill({})
+                }
+              }}
+            >
+              {project}에 {sample.current ? '업데이트' : '추가하고 열기'}
+            </button>
+            {sample.pkg.version <= sample.latest && (
+              <p role="status">
+                {proposal
+                  ? '같은 ID의 앱이 이미 있습니다. 프로젝트에서 기존 앱을 확인하세요.'
+                  : `최근 배포 버전(v${sample.latest})보다 높은 버전을 입력하세요.`}
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </>
   )
-  return proposal ? (
-    <div className="package-preview">{content}</div>
-  ) : (
-    <details className="package-preview">
-      <summary>플러그인 관리</summary>
-      {content}
-    </details>
-  )
+  return <div className="package-preview">{content}</div>
 }

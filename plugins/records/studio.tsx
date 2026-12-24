@@ -243,6 +243,7 @@ function Releases({
   )
 }
 export function Studio({
+  mode,
   project,
   load,
   installed,
@@ -252,9 +253,10 @@ export function Studio({
   load: (value: string) => void
   installed: () => void
   locked: boolean
+  mode: 'ai' | 'manage' | undefined
 }) {
   const { state, busy, execute } = useOrbit()
-  const [open, expand] = useState(false)
+  const open = !!mode
   const [prompt, write] = useState('')
   const [thread, select] = useState('')
   const [app, choose] = useState('')
@@ -265,23 +267,23 @@ export function Studio({
   const target = candidates.find((t) => t.id === thread) ?? candidates[0]
   const query = '?' + new URLSearchParams({ project })
   const packages = useResource<Head[]>(open ? 'plugins/installed' + query : undefined, state)
-  const drafts = useResource<Draft[]>(open ? 'plugins/drafts' + query : undefined, state)
+  const drafts = useResource<Draft[]>(mode === 'ai' ? 'plugins/drafts' + query : undefined, state)
   const list = packages?.data ?? []
   const current = list.find((p) => p.id === head) ?? list[0]
   return (
-    <details className="studio" onToggle={(e) => expand(e.currentTarget.open)}>
-      <summary>AI 초안과 설치한 플러그인</summary>
-      {open && (
+    <div className="studio" hidden={!open}>
+      {packages?.failed && <p role="alert">설치 목록을 불러오지 못했습니다.</p>}
+      {mode === 'ai' && (
         <>
-          <p className="hint">
-            선택한 모델에 요청과 수정할 패키지 정의만 보냅니다. 기존 대화, 페이지 항목과 코딩 도구는 사용하지
-            않습니다.{' '}
-            {state.mode === 'preview'
-              ? '미리보기에서는 예시 초안이 생성됩니다.'
-              : '모델 사용료가 발생할 수 있습니다.'}
-          </p>
           {candidates.length ? (
             <>
+              <p className="hint">
+                선택한 모델에 요청과 수정할 패키지 정의만 보냅니다. 기존 대화, 페이지 항목과 코딩 도구는
+                사용하지 않습니다.{' '}
+                {state.mode === 'preview'
+                  ? '미리보기에서는 예시 초안이 생성됩니다.'
+                  : '모델 사용료가 발생할 수 있습니다.'}
+              </p>
               <div className="studio-row">
                 <label>
                   모델을 사용할 대화
@@ -335,9 +337,9 @@ export function Studio({
               </button>
             </>
           ) : (
-            <p className="hint">프로젝트 대화를 먼저 만들어 주세요.</p>
+            <p className="hint">AI 초안을 요청하려면 이 프로젝트에서 대화를 먼저 시작하세요.</p>
           )}
-          {(packages?.failed || drafts?.failed) && <p role="alert">플러그인 목록을 불러오지 못했습니다.</p>}
+          {drafts?.failed && <p role="alert">초안 목록을 불러오지 못했습니다.</p>}
           {drafts?.data?.map((d) => (
             <div className="studio-draft" key={d.id}>
               <div className="studio-row">
@@ -359,29 +361,34 @@ export function Studio({
               {d.error && <p role="alert">{d.error}</p>}
             </div>
           ))}
-          {current && (
-            <>
-              <label>
-                설치한 플러그인
-                <Dropdown value={current.id} onChange={(e) => manage(e.target.value)}>
-                  {list.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} · {p.enabled ? '사용 중' : '중지됨'}
-                    </option>
-                  ))}
-                </Dropdown>
-              </label>
-              <Releases
-                key={current.revision}
-                project={project}
-                head={current}
-                load={load}
-                onChange={installed}
-              />
-            </>
-          )}
         </>
       )}
-    </details>
+      {mode === 'manage' && !packages?.failed && !current && (
+        <p role="status" className="hint">
+          {packages?.data ? '이 프로젝트에 설치한 플러그인이 없습니다.' : '설치 목록을 불러오는 중…'}
+        </p>
+      )}
+      {mode === 'manage' && current && (
+        <>
+          <label>
+            설치한 플러그인
+            <Dropdown value={current.id} onChange={(e) => manage(e.target.value)}>
+              {list.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} · {p.enabled ? '사용 중' : '중지됨'}
+                </option>
+              ))}
+            </Dropdown>
+          </label>
+          <Releases
+            key={current.revision}
+            project={project}
+            head={current}
+            load={load}
+            onChange={installed}
+          />
+        </>
+      )}
+    </div>
   )
 }
