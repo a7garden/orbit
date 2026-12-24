@@ -161,7 +161,7 @@ export const command = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('room.edit'), id, name, members: roster, revision: id }),
   z.strictObject({ type: z.literal('room.archive'), id, archived: z.boolean(), revision: id }),
   z.strictObject({ type: z.literal('room.stop'), round: id }),
-  z.strictObject({ type: z.literal('session.add'), name, project: nullableName }),
+  z.strictObject({ type: z.literal('session.add'), name: name.optional(), project: nullableName }),
   z.strictObject({ type: z.literal('model.pick'), id, model: modelKey.nullable() }),
   z.strictObject({ type: z.literal('settings.continue'), enabled: z.boolean() }),
   z.strictObject({ type: z.literal('settings.intelligence'), enabled: z.boolean() }),
@@ -175,6 +175,7 @@ export const command = z.discriminatedUnion('type', [
     folder: z.string().trim().min(1).max(4096),
     ...membership,
   }),
+  z.strictObject({ type: z.literal('project.icon'), id: name, icon: icon.unwrap() }),
   z.strictObject({ type: z.literal('project.edit'), id: name, ...membership }),
   z.strictObject({ type: z.literal('staff.add'), ...executionFields, ...profile, icon: botIcon }),
   z.strictObject({
@@ -193,7 +194,7 @@ export const command = z.discriminatedUnion('type', [
   }),
   z.strictObject({ type: z.literal('staff.archive'), id, archived: z.boolean() }),
   z.strictObject({ type: z.literal('thread.pause'), id, paused: z.boolean() }),
-  z.strictObject({ type: z.literal('project.session'), name, project: name }),
+  z.strictObject({ type: z.literal('project.session'), name: name.optional(), project: name }),
   z.strictObject({ type: z.literal('project.renameChat'), id, name }),
   z.strictObject({
     type: z.literal('message.send'),

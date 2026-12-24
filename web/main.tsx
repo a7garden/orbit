@@ -1,4 +1,4 @@
-import { configure, useDevice, currentDevice, matches, binding, keyLabel } from './preferences.ts'
+import { openAs, configure, useDevice, currentDevice, matches, binding, keyLabel } from './preferences.ts'
 import { Notifications } from './notifications.tsx'
 import { createRoot } from 'react-dom/client'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -8,7 +8,7 @@ import { Body, labels } from './screens.tsx'
 import { navigation } from './navigation.tsx'
 import { Context, Icon, useOrbit, type Page, type Sheet } from './ui.tsx'
 import { SidebarUpdatePill, UpdateManager } from './update.tsx'
-import { ProjectWorkspace } from './workspace.tsx'
+import { ProjectWorkspace, WorkspaceProvider } from './workspace.tsx'
 import { Workbench } from './workbench.tsx'
 import { Forms } from './forms.tsx'
 import { Setup } from './setup.tsx'
@@ -447,9 +447,11 @@ function App() {
           project:
             page === 'project'
               ? current
-              : page === 'thread'
-                ? (state?.threads.find((t) => t.id === current)?.project ?? undefined)
-                : undefined,
+              : page === 'page'
+                ? state?.pages?.find((p) => p.id === current)?.project
+                : page === 'thread'
+                  ? (state?.threads.find((t) => t.id === current)?.project ?? undefined)
+                  : undefined,
         })
         return
       }
@@ -478,8 +480,7 @@ function App() {
     }
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
-  }, [compact, open, sheet, page, current, state?.threads])
-
+  }, [compact, open, sheet, page, current, state?.threads, state?.projects, state?.pages, state?.policy])
   useEffect(() => {
     if (current && page === 'thread' && state?.threads.some((t) => t.id === current && !t.archived))
       preference('recentThread', current)
@@ -533,7 +534,21 @@ function App() {
 
   function edit(s: Sheet | null) {
     warn('')
-    setSheet(s)
+    if (s?.kind === 'session' && s.project && !s.configure) {
+      const project = s.project
+      const surface =
+        s.surface ??
+        state?.projects.find((p) => p.id === project)?.policy?.surface ??
+        state?.policy?.surface ??
+        'chat'
+      const from = location.hash
+      setSheet(null)
+      void execute({ type: 'project.session', project }).then((id) => {
+        if (!id || location.hash !== from) return
+        openAs(id, surface)
+        go('thread', id)
+      })
+    } else setSheet(s)
     if (compact) setOpen(false)
   }
   function go(target: Page, id?: string) {
@@ -546,9 +561,9 @@ function App() {
     const prev = lastWorkspace.current
     go(prev.page, prev.current)
   }
-  function focusSurface(target: 'project' | 'page' | 'thread', id: string) {
+  function focusSurface(target: 'project' | 'page' | 'thread' | 'inbox', id?: string) {
     // Focusing a neighboring surface is not a navigation: do not dismiss its just-opened sheet.
-    history.replaceState(null, '', '#' + target + '/' + encodeURIComponent(id))
+    history.replaceState(null, '', '#' + target + (id ? '/' + encodeURIComponent(id) : ''))
     limit.current = 100
     navigate({ page: target, current: id, focus: undefined })
     warn('')
@@ -685,6 +700,7 @@ function App() {
                 onClick={() => toggleSidebar(false)}
               />
             )}
+            <WorkspaceProvider key={state.mode} focusSurface={focusSurface}>
             <Workbench
               key={project ? 'workspace:' + project.id : page + '-' + current}
               thread={thread}
@@ -701,8 +717,9 @@ function App() {
                   : workPage?.name || current || labels[page]
               }
             >
-              {project ? <ProjectWorkspace project={project.id} focusSurface={focusSurface} /> : <Body />}
+              {project ? <ProjectWorkspace /> : <Body />}
             </Workbench>
+            </WorkspaceProvider>
             {sheet && <Forms sheet={sheet} key={sheet.kind} />}
           </div>
         )}

@@ -50,6 +50,56 @@
   color: color-mix(in srgb, var(--tone) 58%, white);
   background: color-mix(in srgb, var(--tone) 33%, var(--rail));
 }
+.mark.project-mark:has(img) {
+  background: transparent;
+  box-shadow: none;
+}
+.mark.project-mark img {
+  object-fit: contain;
+}
+.mark-letters {
+  font-size: 10px;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.project-art {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px 12px;
+}
+.project-art > button.plain {
+  padding: 0;
+}
+.project-art .mark {
+  width: 44px;
+  height: 44px;
+}
+.project-art > small {
+  grid-column: 1/-1;
+}
+.project-art .mark-letters,
+.project-hero .mark-letters {
+  font-size: 17px;
+}
+.art-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+.art-options button {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  padding: 0;
+  min-height: 28px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.art-options button:hover,
+.art-options button:first-child {
+  color: var(--primary);
+}
 .mark img {
   display: block;
   width: 100%;
@@ -226,8 +276,6 @@
   flex: none;
 }
 .window-controls,
-.work-tabs,
-.work-tab,
 .project-hero,
 .project-chat,
 .tree-head,
@@ -281,63 +329,6 @@
   flex: 1;
   min-width: 48px;
   align-self: stretch;
-}
-.work-tabs {
-  gap: 3px;
-  min-width: 0;
-  overflow: auto;
-  scrollbar-width: none;
-}
-.work-tab {
-  border-radius: 7px;
-  flex: none;
-  gap: 2px;
-  padding-right: 3px;
-}
-.work-tab.selected {
-  background: var(--bg);
-  box-shadow: inset 0 0 0 1px var(--edge);
-}
-.work-tab .plain {
-  max-width: 178px;
-  font-size: 12.5px;
-  min-height: 27px;
-  padding: 3px 5px 3px 8px;
-}
-.work-tab.selected .plain {
-  color: var(--ink);
-  font-weight: 560;
-}
-.work-tab .plain:hover {
-  background: none;
-}
-.work-tab:has(.plain:hover):not(.selected) {
-  background: var(--hover);
-}
-.work-tab .avatar,
-.work-tab .mark {
-  width: 16px;
-  height: 16px;
-}
-.work-tab .icon {
-  width: 20px;
-  min-width: 20px;
-  height: 20px;
-  min-height: 20px;
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-.work-tab:hover .icon,
-.work-tab:focus-within .icon,
-.work-tab.selected .icon {
-  opacity: 1;
-}
-.work-tab .icon svg {
-  width: 12.5px;
-  height: 12.5px;
-}
-.single-title {
-  display: none;
 }
 .nav {
   min-height: 33px;
@@ -1393,20 +1384,11 @@ aside.dock-shell.is-resizing {
   .native .drag-zone {
     min-width: 32px;
   }
-  .work-tabs,
   .topbar-sep {
     display: none;
   }
   .window-controls {
     gap: 1px;
-  }
-  .single-title {
-    display: block;
-    min-width: 0;
-    flex: 0 1 auto;
-    font-weight: 600;
-    font-size: 13.5px;
-    padding-inline: 4px;
   }
   .topbar {
     gap: 3px;

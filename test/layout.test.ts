@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { arrange, restore, destinations } from '../shared/layout.ts'
+import { arrange, restore, destinations, windowLayout, windowTargets, moveTab } from '../shared/layout.ts'
 import type { View } from '../shared/model.ts'
 
 const state = {
+  projects: [{ id: 'A' }, { id: 'Other' }],
   threads: [
     { project: 'A', name: 'one', id: 'c' },
     { project: 'A', id: 'archived', archived: 1 },
@@ -15,6 +16,41 @@ const state = {
   ],
 } as unknown as View
 const available = destinations(state, 'A')
+test('one window strip merges a legacy layout once and keeps splits within the active project', () => {
+  const targets = windowTargets(state)
+  const saved = {
+    tabs: ['project/A', 'page/p', 'thread/c'],
+    visible: ['project/A', 'page/p'],
+    focus: 'page/p',
+    axis: 'rows',
+    ratio: 40,
+  }
+  const first = windowLayout(
+    ['project/Other', 'page/q', 'page/q', 'thread/archived', 'page/missing'],
+    targets,
+    'page/p',
+    saved,
+  )
+  assert.deepEqual(first.tabs, ['project/Other', 'page/q', 'project/A', 'page/p', 'thread/c'])
+  assert.deepEqual(first.layout, saved)
+  const moved = moveTab(first.tabs, 'page/p', 'page/q')
+  assert.deepEqual(moved, ['project/Other', 'page/p', 'page/q', 'project/A', 'thread/c'])
+  const other = windowLayout(moved, targets, 'page/q', null)
+  assert.deepEqual(other.layout?.tabs, ['project/Other', 'page/q'])
+  assert.deepEqual(other.layout?.visible, ['page/q'])
+  const after = windowLayout(
+    moved.filter((k) => k !== 'project/A'),
+    targets,
+    'page/p',
+    { ...saved, windowTabs: true },
+  )
+  assert.deepEqual(after.layout?.visible, ['page/p'])
+  assert.deepEqual(after.tabs, ['project/Other', 'page/p', 'page/q', 'thread/c'])
+  const away = windowLayout(after.tabs, targets, 'inbox/', null)
+  assert.equal(away.layout, undefined)
+  assert.deepEqual(away.tabs, after.tabs)
+  assert.deepEqual(windowLayout(null, targets, 'thread/c', null).tabs, ['thread/c'])
+})
 test('layout reads only live pages and conversations owned by the project', () => {
   assert.deepEqual([...available.keys()], ['project/A', 'page/p', 'thread/c'])
   const dirty = {

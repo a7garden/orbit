@@ -8,29 +8,36 @@ import { EngineFields, type Selection } from './engines.tsx'
 import { engineNames } from '../shared/preferences.ts'
 const steps = ['작업 환경', '실행 설정', '시작하기']
 import { Avatar } from './ui.tsx'
-import { autoIcon } from '../shared/identity.ts'
 export function ProjectFields() {
-  const { state } = useOrbit()
   const [name, setName] = useState('')
   const [folder, setFolder] = useState('')
   function pick(path: string) {
-    if (!name.trim() || name === folder.split('/').pop()) setName(path.split('/').pop()?.slice(0, 72) ?? '')
+    const base = (value: string) => value.trim().split('/').filter(Boolean).at(-1)?.slice(0, 72) ?? ''
+    if (!name.trim() || name === base(folder)) setName(base(path))
     setFolder(path)
   }
   return (
     <>
-      <MarkPicker
-        project
-        preset={autoIcon(
-          name,
-          true,
-          state.projects.map((p) => p.icon),
-        )}
-      />
+      <div className="folder-group">
+        <label htmlFor="orbit-folder">Mac의 폴더 경로</label>
+        <div className="folder-field">
+          <input
+            data-first
+            id="orbit-folder"
+            required
+            name="folder"
+            value={folder}
+            maxLength={4096}
+            onChange={(e) => pick(e.target.value)}
+            placeholder="/Users/…"
+          />
+          <FolderPicker onPick={pick} />
+        </div>
+        <small>기존 폴더를 그대로 연결합니다. Git 저장소는 필요하지 않습니다.</small>
+      </div>
       <label>
         프로젝트 이름
         <input
-          data-first
           required
           name="name"
           maxLength={72}
@@ -39,22 +46,7 @@ export function ProjectFields() {
           onChange={(e) => setName(e.target.value)}
         />
       </label>
-      <div className="folder-group">
-        <label htmlFor="orbit-folder">Mac의 폴더 경로</label>
-        <div className="folder-field">
-          <input
-            id="orbit-folder"
-            required
-            name="folder"
-            value={folder}
-            maxLength={4096}
-            onChange={(e) => setFolder(e.target.value)}
-            placeholder="/Users/…"
-          />
-          <FolderPicker onPick={pick} />
-        </div>
-        <small>기존 폴더를 그대로 연결합니다. Git 저장소는 필요하지 않습니다.</small>
-      </div>
+      <MarkPicker project seed={name} />
     </>
   )
 }

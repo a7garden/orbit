@@ -24,6 +24,46 @@ export function destinations(state: View, project: string) {
     if (t.project === project && !t.archived) all.push({ page: 'thread', id: t.id, label: t.name })
   return new Map(all.map((t) => [address(t), t]))
 }
+export type WindowTarget = Destination & { project: string }
+export function windowTargets(state: View) {
+  const targets = new Map<string, WindowTarget>()
+  const add = (t: WindowTarget) => targets.set(address(t), t)
+  const ids = new Set(state.projects.map((p) => p.id))
+  for (const id of ids) add({ page: 'project', id, label: id, project: id })
+  for (const p of state.pages ?? [])
+    if (ids.has(p.project)) add({ page: 'page', id: p.id, label: p.name, project: p.project })
+  for (const t of state.threads)
+    if (t.project && ids.has(t.project) && !t.archived)
+      add({ page: 'thread', id: t.id, label: t.name, project: t.project })
+  return targets
+}
+
+// One tab order for the window. Split panes never cross a project boundary.
+// Older installs kept their open tabs only in individual project layouts.
+export function windowLayout(
+  raw: unknown,
+  targets: ReadonlyMap<string, WindowTarget>,
+  here: string,
+  saved: unknown,
+) {
+  const tabs = unique(raw, targets)
+  const project = targets.get(here)?.project
+  const local = new Map([...targets].filter(([, t]) => t.project === project))
+  if (!project) return { tabs, local, layout: undefined }
+  const previous = restore(saved, local, here)
+  const migrated =
+    typeof saved === 'object' && saved !== null && 'windowTabs' in saved && saved.windowTabs === true
+  for (const key of migrated ? [here] : previous.tabs) if (!tabs.includes(key)) tabs.push(key)
+  const layout = restore({ ...previous, tabs: tabs.filter((k) => local.has(k)) }, local, here)
+  return { tabs, local, layout }
+}
+
+export function moveTab(tabs: string[], key: string, before: string | null) {
+  if (!tabs.includes(key) || key === before) return tabs
+  const moved = tabs.filter((k) => k !== key)
+  moved.splice(before && moved.includes(before) ? moved.indexOf(before) : moved.length, 0, key)
+  return moved
+}
 const clamp = (value: number) => (Number.isFinite(value) ? Math.max(25, Math.min(75, Math.round(value))) : 50)
 const unique = (keys: unknown, allowed: ReadonlyMap<string, unknown>) =>
   Array.isArray(keys)
@@ -73,14 +113,7 @@ export function arrange(previous: Layout, action: LayoutAction): Layout {
       }
     }
     case 'move': {
-      if (!tabs.includes(action.key) || action.key === action.before) return previous
-      const moved = tabs.filter((k) => k !== action.key)
-      moved.splice(
-        action.before && moved.includes(action.before) ? moved.indexOf(action.before) : moved.length,
-        0,
-        action.key,
-      )
-      return { ...previous, tabs: moved }
+      return { ...previous, tabs: moveTab(tabs, action.key, action.before) }
     }
     case 'split': {
       const other = action.key ?? visible.find((k) => k !== focus) ?? tabs.findLast((k) => k !== focus)

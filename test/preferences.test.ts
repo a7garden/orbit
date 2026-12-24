@@ -43,6 +43,30 @@ function setup(t: TestContext) {
     db.execute({ type: 'message.send', thread, prompt, request: randomUUID() }, now)
   return { db, root, folder, a, b, external, send }
 }
+test('unnamed chats start immediately; automatic naming respects manual names, renames and opt-out', (t) => {
+  const { db, send } = setup(t)
+  const add = () => db.execute({ type: 'project.session', project: 'P' })
+  const a = add(),
+    b = add()
+  assert.equal(db.target(a).name, '새 대화')
+  assert.equal(db.target(b).name, '새 대화 2')
+  db.execute({ type: 'project.renameChat', id: b, name: '회의록' })
+  send(a, '매주  월요일\n보고')
+  send(b, '다른 제목')
+  assert.equal(db.target(a).name, '매주 월요일 보고')
+  assert.equal(db.target(b).name, '회의록')
+  const personal = db.execute({ type: 'session.add', project: null })
+  send(personal, '첫 개인 요청')
+  assert.equal(db.target(personal).name, '첫 개인 요청')
+  const custom = db.execute({ type: 'project.session', project: 'P', name: '새 대화' })
+  send(custom, '다른 제목')
+  assert.equal(db.target(custom).name, '새 대화')
+  db.execute({ type: 'preferences.host', patch: { autoTitle: false } })
+  const off = add()
+  const title = db.target(off).name
+  send(off, '이 요청을 제목으로 쓰지 않기')
+  assert.equal(db.target(off).name, title)
+})
 test('partial host policy changes persist, validate strictly and cannot reset unrelated values', (t) => {
   const { db, root } = setup(t)
   const set = (patch: unknown) => db.execute(command.parse({ type: 'preferences.host', patch }))

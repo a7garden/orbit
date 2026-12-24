@@ -256,6 +256,15 @@ function mascot(n: number) {
       )
   }
 }
+function initials(name: string) {
+  const words = name
+    .trim()
+    .split(/[\s._-]+/u)
+    .filter(Boolean)
+  const chars =
+    words.length > 1 ? words.slice(0, 2).map((w) => Array.from(w)[0]) : Array.from(words[0] ?? '').slice(0, 2)
+  return chars.join('').toUpperCase() || '·'
+}
 function fallback(seed: string, project: boolean) {
   const hash = Array.from(seed).reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 0)
   return (project ? 0 : hash % 18) + ':' + (hash % 10)
@@ -286,6 +295,8 @@ export function Mark({
     <span aria-hidden className={'mark ' + (project ? 'project-mark' : 'bot-mark') + ' tone-' + tone}>
       {image ? (
         <img src={image} alt="" />
+      ) : project && !value ? (
+        <b className="mark-letters">{initials(seed)}</b>
       ) : project ? (
         <Glyph />
       ) : (
@@ -323,7 +334,7 @@ export function MarkPicker({
   const file = useRef<HTMLInputElement>(null)
   const title = project ? '프로젝트 아이콘' : '봇 아바타'
   const value = selected === undefined ? original || preset : selected
-  const glyph = !value || /^\d+:\d$/.test(value)
+  const glyph = (!value && !project) || (!!value && /^\d+:\d$/.test(value))
   const [n, tone] = parts(glyph && value ? value : fallback(seed, project))
   async function upload(picture: File) {
     wait(true)
@@ -333,12 +344,14 @@ export function MarkPicker({
         throw Error()
       const image = await createImageBitmap(picture)
       try {
-        const side = Math.min(image.width, image.height)
+        const side = project ? Math.max(image.width, image.height) : Math.min(image.width, image.height)
         const canvas = document.createElement('canvas')
         canvas.width = canvas.height = 96
         const ctx = canvas.getContext('2d')!
         ctx.imageSmoothingQuality = 'high'
-        ctx.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 96, 96)
+        const w = (image.width * 96) / side,
+          h = (image.height * 96) / side
+        ctx.drawImage(image, (96 - w) / 2, (96 - h) / 2, w, h)
         const src = canvas.toDataURL('image/png')
         if (src.length > 65536) throw Error()
         set(src)
@@ -359,20 +372,59 @@ export function MarkPicker({
         name={project ? 'projectIcon' : 'botIcon'}
         value={selected === undefined ? (original ? '' : (preset ?? '')) : (selected ?? 'reset')}
       />
-      <button
-        type="button"
-        className="plain mark-select"
-        aria-label={title + ' 변경'}
-        aria-expanded={open}
-        onClick={() => toggle(!open)}
-      >
-        <Mark seed={seed} value={value} project={project} />
-        <span>
-          {title}
-          <small>{open ? '접기' : project ? '모양 및 색상 변경' : '캐릭터, 심볼 또는 사진'}</small>
-        </span>
-        <ChevronDown />
-      </button>
+      {project ? (
+        <div className="project-art">
+          <button
+            type="button"
+            className="plain"
+            aria-label="프로젝트 아이콘 이미지 선택"
+            disabled={pending}
+            onClick={() => file.current?.click()}
+          >
+            <Mark seed={seed} value={value} project />
+          </button>
+          <div>
+            <strong>프로젝트 아이콘</strong>
+            <div className="art-options">
+              <button type="button" disabled={pending} onClick={() => file.current?.click()}>
+                {pending ? '불러오는 중…' : '이미지 선택'}
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => {
+                  set(null)
+                  toggle(false)
+                  warn('')
+                }}
+              >
+                자동 찾기
+              </button>
+              <button type="button" aria-expanded={open} onClick={() => toggle(!open)}>
+                {open ? '접기' : '심볼·색상'}
+              </button>
+            </div>
+          </div>
+          {(!value || selected === null) && (
+            <small>저장할 때 폴더에서 아이콘을 찾고, 없으면 프로젝트 이름을 두 글자로 줄여 표시합니다.</small>
+          )}
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="plain mark-select"
+          aria-label={title + ' 변경'}
+          aria-expanded={open}
+          onClick={() => toggle(!open)}
+        >
+          <Mark seed={seed} value={value} project={project} />
+          <span>
+            {title}
+            <small>{open ? '접기' : '캐릭터, 심볼 또는 사진'}</small>
+          </span>
+          <ChevronDown />
+        </button>
+      )}
       <input
         hidden
         disabled={pending}
@@ -440,26 +492,28 @@ export function MarkPicker({
               </button>
             ))}
           </div>
-          <div className="mark-actions">
-            <button type="button" disabled={pending} onClick={() => file.current?.click()}>
-              <Upload />
-              {pending ? '불러오는 중…' : '이미지 업로드'}
-            </button>
-            <button
-              type="button"
-              className="plain"
-              disabled={pending}
-              onClick={() => {
-                set(preset ?? null)
-                warn('')
-              }}
-            >
-              기본값
-            </button>
-          </div>
-          {error && <small role="alert">{error}</small>}
+          {!project && (
+            <div className="mark-actions">
+              <button type="button" disabled={pending} onClick={() => file.current?.click()}>
+                <Upload />
+                {pending ? '불러오는 중…' : '이미지 업로드'}
+              </button>
+              <button
+                type="button"
+                className="plain"
+                disabled={pending}
+                onClick={() => {
+                  set(preset ?? null)
+                  warn('')
+                }}
+              >
+                기본값
+              </button>
+            </div>
+          )}
         </div>
       )}
+      {error && <small role="alert">{error}</small>}
     </div>
   )
 }

@@ -10,17 +10,14 @@ import {
   matches,
   currentDevice,
 } from './preferences.ts'
-import { MessageSquare, Search, Minimize2, Maximize2, Plus, X } from 'lucide-react'
+import { MessageSquare, Search, Minimize2, Maximize2, X } from 'lucide-react'
 import { ErrorNote, Icon, useOrbit } from './ui.tsx'
 import { UpdateNotice } from './update.tsx'
-import { ProjectMark } from './marks.tsx'
+import { WorkspaceTabs } from './workspace.tsx'
 import { preference } from './device.tsx'
 import { SidebarToggleIcon, useNativeGrip } from './chrome.tsx'
 import { webHost, type Target } from './host.ts'
 import { availablePanels, type Panel as Tool } from '../shared/plugins.ts'
-
-type Tab = { page: 'project'; id: string }
-let persistedTabs: Tab[] = []
 
 const shortTabLabels: Record<string, string> = {
   info: '정보',
@@ -47,43 +44,9 @@ export function WindowTabs({
   controls?: ReactNode
   gripActive: boolean
 }) {
-  const { page, current, state, go, edit, sheet } = useOrbit()
-  const [tabs, setTabs] = useState<Tab[]>(() => persistedTabs)
-  const strip = useRef<HTMLDivElement>(null)
+  const { sheet } = useOrbit()
   const drag = useRef<HTMLSpanElement>(null)
-
-  function update(next: Tab[] | ((prev: Tab[]) => Tab[])) {
-    setTabs((prev) => {
-      const resolved = typeof next === 'function' ? next(prev) : next
-      persistedTabs = resolved
-      return resolved
-    })
-  }
-
   useNativeGrip(drag, gripActive && !sheet)
-
-  const inTask = !!current && page === 'project'
-  const conversation = page === 'thread' ? state.threads.find((t) => t.id === current) : undefined
-  const selected = tabs.findIndex((t) => t.page === page && t.id === current)
-  useLayoutEffect(() => {
-    if (!inTask) return
-    if (selected === -1) update((prev) => [...prev.slice(-9), { page, id: current }])
-    else
-      strip.current
-        ?.querySelector('[aria-current=page]')
-        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [page, current, selected])
-
-  function close(i: number) {
-    const next = tabs.filter((_, j) => i !== j)
-    update(next)
-    if (i === selected) {
-      const target = next[Math.min(i, next.length - 1)]
-      if (target) go(target.page, target.id)
-      else go('inbox')
-    }
-  }
-  const project = page === 'project' ? current : state.threads.find((t) => t.id === current)?.project
   return (
     <header className="topbar">
       {compact ? (
@@ -103,53 +66,7 @@ export function WindowTabs({
           aria-hidden
         />
       )}
-      {!inTask && <b className="window-label truncate">{conversation?.name ?? label}</b>}
-      {conversation && (
-        <Icon
-          label={project ? '프로젝트 대화 추가' : '새 세션'}
-          onClick={() => edit({ kind: 'session', project: project ?? undefined })}
-        >
-          <Plus />
-        </Icon>
-      )}
-      {!inTask && tabs.length > 0 && <span className="topbar-sep" aria-hidden />}
-      {(inTask || tabs.length > 0) && (
-        <>
-          <div className="work-tabs" ref={strip}>
-            {tabs.map((tab, i) => {
-              const proj = state.projects.find((p) => p.id === tab.id)
-              if (!proj) return null
-              const name = proj.id
-              return (
-                <div className={'work-tab' + (i === selected ? ' selected' : '')} key={tab.page + tab.id}>
-                  <button
-                    type="button"
-                    className="plain"
-                    aria-current={i === selected ? 'page' : undefined}
-                    onClick={() => go(tab.page, tab.id)}
-                    title={name}
-                  >
-                    <ProjectMark project={proj} />
-                    <span className="truncate">{name}</span>
-                  </button>
-                  <Icon label={name + ' 탭 닫기'} onClick={() => close(i)}>
-                    <X />
-                  </Icon>
-                </div>
-              )
-            })}
-          </div>
-          {inTask && <div className="single-title truncate">{label}</div>}
-          {inTask && (
-            <Icon
-              label={project ? '프로젝트 대화 추가' : '새 세션'}
-              onClick={() => edit({ kind: 'session', project: project ?? undefined })}
-            >
-              <Plus />
-            </Icon>
-          )}
-        </>
-      )}
+      <WorkspaceTabs label={label} />
       <span ref={drag} className="drag-zone" aria-hidden />
       {controls && <div className="window-controls">{controls}</div>}
     </header>
