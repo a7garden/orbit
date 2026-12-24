@@ -34,4 +34,5 @@ export interface AgentRuntime {
     reset?: number
   }>
   stop(session: string): Promise<boolean>
+  relocate?(sessions: readonly string[], folder: string): void
 }

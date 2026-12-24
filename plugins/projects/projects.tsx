@@ -4,7 +4,7 @@ import { ProjectActivity } from './events.tsx'
 import { ProjectPages, ProjectTools } from '../work-pages/pages.tsx'
 import { PackagePreview } from '../records/preview.tsx'
 import { ProjectMark } from '../../web/marks.tsx'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ChevronRight,
   Folder,
@@ -102,6 +102,49 @@ export function ProjectSettings({ id }: { id: string }) {
     </Dialog>
   )
 }
+type Repo = { branch: string | null; changed: number; stale: number } | null
+// The folder is shared by every conversation of the project, so its state stays in view.
+function RepoState({ project: p }: { project: Project }) {
+  const { state, execute, busy } = useOrbit()
+  const [repo, set] = useState<Repo | undefined>()
+  const threads = state.threads.filter((t) => t.project === p.id && !t.archived)
+  const running = threads.filter((t) => state.runs.some((r) => r.thread === t.id && active(r.phase))).length
+  const phases = state.runs.map((r) => r.id + r.phase).join()
+  const read = () =>
+    fetch('/api/project-git?' + new URLSearchParams({ id: p.id }), { headers: { 'X-Orbit-Client': '1' } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then(set)
+      .catch(() => {})
+  useEffect(() => {
+    void read()
+  }, [p.id, p.folder, phases])
+  if (repo === undefined) return null
+  return (
+    <p className="repo-state">
+      {repo && (
+        <>
+          {repo.branch && <b>{repo.branch}</b>}
+          <span>변경 {repo.changed}</span>
+        </>
+      )}
+      <span>실행 중 대화 {running}</span>
+      {repo && repo.stale > 0 && (
+        <>
+          <span>사라진 워크트리 {repo.stale}</span>
+          <button
+            className="plain"
+            disabled={busy}
+            onClick={async () => {
+              if (await execute({ type: 'project.prune', id: p.id })) await read()
+            }}
+          >
+            기록 치우기
+          </button>
+        </>
+      )}
+    </p>
+  )
+}
 export function ProjectPage({ project: p }: { project: Project }) {
   const { state, edit, go } = useOrbit()
   const sessions = state.threads.filter((t) => t.project === p.id && !t.archived)
@@ -126,6 +169,7 @@ export function ProjectPage({ project: p }: { project: Project }) {
           <Settings2 />
         </Icon>
       </header>
+      <RepoState project={p} />
       <ProjectPages project={p} />
       <section className="home-sessions">
         <div className="subhead">

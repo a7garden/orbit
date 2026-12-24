@@ -1,13 +1,14 @@
 import { backupCommand } from './snapshot-cli.ts'
 import { agentCatalog, providerProcess } from './coding-agents.ts'
 import { parseArgs } from 'node:util'
+import { resolve } from 'node:path'
 import { chatConsole } from './console.ts'
 import { doctor } from './tools.ts'
 import { agentInput } from '../shared/browser.ts'
 import { command } from '../shared/model.ts'
 
 const usage =
-  'orbit [--port PORT] backup create|verify|restore DIRECTORY [--data ROOT] [--approve DIGEST] | doctor|state|updates|update|bots|rooms|room NAME BOT_ID BOT_ID ...|offers|accept ID|dismiss ID|projects|plugins|plugin draft PROJECT THREAD PROMPT [--app ID]|plugin drafts PROJECT [REQUEST]|plugin init ID FILE|plugin schema|plugin check FILE|plugin preview FILE [--json SAMPLE]|plugin list PROJECT|plugin show PROJECT ID VERSION|plugin install PROJECT FILE [--current VERSION] --approve DIGEST|plugin access PROJECT ID --current VERSION --json POLICY|plugin disable PROJECT ID --current VERSION|plugin restore PROJECT ID VERSION --current VERSION --approve DIGEST|things PROJECT [QUERY] [OFFSET]|thing get ID|thing actions ID|thing create PROJECT APP ACTION NAME|thing apply ID REVISION OPERATION --json INPUT|apps PROJECT|app install PROJECT --json JSON|app remove PROJECT APP|app view PROJECT APP ACTION|app inspect PROJECT APP ACTION|app run PROJECT APP ACTION THREAD [INPUT]|events PROJECT [AFTER]|audit PROJECT [BEFORE]|rules PROJECT|rule add PROJECT --json RULE|rule pause|resume|remove PROJECT ID REVISION|agent list PROJECT|agent get|review PROJECT ID|agent delegate PROJECT AGENT --json JOB|agent work PROJECT ID --approve REVISION|agent cancel|detach PROJECT ID REVISION|agent forward PROJECT ID REVISION THREAD|agents|code PROJECT [durable [THREAD]|pi|claude|codex]|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
+  'orbit [--port PORT] backup create|verify|restore DIRECTORY [--data ROOT] [--approve DIGEST] | doctor|state|updates|update|bots|rooms|room NAME BOT_ID BOT_ID ...|offers|accept ID|dismiss ID|projects|project status|prune ID|project folder ID PATH|plugins|plugin draft PROJECT THREAD PROMPT [--app ID]|plugin drafts PROJECT [REQUEST]|plugin init ID FILE|plugin schema|plugin check FILE|plugin preview FILE [--json SAMPLE]|plugin list PROJECT|plugin show PROJECT ID VERSION|plugin install PROJECT FILE [--current VERSION] --approve DIGEST|plugin access PROJECT ID --current VERSION --json POLICY|plugin disable PROJECT ID --current VERSION|plugin restore PROJECT ID VERSION --current VERSION --approve DIGEST|things PROJECT [QUERY] [OFFSET]|thing get ID|thing actions ID|thing create PROJECT APP ACTION NAME|thing apply ID REVISION OPERATION --json INPUT|apps PROJECT|app install PROJECT --json JSON|app remove PROJECT APP|app view PROJECT APP ACTION|app inspect PROJECT APP ACTION|app run PROJECT APP ACTION THREAD [INPUT]|events PROJECT [AFTER]|audit PROJECT [BEFORE]|rules PROJECT|rule add PROJECT --json RULE|rule pause|resume|remove PROJECT ID REVISION|agent list PROJECT|agent get|review PROJECT ID|agent delegate PROJECT AGENT --json JOB|agent work PROJECT ID --approve REVISION|agent cancel|detach PROJECT ID REVISION|agent forward PROJECT ID REVISION THREAD|agents|code PROJECT [durable [THREAD]|pi|claude|codex]|inbox|automations|browser ID inspect|chat ID|send ID MESSAGE|run ID|command --json JSON'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
@@ -215,6 +216,17 @@ async function main() {
     }
     case 'projects':
       return (await call()).projects
+    case 'project': {
+      const [id, path] = args
+      if (!id) throw Error(usage)
+      if (target === 'status') return call(undefined, 'project-git?' + new URLSearchParams({ id }))
+      if (target === 'prune') return call({ type: 'project.prune', id })
+      if (target === 'folder') {
+        if (!path) throw Error(usage)
+        return call({ type: 'project.relocate', id, folder: resolve(path) })
+      }
+      throw Error(usage)
+    }
     case 'inbox':
       return (await call()).runs.filter((r: { unread: number }) => r.unread)
     case 'automations':
