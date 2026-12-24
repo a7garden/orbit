@@ -36,7 +36,7 @@ const sources = [
 async function bounded(root: string, file: string, limit: number) {
   const path = join(root, file)
   let dir = root
-  for (const part of file.split('/').slice(0, -1)) {
+  for (const part of file.split(/[\\/]/).slice(0, -1)) {
     dir = join(dir, part)
     if (!(await lstat(dir)).isDirectory()) return
   }

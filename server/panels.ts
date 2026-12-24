@@ -1,3 +1,5 @@
+import { homedir } from 'node:os'
+import { allowOrigin } from './access.ts'
 import type { Tailnet } from './access.ts'
 import { authorizedOrigin, type CloudAccess } from './cloud-access.ts'
 import type { BrowserManager } from './browser.ts'
@@ -14,12 +16,13 @@ export function attachPanels(
   tailnet?: Tailnet,
   deployment?: import('./deployment.ts').Deployment,
   cloud?: CloudAccess,
+  localShell = false,
 ) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 })
   let terminals = 0
   const authority = '127.0.0.1:' + port
   server.on('upgrade', async (req, socket, head) => {
-    const parsed = /^\/api\/([a-z][a-z0-9-]*)\/([\da-f-]{36})$/.exec(req.url ?? '')
+    const parsed = /^\/api\/([a-z][a-z0-9-]*)\/([\da-f-]{36})(\?shell)?$/.exec(req.url ?? '')
     if (
       !parsed ||
       !(await authorizedOrigin(authority, req.headers, tailnet, cloud, true)) ||
@@ -35,9 +38,26 @@ export function attachPanels(
     }
     const id = parsed[2]
     let manualOnly = false
+    let shellFolder: string | undefined
     try {
       const target = db.target(id)
       manualOnly = target.kind === 'room'
+      if (parsed[3]) {
+        if (
+          parsed[1] !== 'console' ||
+          !localShell ||
+          tailnet ||
+          cloud ||
+          manualOnly ||
+          req.socket.remoteAddress !== '127.0.0.1' ||
+          !allowOrigin(authority, req.headers, undefined, true) ||
+          !db.effective(target).tools.includes('bash')
+        ) {
+          socket.destroy()
+          return
+        }
+        shellFolder = target.project ? db.workdir(target, homedir()) : homedir()
+      }
       if (target.archived) {
         socket.destroy()
         return
@@ -61,7 +81,7 @@ export function attachPanels(
           deployment.panels--
         })
       }
-      void attach({ ws, id, port, manualOnly, browser }).catch(() => ws.close(1011))
+      void attach({ ws, id, port, manualOnly, browser, shellFolder }).catch(() => ws.close(1011))
     })
   })
   return () => {

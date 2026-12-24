@@ -9,7 +9,13 @@ export async function listFolder(root: string, relative: string): Promise<FileLi
   if (
     relative.length > 2048 ||
     path.length > 40 ||
-    path.some((p) => !p || p.startsWith('.') || p.includes('\0'))
+    path.some(
+      (p) =>
+        !p ||
+        p.startsWith('.') ||
+        p.includes('\0') ||
+        (process.platform === 'win32' && /[\\:]|[. ]$/.test(p)),
+    )
   )
     throw invalid()
   const dir = join(root, ...path)

@@ -134,6 +134,16 @@
 .ws-pick .icon {
   flex: none;
 }
+.ws-tools {
+  display: flex;
+  gap: 4px;
+  border-block: 1px solid var(--line);
+  padding-block: 4px;
+  margin-block: 4px;
+}
+.ws-tools:empty {
+  display: none;
+}
 .ws-pop input {
   font-size: 13px;
   margin-bottom: 6px;
@@ -159,7 +169,38 @@
 .ws-handle:focus-visible {
   background: var(--muted);
 }
+.ws-tool:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+.ws-tool .browser-panel {
+  border: 0;
+  min-height: 0;
+}
+.ws-surface[data-drop]::after {
+  position: absolute;
+  content: '';
+  z-index: 12;
+  pointer-events: none;
+  inset: 4px;
+  border: 2px solid var(--focus);
+  background: color-mix(in srgb, var(--focus) 14%, transparent);
+  border-radius: 10px;
+}
+.ws-surface[data-drop='left']::after {
+  right: 50%;
+}
+.ws-surface[data-drop='right']::after {
+  left: 50%;
+}
+.ws-surface[data-drop='top']::after {
+  bottom: 50%;
+}
+.ws-surface[data-drop='bottom']::after {
+  top: 50%;
+}
 .ws-surface {
+  position: relative;
   overflow: auto;
   overscroll-behavior: contain;
   container-type: inline-size;

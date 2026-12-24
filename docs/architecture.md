@@ -14,6 +14,7 @@ Mac 웹뷰 / 웹 브라우저                     CLI
 
 - `workspace.ts`, `server/engine.ts`: 프로젝트·대화·요청 상태와 명령 처리. `server/project-apps.ts`가 프로젝트별 앱과 페이지 데이터를 관리한다.
 - `server/durable.ts`: 새 대화의 실행 및 복구. 기존 SDK 이력은 변환하지 않는다. 외부 코딩 CLI는 별도 프로세스이며 Durable 세션이 아니다. [실행과 복구](host.md)
+- `shared/layout.ts`, `web/workspace.tsx`: 프로젝트 대화의 브라우저·터미널 탭은 `thread/:id/browser`, `thread/:id/terminal` 키를 쓴다. 저장된 문자열만으로 도구를 열지 않고 현재 프로젝트의 유효한 대화에서 대상을 재구성한다. 표시한 패널만 연결하며 같은 프로젝트에서 숨긴 동안 연결을 유지한다. 드롭은 같은 프로젝트의 열린 두 탭만 사용한다.
 - `web/main.tsx`, `web/workbench.tsx`: 창 배치, 라우팅, 사이드바 열기, 탭, 패널 크기와 수명 관리. 시작 안내는 일반 작업 화면 밖에서 연다. 화면에 필요한 상태는 `useOrbit()`으로 읽는다.
 
 ## 설정, 검색과 알림

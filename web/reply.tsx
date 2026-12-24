@@ -154,6 +154,32 @@ export const Reply = memo(function Reply({ text, interactive }: { text: string; 
     </div>
   )
 })
+// Catch up within a single progress interval. A replacement is a new message, not a delta.
+function useStreamText(target: string) {
+  const [shown, render] = useState('')
+  useEffect(() => {
+    if (
+      !target.startsWith(shown) ||
+      document.documentElement.classList.contains('less-motion') ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      target.length - shown.length > 512
+    ) {
+      render(target)
+      return
+    }
+    const delta = Array.from(target.slice(shown.length))
+    const start = performance.now()
+    let frame = requestAnimationFrame(step)
+    function step(time: number) {
+      const n = Math.max(1, Math.ceil((delta.length * (time - start)) / 100))
+      render(shown + delta.slice(0, n).join(''))
+      if (n < delta.length) frame = requestAnimationFrame(step)
+    }
+    return () => cancelAnimationFrame(frame)
+  }, [target])
+  return target.startsWith(shown) ? shown : target
+}
+
 export function Working({
   run,
   follow,
@@ -195,28 +221,33 @@ export function Working({
       clearInterval(timer)
     }
   }, [run.id, run.phase])
+  const text = useStreamText(
+    live?.tasks?.length
+      ? live.text.replace(/^\s*\[작업 목록\]\s*\n(?:[-*] \[[ xX>!-]\] [^\n]+(?:\n|$))+/u, '')
+      : (live?.text ?? ''),
+  )
   useEffect(() => {
     if (live?.tasks) onTasks(live.tasks)
-    if (live) follow()
   }, [live])
+  useEffect(() => {
+    follow()
+  }, [text])
   const seconds = Math.floor(Math.max(0, now - run.created) / 1000)
   return (
     <div className="answer streaming">
-      {live?.text && (
-        <p className="copy">
-          {live.tasks?.length
-            ? live.text.replace(/^\s*\[작업 목록\]\s*\n(?:[-*] \[[ xX>!-]\] [^\n]+(?:\n|$))+/u, '')
-            : live.text}
-        </p>
-      )}
+      {text && <p className="copy">{text}</p>}
       <div className="working" role="status" aria-live="polite">
         <span className="pulse" />
         <span className="working-label">
           {live?.tool ? '도구 실행 중' : live?.text ? '답변 작성 중' : '생각하는 중'}
         </span>
-        {live?.tool && <code className="tool-chip">{live.tool}</code>}
+        {live?.tool && (
+          <code className="tool-chip" title={live.tool}>
+            {live.tool}
+          </code>
+        )}
         {live?.actions ? <span className="working-meta">도구 {live.actions}회</span> : null}
-        <time>
+        <time aria-hidden="true">
           {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
         </time>
       </div>

@@ -6,8 +6,22 @@ import { z } from 'zod'
 const resize = z.strictObject({ cols: z.int().min(2).max(512), rows: z.int().min(1).max(300) })
 const cli = fileURLToPath(new URL('../../server/cli.ts', import.meta.url))
 
-export async function attachConsole(ws: WebSocket, thread: string, port: number) {
-  // One fixed executable and argv, never a server-supplied command or interactive system shell.
+// Pass profile locations and terminal settings, not the host's API keys or orchestration environment.
+export function shellEnvironment(env: NodeJS.ProcessEnv) {
+  const keep =
+    /^(?:HOME|SHELL|USER|LOGNAME|PATH|LANG|LC_\w+|TMPDIR|TMP|TEMP|ZDOTDIR|XDG_CONFIG_HOME|XDG_DATA_HOME|STARSHIP_CONFIG|SystemRoot|WINDIR|ComSpec|PATHEXT|ProgramFiles(?:\(x86\))?|APPDATA|LOCALAPPDATA|USERPROFILE|USERNAME|HOMEDRIVE|HOMEPATH|PSModulePath)$/i
+  const result: Record<string, string> = {
+    TERM: 'xterm-256color',
+    COLORTERM: 'truecolor',
+    TERM_PROGRAM: 'Orbit',
+    LANG: 'en_US.UTF-8',
+  }
+  for (const [key, value] of Object.entries(env)) if (value && keep.test(key)) result[key] = value
+  return result
+}
+
+export async function attachConsole(ws: WebSocket, thread: string, port: number, shellFolder?: string) {
+  // Without an explicit local grant only the fixed chat client is reachable.
   const connection = new Connection({ command: [localDaemon()] })
   let term: RemoteTerminal | undefined
   let size = { cols: 80, rows: 24 }
@@ -33,11 +47,11 @@ export async function attachConsole(ws: WebSocket, thread: string, port: number)
   })
   try {
     term = await openTerminal(connection, {
-      cwd: fileURLToPath(new URL('../..', import.meta.url)),
+      cwd: shellFolder ?? fileURLToPath(new URL('../..', import.meta.url)),
       ...size,
       inheritEnv: false,
-      argv: [process.execPath, cli, 'chat', thread, '--port', String(port)],
-      env: { TERM: 'xterm-256color', LANG: 'en_US.UTF-8' },
+      argv: shellFolder ? undefined : [process.execPath, cli, 'chat', thread, '--port', String(port)],
+      env: shellFolder ? shellEnvironment(process.env) : { TERM: 'xterm-256color', LANG: 'en_US.UTF-8' },
       onData(bytes) {
         if (ws.readyState === WebSocket.OPEN) ws.send(bytes, { binary: true })
       },

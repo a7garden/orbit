@@ -61,12 +61,14 @@ export type Sheet =
 
 export const Context = createContext<{
   state: View
+  historyThread?: string
   page: Page
   sheet: Sheet | null
   current?: string
   focus?: string
   showThreads: () => void
-  go: (page: Page, id?: string) => void
+  go: (page: Page, id?: string, tool?: import('../shared/layout.ts').ToolTab) => void
+  tool?: import('../shared/layout.ts').ToolTab
   edit: (sheet: Sheet | null) => void
   execute: (command: Command) => Promise<string>
   busy: boolean
@@ -121,7 +123,7 @@ export function Icon({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
-    <button type="button" className="icon" aria-label={label} title={label} {...props}>
+    <button type="button" className="icon" aria-label={label} data-tip={label} {...props}>
       {children}
     </button>
   )

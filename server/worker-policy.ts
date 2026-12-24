@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { realpathSync, existsSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, resolve, parse } from 'node:path'
 
 // A second boundary beyond the empty tool registry: model requests need network, but not subprocesses,
 // inspector, worker threads, native addons, project files, other sessions, or the host's SQLite database.
@@ -19,7 +19,8 @@ export function restrictedOptions(session: string, env: NodeJS.ProcessEnv) {
   function allow(name: string, paths: string[]) {
     const result = new Set<string>()
     for (const path of paths) {
-      if (path.includes('*') || path.includes(',') || path === '/') throw Error('Invalid worker path')
+      if (path.includes('*') || path.includes(',') || resolve(path) === parse(resolve(path)).root)
+        throw Error('Invalid worker path')
       result.add('--allow-fs-' + name + '=' + resolve(path))
       if (existsSync(path)) result.add('--allow-fs-' + name + '=' + realpathSync(path))
     }

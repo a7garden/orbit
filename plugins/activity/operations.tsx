@@ -90,7 +90,7 @@ function RunRow({ run, quickRead }: { run: Run; quickRead?: boolean }) {
   const { state, edit, execute, busy } = useOrbit()
   const owner = state.threads.find((t) => t.id === run.thread)!
   return (
-    <div className={'run-item' + (run.unread ? ' unread' : '')}>
+    <div data-turn={run.id} className={'run-item' + (run.unread ? ' unread' : '')}>
       <button className="run-row" onClick={() => edit({ kind: 'run', id: run.id })}>
         <Avatar thread={owner} />
         <span className="row-text">
@@ -283,7 +283,7 @@ export function Operations({ history = false }: { history?: boolean }) {
           {activeRuns.map((r) => {
             const t = state.threads.find((row) => row.id === r.thread)!
             return (
-              <div className="live-row" key={r.id}>
+              <div className="live-row" key={r.id} data-turn={r.id}>
                 <button className="plain live-main" onClick={() => go('thread', t.id)}>
                   <span className="pulse" aria-hidden />
                   <Avatar thread={t} />
@@ -382,7 +382,7 @@ export function Operations({ history = false }: { history?: boolean }) {
               const isRunning = activeRuns.some((r) => r.thread === t.id)
               const isWaiting = awaiting.some((r) => r.thread === t.id)
               return (
-                <button key={t.id} className="resume-card" onClick={() => go('thread', t.id)}>
+                <button key={t.id} data-thread={t.id} className="resume-card" onClick={() => go('thread', t.id)}>
                   <div className="resume-top">
                     <Avatar thread={t} />
                     <b className="truncate">{t.name}</b>

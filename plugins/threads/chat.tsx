@@ -109,6 +109,20 @@ export function Chat({ thread: t }: { thread: Thread }) {
     input.current?.focus()
   }
   const last = rows.at(-1)
+  const followUp =
+    device.suggestions &&
+    !draft &&
+    !disabled &&
+    nativeApp === null &&
+    !awaiting.length &&
+    last?.phase === 'done' &&
+    last.result &&
+    !last.automation &&
+    !last.speaker &&
+    !last.offers?.some((o) => o.status === 'pending') &&
+    !last.result.includes('```orbit-')
+      ? nextMessage(last.result)
+      : ''
   const activeRun = rows.find((r) => active(r.phase))
   const [plan, setPlan] = useState<{ id: string; tasks: Task[] }>()
   const latest = activeRun ?? last
@@ -520,6 +534,11 @@ export function Chat({ thread: t }: { thread: Thread }) {
             <button onClick={() => go('settings')}>실행 환경 보기</button>
           </div>
         ) : null}
+        {followUp && !activeRun && (
+          <button className="plain follow-up" title={followUp} onClick={() => suggest(followUp)}>
+            ↳ {followUp}
+          </button>
+        )}
         <div className="editor">
           {controls.menu}
           {audience.menu}
@@ -545,8 +564,8 @@ export function Chat({ thread: t }: { thread: Thread }) {
           )}
           <textarea
             aria-label="메시지"
-            autoFocus={requestedSurface(t.id)==='chat'}
-            rows={2}
+            autoFocus={requestedSurface(t.id) === 'chat'}
+            rows={1}
             spellCheck={device.spell}
             autoCorrect={device.spell ? 'on' : 'off'}
             ref={input}
@@ -602,6 +621,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
               )}
             </div>
             {!room &&
+              state.tools?.platform !== 'win32' &&
               ((allowed.native &&
                 allowed.computer !== 'off' &&
                 (allowed.computer !== 'agent' || nativeReady)) ||
@@ -665,6 +685,15 @@ export function Chat({ thread: t }: { thread: Thread }) {
       </div>
     </section>
   )
+}
+
+export function nextMessage(answer: string) {
+  if (/실패|오류|에러|failed|error/i.test(answer)) return '원인과 해결 방법을 정리해 줘.'
+  if (/테스트|검증|수정|커밋|구현|작업 목록|```|test(s|ed)?\b/i.test(answer))
+    return '변경 사항을 확인하는 방법을 알려 줘.'
+  if (/비교|선택지|장단점|대안/.test(answer)) return '어느 쪽을 추천하는지 이유도 알려 줘.'
+  if (/출처|조사|보고서/.test(answer)) return '주요 근거와 출처를 표로 정리해 줘.'
+  return answer.length > 350 ? '핵심만 세 줄로 요약해 줘.' : ''
 }
 
 export function ThreadTools({ thread: t }: { thread: Thread }) {

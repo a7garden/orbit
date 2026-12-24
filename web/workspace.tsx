@@ -19,10 +19,15 @@ import {
   Files,
   FolderClosed,
   Ellipsis,
+  Globe,
+  TerminalSquare,
 } from 'lucide-react'
 import {
   address,
   arrange,
+  dropEdge,
+  type Edge,
+  type ToolTab,
   windowTargets,
   windowLayout,
   moveTab,
@@ -30,7 +35,14 @@ import {
   type LayoutAction,
   type Layout,
 } from '../shared/layout.ts'
-import { active, type View } from '../shared/model.ts'
+import { webHost } from './host.ts'
+import { tabStatuses } from '../shared/sidebar.ts'
+import { askConfirm } from './confirm.ts'
+import { currentDevice } from './preferences.ts'
+import { engineNames, forThread } from '../shared/preferences.ts'
+import { openMenu, type Action } from './context-menu.tsx'
+import { TabChoices } from './tab-choices.tsx'
+import { type View } from '../shared/model.ts'
 import { Context, Icon, useOrbit } from './ui.tsx'
 import { ProjectMark } from './marks.tsx'
 import { Body } from './screens.tsx'
@@ -44,25 +56,54 @@ function load(key: string): unknown {
     return null
   }
 }
-const symbols = { project: FolderClosed, thread: MessagesSquare, page: Files }
+const symbols = {
+  terminal: TerminalSquare,
+  browser: Globe,
+  project: FolderClosed,
+  thread: MessagesSquare,
+  page: Files,
+}
 
 function Surface({
   target,
   active,
   activate,
+  hidden,
 }: {
   target: Destination
   active: boolean
   activate: () => void
+  hidden: boolean
 }) {
   const root = useOrbit()
   const [depth, extend] = useState(100)
   const [data, set] = useState<View>()
   const [error, fail] = useState(false)
-  const chat = target.page === 'thread'
+  const chat = target.page === 'thread' && !target.tool
+  const { change, drag, layout, width } = useWindowTabs()
+  const [edge, highlight] = useState<Edge>()
+  const key = address(target)
+  const thread = root.state.threads.find((t) => t.id === target.id)
+  const anchor =
+    drag !== key ? key : (layout?.visible.find((k) => k !== key) ?? layout?.tabs.findLast((k) => k !== key))
+  const dropping = !!drag && !!anchor && !!layout?.tabs.includes(drag)
+  const direction = (e: React.DragEvent) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    return dropEdge((e.clientX - rect.x) / rect.width, (e.clientY - rect.y) / rect.height, width < 690)
+  }
+  useEffect(() => {
+    highlight(undefined)
+  }, [drag])
   // The root API window follows the URL. A second chat has an independent history cursor.
   useEffect(() => {
-    if (!chat || active) return
+    if (!chat) return
+    if (active) {
+      if (root.historyThread === target.id) {
+        set(root.state)
+        fail(false)
+      }
+      return
+    }
     const abort = new AbortController()
     fetch('/api/state?' + new URLSearchParams({ thread: target.id, limit: String(depth) }), {
       headers: { 'X-Orbit-Client': '1' },
@@ -84,10 +125,30 @@ function Surface({
     return () => abort.abort()
   }, [chat, active, target.id, depth, root.state])
   const secondary = chat && !active
-  const state = secondary && data ? { ...root.state, runs: data.runs, earlier: data.earlier } : root.state
+  // Pointer-down changes focus before click. Keep this pane's history until the new URL has loaded.
+  const useCached = chat && (secondary || root.historyThread !== target.id)
+  const state = useCached && data ? { ...root.state, runs: data.runs, earlier: data.earlier } : root.state
   return (
     <section
-      className={'ws-surface' + (active ? ' focused' : '')}
+      className={'ws-surface' + (active ? ' focused' : '') + (target.tool ? ' ws-tool' : '')}
+      hidden={hidden}
+      data-drop={dropping ? edge : undefined}
+      onDragOver={(e) => {
+        if (dropping) {
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'move'
+          highlight(direction(e))
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) highlight(undefined)
+      }}
+      onDrop={(e) => {
+        if (!drag) return
+        e.preventDefault()
+        highlight(undefined)
+        if (dropping && anchor) change({ type: 'drop', key: drag, anchor, edge: direction(e) })
+      }}
       aria-label={target.label + ' 작업 영역'}
       onPointerDownCapture={activate}
       onFocusCapture={activate}
@@ -98,11 +159,19 @@ function Surface({
           state,
           page: target.page,
           current: target.id,
+          tool: target.tool,
           passive: !active,
           earlier: secondary ? () => extend((v) => v + 100) : root.earlier,
         }}
       >
-        {secondary && error ? (
+        {target.tool ? (
+          webHost.get('panel', target.tool).render({
+            thread,
+            project: root.state.projects.find((p) => p.id === thread?.project),
+            select: () => {},
+            close: () => change({ type: 'close', key }),
+          })
+        ) : secondary && error ? (
           <p role="alert">대화를 다시 열어 주세요.</p>
         ) : secondary && !data ? (
           <p className="empty">대화 불러오는 중…</p>
@@ -114,11 +183,13 @@ function Surface({
   )
 }
 
-type Focus = (page: Destination['page'] | 'inbox', id?: string) => void
+type Focus = (page: Destination['page'] | 'inbox', id?: string, tool?: ToolTab) => void
 function useWindowWorkspace(focusSurface: Focus) {
-  const { state, page, current, go, execute } = useOrbit()
-  const here = page + '/' + current
+  const { state, page, current, go, execute, tool } = useOrbit()
   const targets = useMemo(() => windowTargets(state), [state])
+  const base = page + '/' + current
+  const here = tool && targets.has(base + '/' + tool) ? base + '/' + tool : base
+  const [drag, setDrag] = useState('')
   const project = targets.get(here)?.project
   const storage = 'workspace:1:' + state.mode + ':' + project
   const windowKey = 'tabs:1:' + state.mode
@@ -141,13 +212,14 @@ function useWindowWorkspace(focusSurface: Focus) {
     preference(storage, JSON.stringify(value))
   }, [key, storage])
   function change(action: LayoutAction) {
+    if (action.type === 'drop') setDrag('')
     if (action.type === 'move') {
       setOrder(moveTab(tabs, action.key, action.before))
       return
     }
     if (action.type === 'open' && (!layout || !available.has(action.key))) {
       const target = targets.get(action.key)
-      if (target) go(target.page, target.id)
+      if (target) go(target.page, target.id, target.tool)
       return
     }
     if (action.type === 'close') {
@@ -156,7 +228,7 @@ function useWindowWorkspace(focusSurface: Focus) {
       if (!available.has(action.key) || (!layout && action.key !== here)) return
       if (!layout || layout.tabs.length === 1) {
         const target = targets.get(kept[Math.min(tabs.indexOf(action.key), kept.length - 1)])
-        if (target) focusSurface(target.page, target.id)
+        if (target) focusSurface(target.page, target.id, target.tool)
         else focusSurface('inbox')
         return
       }
@@ -168,13 +240,11 @@ function useWindowWorkspace(focusSurface: Focus) {
     const to = available.get(next.focus)
     if (!to) return
     save({ storage, value: { ...next, windowTabs: true } })
-    if (next.focus !== here) focusSurface(to.page, to.id)
+    if (next.focus !== here) focusSurface(to.page, to.id, to.tool)
   }
   async function newSession(thread: string, owner: string | null) {
     const from = location.hash
-    const id = await execute(
-      owner ? { type: 'project.session', project: owner } : { type: 'session.add' },
-    )
+    const id = await execute(owner ? { type: 'project.session', project: owner } : { type: 'session.add' })
     if (!id || from !== location.hash) return
     // Replace only this window's tab, never the agent's stored session or running work.
     setOrder((prev: unknown) =>
@@ -182,7 +252,35 @@ function useWindowWorkspace(focusSurface: Focus) {
     )
     focusSurface('thread', id)
   }
-  return { tabs, targets, project, available, here, layout, change, width, measure, newSession }
+  function dispatch(action: LayoutAction) {
+    if (
+      action.type === 'close' &&
+      targets.get(action.key)?.tool === 'terminal' &&
+      currentDevice().confirmClose
+    ) {
+      const key = action.key
+      const from = location.hash
+      void askConfirm('터미널 탭을 닫을까요? 로컬 셸은 종료되며 에이전트 작업은 계속됩니다.').then((ok) => {
+        if (ok && location.hash === from) change({ type: 'close', key })
+      })
+      return
+    }
+    change(action)
+  }
+  return {
+    tabs,
+    targets,
+    project,
+    available,
+    here,
+    layout,
+    change: dispatch,
+    width,
+    measure,
+    newSession,
+    drag,
+    setDrag,
+  }
 }
 
 const WorkspaceContext = createContext<ReturnType<typeof useWindowWorkspace> | null>(null)
@@ -198,6 +296,8 @@ export function WorkspaceTabs({ label }: { label: string }) {
   const { state, page, current, edit } = useOrbit()
   const {
     tabs: windowTabs,
+    drag,
+    setDrag,
     targets,
     project,
     available,
@@ -207,22 +307,12 @@ export function WorkspaceTabs({ label }: { label: string }) {
     width,
   } = useContext(WorkspaceContext)!
   const tabs = layout?.tabs ?? windowTabs
-  const statuses = new Map<string, string>()
-  for (const r of state.latest ?? state.runs) {
-    if (r.phase === 'done') statuses.set(r.thread, '완료')
-    if (r.phase === 'failed' || r.phase === 'uncertain') statuses.set(r.thread, '확인 필요')
-  }
-  for (const r of state.runs) {
-    if (active(r.phase)) statuses.set(r.thread, '실행 중')
-    if (r.phase === 'approval' || r.offers?.some((o) => o.status === 'pending'))
-      statuses.set(r.thread, '확인 필요')
-  }
+  const statuses = tabStatuses(state)
   const { visible = [], focus = here, axis = 'columns' } = layout ?? {}
   const split = visible.length === 2
   const stacked = axis === 'rows' || width < 690
   const [menu, show] = useState<'open' | 'manage'>()
   const [query, search] = useState('')
-  const [drag, setDrag] = useState('')
   const toolbar = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLElement | null>(null)
   const conversation = page === 'thread' ? state.threads.find((t) => t.id === current) : undefined
@@ -303,17 +393,49 @@ export function WorkspaceTabs({ label }: { label: string }) {
           >
             {tabs.map((k) => {
               const t = targets.get(k)!,
-                Symbol = symbols[t.page]
-              const status = t.page === 'thread' && k !== here ? statuses.get(t.id) : undefined
+                Symbol = symbols[t.tool ?? t.page]
+              const thread = t.page === 'thread' && state.threads.find((thread) => thread.id === t.id)
+              const engine =
+                thread && thread.kind !== 'room' && !t.tool
+                  ? engineNames[forThread(state, thread).engine]
+                  : undefined
+              const status = t.page === 'thread' && t.tool !== 'browser' ? statuses.get(t.id) : undefined
               return (
                 <div
                   key={k}
+                  data-tool={t.tool}
+                  data-thread={t.page === 'thread' ? t.id : undefined}
+                  data-project={t.page === 'project' ? t.id : undefined}
                   className={'ws-tab' + (k === here ? ' selected' : visible.includes(k) ? ' visible' : '')}
+                  onContextMenu={(e) => {
+                    const actions: Action[] = []
+                    if (k !== here) actions.push(['탭 열기', () => change({ type: 'open', key: k })])
+                    if (thread && thread.kind === 'project' && !t.tool)
+                      actions.push(['이름 변경', () => edit({ kind: 'rename', thread })])
+                    const anchor =
+                      k === here
+                        ? (visible.find((key) => key !== k) ?? tabs.findLast((key) => key !== k))
+                        : here
+                    if (layout && anchor) {
+                      if (width >= 690)
+                        actions.push([
+                          '오른쪽으로 분할',
+                          () => change({ type: 'drop', key: k, anchor, edge: 'right' }),
+                        ])
+                      actions.push([
+                        '아래로 분할',
+                        () => change({ type: 'drop', key: k, anchor, edge: 'bottom' }),
+                      ])
+                    }
+                    if (split) actions.push(['분할 해제', () => change({ type: 'join' })])
+                    actions.push(['탭 닫기', () => change({ type: 'close', key: k })])
+                    openMenu(e.nativeEvent, actions)
+                  }}
                   draggable
                   onDragStart={(e) => {
                     setDrag(k)
                     e.dataTransfer.effectAllowed = 'move'
-                    e.dataTransfer.setData('text/plain', k)
+                    e.dataTransfer.setData('application/x-orbit-tab', k)
                   }}
                   onDragEnd={() => setDrag('')}
                   onDrop={(e) => {
@@ -332,10 +454,12 @@ export function WorkspaceTabs({ label }: { label: string }) {
                   <button
                     className="plain"
                     aria-current={k === here ? 'page' : undefined}
-                    title={t.page === 'project' || !t.project ? t.label : t.project + ' / ' + t.label}
+                    title={[t.project !== t.label ? t.project : null, t.label, engine, status]
+                      .filter(Boolean)
+                      .join(' · ')}
                     onDoubleClick={() => {
                       const thread = t.page === 'thread' && state.threads.find((row) => row.id === t.id)
-                      if (thread && thread.kind === 'project') edit({ kind: 'rename', thread })
+                      if (!t.tool && thread && thread.kind === 'project') edit({ kind: 'rename', thread })
                     }}
                     onClick={() => change({ type: 'open', key: k })}
                   >
@@ -385,33 +509,27 @@ export function WorkspaceTabs({ label }: { label: string }) {
                     type="search"
                     autoFocus
                     value={query}
-                    placeholder={project + '에서 찾기'}
+                    placeholder="탭, 에이전트, 터미널, 브라우저 검색"
                     aria-label="작업 탭 검색"
                     onChange={(e) => search(e.target.value)}
                   />
-                  <button
-                    className="plain"
-                    onClick={() => {
-                      show(undefined)
-                      edit({ kind: 'session', project })
-                    }}
-                  >
-                    <Plus />새 프로젝트 대화
-                  </button>
-                  <button
-                    className="plain"
-                    onClick={() => {
-                      show(undefined)
-                      edit({ kind: 'session', project, configure: true })
-                    }}
-                  >
-                    이름과 열기 방식 지정…
-                  </button>
+                  {project && (
+                    <TabChoices
+                      project={project}
+                      conversation={conversation}
+                      query={query}
+                      close={() => show(undefined)}
+                    />
+                  )}
                   {[...available.values()]
-                    .filter((t) => t.label.toLowerCase().includes(query.trim().toLowerCase()))
+                    .filter(
+                      (t) =>
+                        (!t.tool || tabs.includes(address(t))) &&
+                        t.label.toLowerCase().includes(query.trim().toLowerCase()),
+                    )
                     .map((t) => {
                       const k = address(t),
-                        Symbol = symbols[t.page]
+                        Symbol = symbols[t.tool ?? t.page]
                       return (
                         <div className="ws-pick" key={k}>
                           <button className="plain" onClick={() => change({ type: 'open', key: k })}>
@@ -483,6 +601,13 @@ export function ProjectWorkspace() {
   const container = useRef<HTMLDivElement>(null)
   const grid = useRef<HTMLDivElement>(null)
   const valid = !!layout
+  // Retain connected tools during tab switches. Never start hidden sockets on restore.
+  const [retained, keep] = useState<string[]>([])
+  const visibleTools = layout?.visible.filter((k) => available.get(k)?.tool) ?? []
+  const mounted = [...new Set([...retained.filter((k) => layout?.tabs.includes(k)), ...visibleTools])]
+  useLayoutEffect(() => {
+    keep(mounted)
+  }, [JSON.stringify(mounted)])
   useLayoutEffect(() => {
     const node = container.current
     if (!node) return
@@ -510,8 +635,8 @@ export function ProjectWorkspace() {
             : undefined
         }
       >
-        {visible.flatMap((k, i) => [
-          i === 1 && (
+        {[...visible, ...mounted.filter((k) => !visible.includes(k))].flatMap((k, i) => [
+          split && i === 1 && (
             <div
               className="ws-handle"
               key="handle"
@@ -546,6 +671,7 @@ export function ProjectWorkspace() {
           <Surface
             key={k}
             target={available.get(k)!}
+            hidden={!visible.includes(k)}
             active={here === k}
             activate={() => {
               if (here !== k) change({ type: 'open', key: k })

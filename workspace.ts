@@ -18,7 +18,7 @@ import { designGuide, drafts } from './server/studio.ts'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { readFileSync, realpathSync, statSync, mkdirSync, lstatSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { resolve } from 'node:path'
+import { resolve, isAbsolute } from 'node:path'
 import {
   layers,
   nextDue,
@@ -51,7 +51,7 @@ function directory(folder: string) {
   } catch {
     /* one error, no system paths in the response */
   }
-  throw new InputError('Mac에 있는 폴더의 절대 경로를 확인하세요.')
+  throw new InputError('호스트에 있는 폴더의 절대 경로를 확인하세요.')
 }
 
 type AutomationRow = Omit<Automation, 'schedule'> & { schedule: string }
@@ -432,7 +432,8 @@ export class Workspace {
     }
   }
   addProject(id: string, folder: string, group: string | null = null) {
-    if (!folder.startsWith('/')) throw new InputError('Mac의 절대 경로를 입력하세요.')
+    if (!isAbsolute(folder) || (process.platform === 'win32' && !/^[a-z]:[\\/]/i.test(folder)))
+      throw new InputError('호스트의 절대 경로를 입력하세요.')
     this.#write('INSERT INTO projects VALUES (?, ?, ?)', required(id), directory(folder), group)
   }
   history(project: string, before?: number, after?: number) {
@@ -957,6 +958,7 @@ export class Workspace {
             title,
             project,
           )
+          if (c.type === 'project.session' && c.engine) this.#botExecution(id, { engine: c.engine })
           return id
         }
         case 'project.renameChat':

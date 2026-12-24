@@ -24,6 +24,22 @@ export function threadSignals(state: Pick<View, 'runs' | 'latest'>) {
   return signals
 }
 
+// Use the latest outcome, not a stale completion from a previous turn.
+export function tabStatuses(state: Pick<View, 'runs' | 'latest'>) {
+  const statuses = new Map<string, string>()
+  for (const r of state.latest ?? state.runs) {
+    if (r.phase === 'done') statuses.set(r.thread, '완료')
+    else if (r.phase === 'failed' || r.phase === 'uncertain') statuses.set(r.thread, '확인 필요')
+    else statuses.delete(r.thread)
+  }
+  for (const r of state.runs) if (r.phase === 'queued') statuses.set(r.thread, '대기 중')
+  for (const r of state.runs) if (active(r.phase)) statuses.set(r.thread, '실행 중')
+  for (const r of state.runs)
+    if (r.phase === 'approval' || r.offers?.some((o) => o.status === 'pending'))
+      statuses.set(r.thread, '승인 대기')
+  return statuses
+}
+
 // The thread rail is a projection of open tabs, not a second copy of session history.
 // Navigating to a finished conversation must never promote it to active.
 export function sessionBucket(

@@ -26,9 +26,18 @@ async function inspectPermissions() {
   }
 }
 export async function cuaReady() {
-  return (await inspectPermissions()).cuaReady
+  return process.platform === 'darwin' && (await inspectPermissions()).cuaReady
 }
 export async function tools(): Promise<Tools> {
+  if (process.platform !== 'darwin') {
+    const chrome =
+      process.platform === 'win32'
+        ? [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].some(
+            (base) => base && existsSync(join(base, 'Google/Chrome/Application/chrome.exe')),
+          )
+        : existsSync('/opt/google/chrome/chrome')
+    return { ...inventory(), platform: process.platform, geist: [], cua: null, cuaReady: false, chrome }
+  }
   const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
   try {
     const { stdout } = await promisify(execFile)('cua-driver', ['--version'], {

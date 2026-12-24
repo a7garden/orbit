@@ -119,7 +119,7 @@ export async function executeProvider(brief: Brief, folder: string, signal: Abor
     env,
     stdio: interactive ? 'inherit' : ['pipe', 'pipe', 'ignore'],
     shell: false,
-    detached: !interactive,
+    detached: !interactive && process.platform !== 'win32',
   })
   const chunks: Buffer[] = []
   let count = 0,
@@ -130,7 +130,7 @@ export async function executeProvider(brief: Brief, folder: string, signal: Abor
     stopped = true
     const kill = (sig: NodeJS.Signals) => {
       try {
-        if (interactive) child.kill(sig)
+        if (interactive || process.platform === 'win32') child.kill(sig)
         else if (child.pid) process.kill(-child.pid, sig)
       } catch {
         /* child already exited */

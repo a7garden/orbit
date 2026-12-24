@@ -103,6 +103,11 @@ export function ChatOptions() {
         <Check field="jump" title="보낸 후 최신 메시지로 이동" />
         <Check field="spell" title="맞춤법 검사 및 자동 수정" hint="기기의 언어와 입력기 설정을 따릅니다." />
         <Check field="tools" title="작업 진행 내역 표시" />
+        <Check
+          field="suggestions"
+          title="다음 메시지 자동 제안"
+          hint="답변에 맞는 후속 질문을 이 기기에서 추천합니다. 선택하면 초안에만 넣습니다."
+        />
         <Check field="folder" title="입력창에 프로젝트와 Git 브랜치 표시" />
       </Group>
 

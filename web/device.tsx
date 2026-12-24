@@ -62,7 +62,7 @@ function applyTheme(theme: string | null) {
         ? 'dark'
         : 'light'
   const base = document.documentElement.dataset.theme
-  document.documentElement.dataset.palette = preference('palette:' + base) || 'default'
+  document.documentElement.dataset.palette = preference('palette:' + base) || 'graphite'
 }
 applyTheme(preference('theme'))
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(preference('theme')))
@@ -70,8 +70,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => appl
 export function Appearance() {
   const [theme, set] = useState(preference('theme') || 'system')
   const [palettes, update] = useState(() => ({
-    light: preference('palette:light') || 'default',
-    dark: preference('palette:dark') || 'default',
+    light: preference('palette:light') || 'graphite',
+    dark: preference('palette:dark') || 'graphite',
   }))
   return (
     <div className="appearance-settings">
@@ -118,9 +118,11 @@ export function Appearance() {
               applyTheme(theme)
             }}
           >
-            <option value="default">기본</option>
-            <option value="graphite">그래파이트</option>
+            <option value="graphite">흑연 · 기본</option>
+            <option value="default">미드나이트</option>
             <option value="lagoon">라군</option>
+            <option value="plum">자두</option>
+            <option value="forest">숲</option>
           </Dropdown>
         </label>
       ))}

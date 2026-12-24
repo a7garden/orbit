@@ -13,7 +13,7 @@ import {
   statfs,
   chmod,
 } from 'node:fs/promises'
-import { dirname, basename, join, resolve } from 'node:path'
+import { dirname, basename, join, resolve, relative, sep, isAbsolute } from 'node:path'
 import { InputError } from './input-error.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
@@ -210,7 +210,8 @@ export async function newFolder(source: string, destination: string) {
   const parent = await realpath(dirname(resolve(destination)))
   const target = join(parent, basename(resolve(destination)))
   const root = await realpath(source)
-  if (target === root || target.startsWith(root + '/') || (await metadata(target)))
+  const rel = relative(root, target)
+  if ((!isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep)) || (await metadata(target)))
     throw new InputError('원본 밖의 새 폴더를 지정하세요.')
   return target
 }

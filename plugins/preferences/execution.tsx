@@ -95,6 +95,17 @@ export function Scope({ topic }: { topic: Topic }) {
       <Choice title="적용 대상" options={options} value={selected} change={set} disabled={busy} />
       {topic === 'sessions' && (
         <>
+          {thread?.kind !== 'room' && (
+            <div className="settings-card-pad">
+              <EngineFields
+                bot
+                scoped
+                parent={parent}
+                value={local ?? {}}
+                change={(next) => void save(next)}
+              />
+            </div>
+          )}
           <Choice
             title="열기 방식"
             value={local?.surface ?? ''}
@@ -150,22 +161,24 @@ export function Scope({ topic }: { topic: Topic }) {
               ['browser', '브라우저 제어 요청'],
               ['pages', '작업 페이지 도구 사용'],
             ] as const
-          ).map(([k, title]) => (
-            <Toggle
-              key={k}
-              title={title}
-              hint={
-                parent?.[k] === false
-                  ? '상위 프로젝트 설정에서 차단되었습니다.'
-                  : k === 'pages'
-                    ? '프로젝트의 작업 페이지 허용 범위 안에서만 사용합니다.'
-                    : '실제 제어 시점에는 별도로 허용해야 합니다.'
-              }
-              disabled={busy || parent?.[k] === false}
-              value={parent?.[k] !== false && local?.[k] !== false}
-              change={(v) => void save({ [k]: v })}
-            />
-          ))}
+          )
+            .filter(([k]) => k !== 'native' || state.tools?.platform !== 'win32')
+            .map(([k, title]) => (
+              <Toggle
+                key={k}
+                title={title}
+                hint={
+                  parent?.[k] === false
+                    ? '상위 프로젝트 설정에서 차단되었습니다.'
+                    : k === 'pages'
+                      ? '프로젝트의 작업 페이지 허용 범위 안에서만 사용합니다.'
+                      : '실제 제어 시점에는 별도로 허용해야 합니다.'
+                }
+                disabled={busy || parent?.[k] === false}
+                value={parent?.[k] !== false && local?.[k] !== false}
+                change={(v) => void save({ [k]: v })}
+              />
+            ))}
           {thread && (
             <>
               <Row
@@ -279,9 +292,13 @@ function ClearBrowser({ thread }: { thread: Thread }) {
   return (
     <Row
       title="이 대화의 브라우저 데이터"
-      hint={note || '호스트 Mac에서만 지울 수 있으며 개인 브라우저에는 영향을 주지 않습니다.'}
+      hint={note || '호스트에서만 지울 수 있으며 개인 브라우저에는 영향을 주지 않습니다.'}
     >
-      <button className="btn-sm danger-btn" disabled={busy || location.hostname !== '127.0.0.1'} onClick={clear}>
+      <button
+        className="btn-sm danger-btn"
+        disabled={busy || location.hostname !== '127.0.0.1'}
+        onClick={clear}
+      >
         데이터 지우기
       </button>
     </Row>
@@ -437,13 +454,15 @@ export function Execution() {
           ]}
           change={(v) => void save({ delegation: Number(v) })}
         />
-        <Toggle
-          title="작업 중 Mac 자동 잠자기 방지"
-          hint="화면은 꺼질 수 있으며 로컬 Pi 실행 중에만 동작합니다."
-          value={policy.awake}
-          disabled={busy}
-          change={(awake) => void save({ awake })}
-        />
+        {state.tools?.platform !== 'win32' && (
+          <Toggle
+            title="작업 중 Mac 자동 잠자기 방지"
+            hint="화면은 꺼질 수 있으며 로컬 Pi 실행 중에만 동작합니다."
+            value={policy.awake}
+            disabled={busy}
+            change={(awake) => void save({ awake })}
+          />
+        )}
         <Choice
           title="유휴 워커 유지 시간"
           hint="완료된 요청의 대기 프로세스만 정리하며 대화 기록은 보존됩니다."
@@ -491,21 +510,27 @@ export function Execution() {
 }
 
 export function Security() {
+  const { state } = useOrbit()
   const { policy, save } = useHost()
   return (
     <>
-      <Group title="호스트 도구 허용 범위" description="전체 봇과 프로젝트 세션에 허용할 기본 코딩 도구입니다.">
+      <Group
+        title="호스트 도구 허용 범위"
+        description="전체 봇과 프로젝트 세션에 허용할 기본 코딩 도구입니다."
+      >
         <Tools value={policy.tools} parent={codingTools} change={(tools) => void save({ tools })} />
       </Group>
       <Scope topic="access" />
-      <Group
-        title="Mac 앱 제어"
-        description="Mac 앱 조작은 매 요청마다 받은함에서 승인합니다. 기기 권한을 회수하려면 시스템 설정에서 Cua Driver를 끄세요."
-      >
-        <div className="settings-card-pad">
-          <Access />
-        </div>
-      </Group>
+      {state.tools?.platform !== 'win32' && (
+        <Group
+          title="Mac 앱 제어"
+          description="Mac 앱 조작은 매 요청마다 받은함에서 승인합니다. 기기 권한을 회수하려면 시스템 설정에서 Cua Driver를 끄세요."
+        >
+          <div className="settings-card-pad">
+            <Access />
+          </div>
+        </Group>
+      )}
     </>
   )
 }

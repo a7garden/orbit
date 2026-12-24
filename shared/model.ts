@@ -194,7 +194,12 @@ export const command = z.discriminatedUnion('type', [
   }),
   z.strictObject({ type: z.literal('staff.archive'), id, archived: z.boolean() }),
   z.strictObject({ type: z.literal('thread.pause'), id, paused: z.boolean() }),
-  z.strictObject({ type: z.literal('project.session'), name: name.optional(), project: name }),
+  z.strictObject({
+    type: z.literal('project.session'),
+    name: name.optional(),
+    project: name,
+    engine: executionFields.engine,
+  }),
   z.strictObject({ type: z.literal('project.renameChat'), id, name }),
   z.strictObject({
     type: z.literal('message.send'),
@@ -293,6 +298,8 @@ export type Run = {
 }
 export type Layer = { label: string; instructions: string }
 export type HostTools = {
+  platform?: string
+  localShell?: boolean
   engines?: EngineId[]
   geist?: EngineId[]
   cua: string | null

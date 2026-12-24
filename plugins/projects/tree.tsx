@@ -59,7 +59,7 @@ function NavItem({
               read('tabs:1:' + state.mode),
               read('workspace:1:' + state.mode + ':' + id),
             )
-            if (dest) return go(dest.page, dest.id)
+            if (dest) return go(dest.page, dest.id, dest.tool)
           }
         }
         go(target, id)
@@ -100,7 +100,7 @@ function ProjectBranch({ project: p }: { project: Project }) {
   }, [page, current])
   return (
     <div className="proj-tree">
-      <div className="tree-head">
+      <div className="tree-head" data-project={p.id}>
         {count > 0 ? (
           <Icon
             label={p.id + (expanded ? ' 접기' : ' 펼치기')}

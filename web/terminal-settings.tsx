@@ -17,7 +17,8 @@ export function savedTerminal() {
     return terminalDefault
   }
 }
-export const fontStack = (font: string) => '"' + font + '", ui-monospace, Menlo, monospace'
+export const fontStack = (font: string) =>
+  '"' + font + '", "Symbols Nerd Font Mono", ui-monospace, Menlo, Consolas, monospace'
 
 export function TerminalPreferences() {
   const [style, set] = useState<TerminalStyle>(savedTerminal)
@@ -33,7 +34,7 @@ export function TerminalPreferences() {
       list(data)
       say(data.length ? '미리 볼 프로필을 선택하세요.' : '가져올 수 있는 Ghostty 또는 Kitty 설정이 없습니다.')
     } catch {
-      say('호스트 Mac의 터미널 설정을 확인할 수 없습니다.')
+      say('호스트의 터미널 설정을 확인할 수 없습니다.')
     } finally {
       wait(false)
     }
@@ -59,7 +60,7 @@ export function TerminalPreferences() {
   return (
     <Group
       title="터미널 모양"
-      description="호스트 Mac의 Ghostty와 Kitty에서 글꼴과 색상 등 표시 설정만 가져옵니다. 명령어와 환경 변수는 제외됩니다."
+      description="Ghostty와 Kitty의 글꼴과 ANSI 색상을 가져옵니다. Herdr와 Starship은 호스트를 --local-shell로 시작한 뒤 터미널에서 로컬 셸을 열어 사용하세요."
       action={
         <button className="btn-sm" disabled={checking} onClick={preview}>
           <Download />

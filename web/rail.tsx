@@ -62,6 +62,7 @@ export function RailRow({ row, now, bot = false }: { row: Row; now: number; bot?
     (last && ['uncertain', 'failed', 'rejected'].includes(last.phase) ? phaseLabels[last.phase] : '')
   return (
     <button
+      data-thread={t.id}
       className={'nav rail-row ' + (bot ? 'bot-row' : 'thread-row')}
       title={t.name + ' · ' + detail}
       ref={button}

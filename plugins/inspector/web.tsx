@@ -247,7 +247,7 @@ function Activity({ thread, project }: Target) {
         {runs.length > 0 && <span className="count-pill">{runs.length}</span>}
       </div>
       {runs.map((r) => (
-        <button className="plain activity-card" key={r.id} onClick={() => edit({ kind: 'run', id: r.id })}>
+        <button className="plain activity-card" data-turn={r.id} key={r.id} onClick={() => edit({ kind: 'run', id: r.id })}>
           <span>
             <Phase run={r} />
             <Time at={r.created} />
@@ -391,6 +391,7 @@ function Files({ project }: { project: Project }) {
             <button
               type="button"
               className="plain file-entry is-folder"
+              data-relative={[...path, item.name].join('/')}
               key={item.name}
               onClick={() => set([...path, item.name])}
             >
@@ -399,7 +400,11 @@ function Files({ project }: { project: Project }) {
               <ChevronRight className="folder-chevron" />
             </button>
           ) : (
-            <div className="file-entry is-file" key={item.name}>
+            <div
+              className="file-entry is-file"
+              data-relative={[...path, item.name].join('/')}
+              key={item.name}
+            >
               <File />
               <span title={item.name} className="truncate">
                 {item.name}

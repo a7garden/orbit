@@ -21,7 +21,61 @@
   --muted: #aaa;
   --on: #3c3c3c;
   --hover: #333;
-  --focus: #f5bf80;
+  --focus: #e5c8a2;
+  --primary: #eee;
+  --inverse: #181818;
+}
+[data-theme='light'][data-palette='plum'] {
+  --bg: #fffbfe;
+  --rail: #f3eaf2;
+  --surface: #f9f2f8;
+  --card: #fffbfe;
+  --dock-bg: #faf4fa;
+  --ink: #332331;
+  --muted: #72576c;
+  --on: #e9d7e7;
+  --hover: #f0e3ed;
+  --focus: #8f3872;
+  --primary: #702653;
+}
+[data-theme='dark'][data-palette='plum'] {
+  --bg: #211921;
+  --rail: #2e222f;
+  --surface: #302630;
+  --card: #291f29;
+  --dock-bg: #271e27;
+  --ink: #faedf6;
+  --muted: #c4aabe;
+  --on: #52374e;
+  --hover: #412e3e;
+  --focus: #ffaddb;
+  --primary: #ffd9ee;
+}
+[data-theme='light'][data-palette='forest'] {
+  --bg: #fbfcf7;
+  --rail: #e8eee1;
+  --surface: #f2f5eb;
+  --card: #fffffa;
+  --dock-bg: #f7f9f1;
+  --ink: #1f3024;
+  --muted: #536650;
+  --on: #d3e2c9;
+  --hover: #e0e9d9;
+  --focus: #416527;
+  --primary: #375331;
+}
+[data-theme='dark'][data-palette='forest'] {
+  --bg: #171f19;
+  --rail: #212d24;
+  --surface: #243026;
+  --card: #202922;
+  --dock-bg: #1d271e;
+  --ink: #edf6ea;
+  --muted: #a7bba4;
+  --on: #394e39;
+  --hover: #314232;
+  --focus: #bee299;
+  --primary: #def2ca;
 }
 [data-theme='light'][data-palette='lagoon'] {
   --bg: #fafffe;
@@ -52,6 +106,117 @@
 :root[data-palette]:not([data-palette='default']) {
   --glass: color-mix(in srgb, var(--surface) 88%, transparent);
   --focus-bg: color-mix(in srgb, var(--focus) 13%, transparent);
+}
+#orbit-hint:popover-open {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  pointer-events: none;
+  overflow: visible;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  max-width: min(340px, calc(100vw - 16px));
+  box-shadow: var(--shadow-md);
+  border-radius: 7px;
+  padding: 5px 9px;
+  border: 0;
+  color: var(--bg);
+  background: var(--ink);
+  animation: hint-in 110ms ease-out;
+}
+@keyframes hint-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+#orbit-hint.short-tip:after {
+  content: '';
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: inherit;
+  left: calc(clamp(10px, var(--point), 100% - 10px) - 4px);
+}
+#orbit-hint[data-side='bottom']:after {
+  top: -4px;
+}
+#orbit-hint[data-side='top']:after {
+  bottom: -4px;
+}
+#orbit-hint.short-tip[data-side='right']:after {
+  left: -4px;
+  top: calc(clamp(10px, var(--point), 100% - 10px) - 4px);
+}
+#orbit-hint.hover-card {
+  background: var(--card);
+  color: var(--ink);
+  padding: 12px;
+  width: 316px;
+  border: 1px solid var(--edge);
+  border-radius: 11px;
+}
+.hint-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.hint-heading > div {
+  min-width: 0;
+}
+.hint-heading strong {
+  display: block;
+  font-size: 13px;
+}
+.hint-heading small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#orbit-hint p {
+  margin: 10px 0 0;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  #orbit-hint:popover-open {
+    animation: none;
+  }
+}
+.orbit-context:popover-open {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 5px;
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  box-shadow: var(--shadow-lg);
+  color: var(--ink);
+  width: min(204px, calc(100vw - 10px));
+  max-height: calc(100dvh - 10px);
+  overflow: auto;
+}
+.orbit-context .plain {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 30px;
+  font-size: 13px;
+  padding: 5px 10px;
+  border-radius: 6px;
+}
+.orbit-context .plain:focus-visible {
+  background: var(--on);
+  outline: none;
 }
 .appearance-settings {
   width: 100%;
@@ -375,7 +540,14 @@ dialog[data-closing]::backdrop {
   background: var(--focus);
   animation: orbit-pulse 1.8s ease-out infinite;
 }
+.tab-state[data-status='대기 중'] {
+  background: transparent;
+  border: 1px solid var(--muted);
+}
 .tab-state[data-status='확인 필요'] {
+  background: var(--red);
+}
+.tab-state[data-status='승인 대기'] {
   background: var(--warn);
 }
 

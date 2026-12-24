@@ -1,6 +1,7 @@
 import type { View } from './model.ts'
 
-export type Destination = { page: 'project' | 'page' | 'thread'; id: string; label: string }
+export type ToolTab = 'browser' | 'terminal'
+export type Destination = { tool?: ToolTab; page: 'project' | 'page' | 'thread'; id: string; label: string }
 export type Layout = {
   tabs: string[]
   visible: string[]
@@ -12,10 +13,12 @@ export type LayoutAction =
   | { type: 'open' | 'close'; key: string }
   | { type: 'move'; key: string; before: string | null }
   | { type: 'split'; key?: string; axis: Layout['axis'] }
+  | { type: 'drop'; key: string; anchor: string; edge: Edge }
   | { type: 'swap' | 'join' | 'reset' }
   | { type: 'resize'; ratio: number }
 
-export const address = (target: Pick<Destination, 'page' | 'id'>) => target.page + '/' + target.id
+export const address = (target: Pick<Destination, 'page' | 'id' | 'tool'>) =>
+  target.page + '/' + target.id + (target.tool ? '/' + target.tool : '')
 export function destinations(state: View, project: string) {
   const all: Destination[] = [{ page: 'project', id: project, label: project }]
   for (const p of state.pages ?? [])
@@ -33,8 +36,14 @@ export function windowTargets(state: View) {
   for (const p of state.pages ?? [])
     if (ids.has(p.project)) add({ page: 'page', id: p.id, label: p.name, project: p.project })
   for (const t of state.threads)
-    if (!t.archived && (!t.project || ids.has(t.project)))
-      add({ page: 'thread', id: t.id, label: t.name, project: t.project ?? '' })
+    if (!t.archived && (!t.project || ids.has(t.project))) {
+      const destination = { page: 'thread' as const, id: t.id, label: t.name, project: t.project ?? '' }
+      add(destination)
+      if (t.kind === 'project' && t.project) {
+        add({ ...destination, tool: 'terminal', label: '터미널 · ' + t.name })
+        add({ ...destination, tool: 'browser', label: '브라우저 · ' + t.name })
+      }
+    }
   return targets
 }
 
@@ -107,6 +116,11 @@ export function restore(raw: unknown, allowed: ReadonlyMap<string, unknown>, cur
     ratio: clamp(candidate.ratio ?? 50),
   }
 }
+export type Edge = 'left' | 'right' | 'top' | 'bottom'
+export function dropEdge(x: number, y: number, narrow: boolean): Edge {
+  if (!narrow && Math.min(x, 1 - x) < Math.min(y, 1 - y)) return x < 0.5 ? 'left' : 'right'
+  return y < 0.5 ? 'top' : 'bottom'
+}
 export function arrange(previous: Layout, action: LayoutAction): Layout {
   const { focus, tabs, visible } = previous
   switch (action.type) {
@@ -131,6 +145,22 @@ export function arrange(previous: Layout, action: LayoutAction): Layout {
     }
     case 'move': {
       return { ...previous, tabs: moveTab(tabs, action.key, action.before) }
+    }
+    case 'drop': {
+      const { key, anchor, edge } = action
+      if (
+        !tabs.includes(key) ||
+        (!visible.includes(anchor) && (!visible.includes(key) || !tabs.includes(anchor))) ||
+        key === anchor
+      )
+        return previous
+      return {
+        ...previous,
+        focus: key,
+        axis: edge === 'left' || edge === 'right' ? 'columns' : 'rows',
+        visible: edge === 'left' || edge === 'top' ? [key, anchor] : [anchor, key],
+        ratio: 50,
+      }
     }
     case 'split': {
       const other = action.key ?? visible.find((k) => k !== focus) ?? tabs.findLast((k) => k !== focus)

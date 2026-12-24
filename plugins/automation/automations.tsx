@@ -63,7 +63,7 @@ export function Automations() {
                     ? '오프라인'
                     : '지금 실행'
             return (
-              <div key={a.id} className="schedule">
+              <div key={a.id} data-schedule={a.id} className="schedule">
                 <button
                   className="plain schedule-owner"
                   onClick={() => edit({ kind: 'automation', automation: a })}

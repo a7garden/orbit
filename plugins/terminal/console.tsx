@@ -1,7 +1,10 @@
+import { useOrbit } from '../../web/ui.tsx'
+import { forThread } from '../../shared/preferences.ts'
 import { askConfirm } from '../../web/confirm.ts'
 import { useEffect, useRef, useState } from 'react'
 import { Copy, Power, Search } from 'lucide-react'
 import { SearchAddon } from '@xterm/addon-search'
+import { openMenu } from '../../web/context-menu.tsx'
 import { terminalCopy } from '../../shared/terminal-style.ts'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -11,6 +14,17 @@ import { currentDevice } from '../../web/preferences.ts'
 import { savedTerminal, fontStack } from '../../web/terminal-settings.tsx'
 export default function Console({ id, close }: { id: string; close?: () => void }) {
   const element = useRef<HTMLDivElement>(null)
+  const { state } = useOrbit()
+  const thread = state.threads.find((t) => t.id === id)
+  const enabled = !!(
+    state.tools?.localShell &&
+    location.hostname === '127.0.0.1' &&
+    thread &&
+    thread.kind !== 'room' &&
+    forThread(state, thread).tools.includes('bash')
+  )
+  const [local, selectShell] = useState<string>()
+  const shell = enabled && local === id
   const [closed, end] = useState('')
   const [note, say] = useState('')
   const [searching, show] = useState(false)
@@ -42,7 +56,12 @@ export default function Console({ id, close }: { id: string; close?: () => void 
       fontFamily: fontStack(style.font),
       scrollback: style.scrollback,
       allowProposedApi: false,
-      theme: { background: style.background, foreground: style.foreground, cursor: style.cursor },
+      theme: {
+        ...style.ansi,
+        background: style.background,
+        foreground: style.foreground,
+        cursor: style.cursor,
+      },
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
@@ -86,18 +105,36 @@ export default function Console({ id, close }: { id: string; close?: () => void 
     async function sendPaste(value: string) {
       if (
         needsConfirmation(value) &&
-        !(await askConfirm('여러 줄을 터미널에 붙여넣을까요? 줄바꿈마다 메시지가 전송될 수 있습니다.'))
+        !(await askConfirm(
+          shell
+            ? '로컬 셸에 여러 줄을 붙여넣을까요? 명령이 즉시 실행될 수 있습니다.'
+            : '여러 줄을 터미널에 붙여넣을까요? 줄바꿈마다 메시지가 전송될 수 있습니다.',
+        ))
       )
         return
       if (terminal.current === term && host.getClientRects().length) term.paste(value)
     }
     async function paste(e: MouseEvent) {
-      if (!options.contextPaste) return
+      if (!options.contextPaste) {
+        e.stopImmediatePropagation()
+        const selected = term.getSelection()
+        return openMenu(e, [
+          ...(selected ? [['복사', () => copy(selected)] as [string, () => void]] : []),
+          ['붙여넣기', async () => sendPaste(await navigator.clipboard.readText())],
+          ['모두 선택', () => term.selectAll()],
+          [
+            '터미널 찾기',
+            () => {
+              show(true)
+              requestAnimationFrame(() => field.current?.select())
+            },
+          ],
+        ])
+      }
       e.preventDefault()
       e.stopImmediatePropagation()
       try {
-        const value = await navigator.clipboard.readText()
-        await sendPaste(value)
+        await sendPaste(await navigator.clipboard.readText())
       } catch {
         say('클립보드를 읽지 못했습니다. 붙여넣기 단축키를 사용하세요.')
       }
@@ -112,7 +149,7 @@ export default function Console({ id, close }: { id: string; close?: () => void 
       }
     }
     host.addEventListener('paste', checkPaste, true)
-    const socket = new WebSocket('/api/console/' + id)
+    const socket = new WebSocket('/api/console/' + id + (shell ? '?shell' : ''))
     socket.binaryType = 'arraybuffer'
     const resize = () => {
       if (!host.clientWidth || !host.clientHeight) return
@@ -124,7 +161,7 @@ export default function Console({ id, close }: { id: string; close?: () => void 
     observer.observe(host)
     socket.onopen = () => {
       resize()
-      term.focus()
+      if (!host.closest('[hidden], .ws-surface:not(.focused)')) term.focus()
     }
     socket.onmessage = (e) => term.write(new Uint8Array(e.data))
     socket.onclose = (e) =>
@@ -143,11 +180,33 @@ export default function Console({ id, close }: { id: string; close?: () => void 
       socket.close()
       term.dispose()
     }
-  }, [id, epoch])
+  }, [id, epoch, shell])
   return (
     <div className="console-view">
       <header className="console-toolbar">
         <div className="console-actions">
+          {enabled && (
+            <button
+              type="button"
+              className="console-mode"
+              aria-pressed={shell}
+              onClick={async () => {
+                if (
+                  !(await askConfirm(
+                    shell
+                      ? '로컬 셸과 실행 중인 명령을 종료하고 대화로 돌아갈까요?'
+                      : '이 컴퓨터의 로그인 셸을 열까요? 프로필을 불러오며 입력한 명령은 봇 승인 없이 직접 실행됩니다.',
+                  ))
+                )
+                  return
+                end('')
+                say('')
+                selectShell(shell ? undefined : id)
+              }}
+            >
+              {shell ? '셸 종료 · 대화로' : '로컬 셸 열기'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

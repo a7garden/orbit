@@ -3,7 +3,7 @@ import { Notifications } from './notifications.tsx'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight, Plus, Search, X } from 'lucide-react'
+import { Plus, Search, X } from 'lucide-react'
 import type { Command, View } from '../shared/model.ts'
 import { Body, labels } from './screens.tsx'
 import { ACTIVITY_WIDTH, ActivityBar, ActivityList, railPage, type ListMode } from './activity-bar.tsx'
@@ -15,6 +15,8 @@ import { Forms } from './forms.tsx'
 import { Setup } from './setup.tsx'
 import { mac, preference } from './device.tsx'
 import { SidebarToggleIcon } from './chrome.tsx'
+import { Hints } from './hints.tsx'
+import { ContextMenus } from './context-menu.tsx'
 import './style.css'
 import './setup.css'
 import './bench.css'
@@ -27,12 +29,15 @@ import './scrollbars.ts'
 import { ProviderUsage } from './provider-usage.tsx'
 import { RailLists } from './rail.tsx'
 
+import type { ToolTab } from '../shared/layout.ts'
 function route() {
   const [p, key, focus] = location.hash.slice(1).split('/')
   try {
     if (Object.hasOwn(labels, p))
       return {
         page: p as Page,
+        tool:
+          p === 'thread' && (focus === 'terminal' || focus === 'browser') ? (focus as ToolTab) : undefined,
         current: key ? decodeURIComponent(key) : undefined,
         focus: p === 'thread' && /^[a-f0-9-]{36}$/.test(focus) ? focus : undefined,
       }
@@ -74,14 +79,6 @@ function Sidebar({
   const { state, edit, go } = useOrbit()
   const device = useDevice()
   const [scrolled, setScrolled] = useState(false)
-  const modeDot = !connected
-    ? 'offline'
-    : state.mode === 'offline'
-      ? 'offline'
-      : state.mode === 'preview'
-        ? 'preview'
-        : 'live'
-
   return (
     <aside
       className={
@@ -103,9 +100,13 @@ function Sidebar({
       >
         <div className="sidebar-header-row">
           {compact && (
-            <button type="button" className="plain brand-pill" onClick={() => go('inbox')}>
+            <button
+              type="button"
+              className="plain brand-pill"
+              onClick={() => go('inbox')}
+              aria-label="받은함으로 이동"
+            >
               <img src="/axis.svg" alt="" />
-              <span>orbit</span>
             </button>
           )}
           <div className="sidebar-header-actions">
@@ -153,26 +154,11 @@ function Sidebar({
           {device.quotaMode !== 'hidden' && state.mode !== 'offline' && (
             <ProviderUsage used={device.quotaMode === 'used'} />
           )}
-          <div className="sidebar-toolbar">
-            <button
-              type="button"
-              className="mode plain"
-              onClick={() => go('settings', 'connection')}
-              title="호스트 연결 및 실행 환경"
-            >
-              <span className={'status-dot ' + modeDot} aria-hidden />
-              <span className="truncate">
-                {!connected
-                  ? '재연결 중'
-                  : state.mode === 'preview'
-                    ? '미리보기'
-                    : state.mode === 'pi'
-                      ? '로컬 Pi'
-                      : '관리 전용'}
-              </span>
-              <ChevronRight />
-            </button>
-          </div>
+          {!connected && (
+            <span role="status" className="sidebar-reconnecting">
+              재연결 중…
+            </span>
+          )}
         </footer>
       </div>
       {!compact && open && (
@@ -211,9 +197,9 @@ function Sidebar({
 }
 
 function App() {
-  const [state, setState] = useState<View>()
+  const [state, setState] = useState<View & { historyThread?: string }>()
   const device = useDevice()
-  const [{ page, current, focus }, navigate] = useState(route)
+  const [{ page, current, focus, tool }, navigate] = useState(route)
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
@@ -228,8 +214,9 @@ function App() {
   )
   const standalone = railPage(page) && !compact
   const open = listOpen && !standalone
-  const lastSurface = useRef<{ page: Page; current?: string }>({ page: 'inbox' })
-  if (!railPage(page) && page !== 'settings' && page !== 'setup') lastSurface.current = { page, current }
+  const lastSurface = useRef<{ page: Page; current?: string; tool?: ToolTab }>({ page: 'inbox' })
+  if (!railPage(page) && page !== 'settings' && page !== 'setup')
+    lastSurface.current = { page, current, tool }
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = Number(preference('sidebarWidth'))
     return saved >= MIN_SIDEBAR_WIDTH && saved <= MAX_SIDEBAR_WIDTH ? saved : DEFAULT_SIDEBAR_WIDTH
@@ -238,14 +225,15 @@ function App() {
   const leftClusterRef = useRef<HTMLDivElement>(null)
   const [collapsedLeftWidth, setCollapsedLeftWidth] = useState(mac ? 158 : 104)
   const [threadFocus, focusThreads] = useState(location.hash === '#threads' ? 1 : 0)
-  const lastWorkspace = useRef<{ page: Page; current?: string }>({ page: 'inbox' })
+  const lastWorkspace = useRef<{ page: Page; current?: string; tool?: ToolTab }>({ page: 'inbox' })
 
   if (page !== 'settings' && page !== 'setup') {
-    lastWorkspace.current = { page, current }
+    lastWorkspace.current = { page, current, tool }
   }
 
   function selectList(next: ListMode) {
-    if (page === 'settings') go(lastSurface.current.page, lastSurface.current.current)
+    if (page === 'settings')
+      go(lastSurface.current.page, lastSurface.current.current, lastSurface.current.tool)
     else if (next === mode && !standalone) {
       toggleSidebar()
       return
@@ -256,7 +244,7 @@ function App() {
   function toggleSidebar(next?: boolean) {
     if (standalone && next !== false) {
       const prev = lastSurface.current
-      go(prev.page, prev.current)
+      go(prev.page, prev.current, prev.tool)
       next = true
     }
     setOpen((prev) => {
@@ -294,7 +282,10 @@ function App() {
     setMode('workspaces')
     if (page === 'settings') {
       const prev = railPage(lastWorkspace.current.page) ? lastSurface.current : lastWorkspace.current
-      location.hash = prev.page + (prev.current ? '/' + encodeURIComponent(prev.current) : '')
+      location.hash =
+        prev.page +
+        (prev.current ? '/' + encodeURIComponent(prev.current) : '') +
+        (prev.tool ? '/' + prev.tool : '')
     }
     toggleSidebar(true)
     focusThreads((n) => n + 1)
@@ -339,7 +330,7 @@ function App() {
           history.replaceState(null, '', target)
           navigate(route())
         }
-        setState(data)
+        setState({ ...data, historyThread: page === 'thread' ? current : undefined })
         connect(true)
       }
     } catch {
@@ -552,21 +543,25 @@ function App() {
     } else setSheet(s)
     if (compact) setOpen(false)
   }
-  function go(target: Page, id?: string) {
+  function go(target: Page, id?: string, tool?: ToolTab) {
     edit(null)
-    const next = target + (id ? '/' + encodeURIComponent(id) : '')
+    const next = target + (id ? '/' + encodeURIComponent(id) : '') + (tool ? '/' + tool : '')
     if (route().page === 'setup') location.replace('#' + next)
     else location.hash = next
   }
   function closeSettings() {
     const prev = lastWorkspace.current
-    go(prev.page, prev.current)
+    go(prev.page, prev.current, prev.tool)
   }
-  function focusSurface(target: 'project' | 'page' | 'thread' | 'inbox', id?: string) {
+  function focusSurface(target: 'project' | 'page' | 'thread' | 'inbox', id?: string, tool?: ToolTab) {
     // Focusing a neighboring surface is not a navigation: do not dismiss its just-opened sheet.
-    history.replaceState(null, '', '#' + target + (id ? '/' + encodeURIComponent(id) : ''))
+    history.replaceState(
+      null,
+      '',
+      '#' + target + (id ? '/' + encodeURIComponent(id) : '') + (tool ? '/' + tool : ''),
+    )
     limit.current = 100
-    navigate({ page: target, current: id, focus: undefined })
+    navigate({ page: target, current: id, focus: undefined, tool })
     warn('')
     void refresh()
   }
@@ -612,10 +607,12 @@ function App() {
     <Context.Provider
       value={{
         state,
+        historyThread: state.historyThread,
         page,
         sheet,
         current,
         focus,
+        tool,
         showThreads,
         go,
         closeSettings,
@@ -630,6 +627,8 @@ function App() {
         },
       }}
     >
+      <Hints />
+      <ContextMenus />
       <UpdateManager>
         <Notifications connected={connected} />
         {page === 'setup' ? (
@@ -658,8 +657,7 @@ function App() {
                   onClick={() => go('inbox')}
                   title="받은함으로 이동"
                 >
-                  <img src="/axis.svg" alt="" />
-                  <span>orbit</span>
+                  <img src="/axis.svg" alt="받은함으로 이동" />
                 </button>
                 <button
                   type="button"
@@ -718,4 +716,6 @@ function App() {
     </Context.Provider>
   )
 }
+// Suppress the browser menu even while the application is connecting.
+window.addEventListener('contextmenu', (event) => event.preventDefault())
 createRoot(document.getElementById('root')!).render(<App />)

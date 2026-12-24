@@ -1,14 +1,14 @@
 import { spawn } from 'node:child_process'
 import { accessSync, constants, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, delimiter } from 'node:path'
 
 import { providers as agents } from '../shared/agents.ts'
 
 // Executable discovery and interactive launch belong to the calling terminal, never HTTP.
 export function agentCatalog(path = process.env.PATH ?? '') {
   const dirs = [
-    ...path.split(':').filter(isAbsolute),
+    ...path.split(delimiter).filter(isAbsolute),
     join(homedir(), '.local/bin'),
     '/opt/homebrew/bin',
     '/usr/local/bin',
@@ -17,7 +17,7 @@ export function agentCatalog(path = process.env.PATH ?? '') {
     default: 'durable',
     external: agents.map((id) => {
       for (const dir of dirs) {
-        const executable = join(dir, id)
+        const executable = join(dir, process.platform === 'win32' ? id + '.exe' : id)
         try {
           accessSync(executable, constants.X_OK)
           if (statSync(executable).isFile()) return { id, executable }

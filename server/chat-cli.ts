@@ -1,29 +1,50 @@
 import { spawn } from 'node:child_process'
 import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, win32, posix } from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
 import { engines, engineNames, type EngineId } from '../shared/preferences.ts'
 import { InputError } from './input-error.ts'
 
 type Cli = Exclude<EngineId, 'orbit'>
-// Only host-owned launch locations. Never search a project's node_modules/.bin.
-function executable(id: Cli | 'geist') {
-  const names = id === 'cursor' ? ['cursor-agent'] : [id]
-  for (const dir of [
-    join(homedir(), '.local/bin'),
-    '/opt/homebrew/bin',
-    '/usr/local/bin',
-    ...(id === 'opencode' ? [join(homedir(), '.opencode/bin')] : []),
+// Never resolve commands from project PATH entries or execute .cmd shims through cmd.exe.
+const npmEntry: Partial<Record<Cli, string>> = {
+  pi: '@earendil-works/pi-coding-agent/dist/bundle/cli.js',
+  codex: '@openai/codex/bin/codex.js',
+  claude: '@anthropic-ai/claude-code/cli.js',
+  gemini: '@google/gemini-cli/dist/index.js',
+}
+export function agentPrograms(id: Cli | 'geist', home: string, windows: boolean, env: NodeJS.ProcessEnv) {
+  const { join } = windows ? win32 : posix
+  const locations = [
+    join(home, '.local/bin'),
+    ...(windows
+      ? [
+          join(home, 'scoop/shims'),
+          join(home, 'AppData/Local/Microsoft/WinGet/Links'),
+          join(home, 'AppData/Local/Programs', id),
+        ]
+      : ['/opt/homebrew/bin', '/usr/local/bin', join(home, '.volta/bin'), join(home, '.bun/bin')]),
+    ...(id === 'opencode' ? [join(home, '.opencode/bin')] : []),
+  ]
+  const programs = locations.map((dir) => [
+    join(dir, (id === 'cursor' ? 'cursor-agent' : id) + (windows ? '.exe' : '')),
   ])
-    for (const name of names) {
-      const path = join(dir, name)
-      try {
-        accessSync(path, constants.X_OK)
-        if (statSync(path).isFile()) return path
-      } catch {
-        continue
-      }
+  const entry = id !== 'geist' && npmEntry[id]
+  if (windows && entry && env.APPDATA && win32.isAbsolute(env.APPDATA))
+    programs.push([process.execPath, join(env.APPDATA, 'npm/node_modules', entry)])
+  return programs
+}
+function executable(id: Cli | 'geist') {
+  for (const argv of agentPrograms(id, homedir(), process.platform === 'win32', process.env)) {
+    try {
+      const file = argv.at(-1)!
+      accessSync(file, argv.length > 1 ? constants.R_OK : constants.X_OK)
+      if (statSync(file).isFile()) return argv
+    } catch {
+      continue
     }
+  }
 }
 export function inventory() {
   const installed = engines.options.filter((id) => id === 'orbit' || !!executable(id))
@@ -51,7 +72,13 @@ export const cliArgs: Record<Cli, string[]> = {
   opencode: ['run', 'Respond to the request on stdin.'],
   cursor: ['--print', '--output-format', 'text'],
 }
-export function launchChat(id: Cli, folder: string, text: string, signal: AbortSignal) {
+export function launchChat(
+  id: Cli,
+  folder: string,
+  text: string,
+  signal: AbortSignal,
+  progress?: (delta: string) => void,
+) {
   const program = executable(id)
   if (!program) throw new InputError(engineNames[id] + ' 실행 파일을 찾지 못했습니다.')
   if (realpathSync(folder) !== folder) throw new InputError('작업 폴더 경로를 확인하세요.')
@@ -60,21 +87,25 @@ export function launchChat(id: Cli, folder: string, text: string, signal: AbortS
       ([k]) => !k.startsWith('ORBIT_') && !k.startsWith('PI_') && !k.startsWith('ORCA_'),
     ),
   )
-  const child = spawn(program, cliArgs[id], {
+  const [command, ...prefix] = program
+  const child = spawn(command, [...prefix, ...cliArgs[id]], {
     cwd: folder,
     env,
-    detached: true,
+    detached: process.platform !== 'win32',
+    windowsHide: true,
     stdio: ['pipe', 'pipe', 'ignore'],
   })
   return new Promise<string>((resolve, reject) => {
     let size = 0,
       failed = false
     const output: Buffer[] = []
+    const decoder = new StringDecoder('utf8')
     function stop() {
       failed = true
       if (child.pid)
         try {
-          process.kill(-child.pid, 'SIGKILL')
+          if (process.platform === 'win32') child.kill('SIGKILL')
+          else process.kill(-child.pid, 'SIGKILL')
         } catch {
           /* already exited */
         }
@@ -84,7 +115,10 @@ export function launchChat(id: Cli, folder: string, text: string, signal: AbortS
     child.stdout.on('data', (chunk: Buffer) => {
       size += chunk.length
       if (size > 2_000_000) stop()
-      else output.push(chunk)
+      else if (!failed) {
+        output.push(chunk)
+        progress?.(decoder.write(chunk))
+      }
     })
     child.stdin.on('error', () => {
       failed = true

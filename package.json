@@ -15,6 +15,7 @@
     "build:mac": "bash mac/build.sh",
     "start": "node server/main.ts",
     "host:plist": "node mac/agent.ts",
+    "start:windows": "node server/main.ts --pi --desktop",
     "preview:mac": "node server/main.ts --preview --desktop",
     "preview": "node server/main.ts --preview",
     "test:mac": "npm run test:drop && npm run test:notices && bash test/host-install.sh",

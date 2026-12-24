@@ -93,12 +93,9 @@
   background: var(--hover);
 }
 .brand-pill img {
-  width: 16px;
-  height: 16px;
+  width: 23px;
+  height: 23px;
   display: block;
-}
-.native .brand-pill img {
-  display: none;
 }
 
 /* Collapsible & Resizable Outer Sidebar Shell */
@@ -563,31 +560,13 @@ aside.navigation-shell.is-resizing {
   color: var(--inverse);
   border-color: var(--primary);
 }
-.sidebar-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  min-height: 30px;
+.sidebar-footer:empty {
+  display: none;
 }
-.sidebar-toolbar .mode.plain {
-  min-width: 0;
-  min-height: 28px;
-  height: 28px;
-  padding: 0 7px;
-  border-radius: 6px;
-  gap: 6px;
+.sidebar-reconnecting {
+  color: var(--warn);
+  padding: 4px 6px;
   font-size: 12px;
-  color: var(--muted);
-}
-.sidebar-toolbar .mode.plain:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 5.5%, transparent);
-  color: var(--ink);
-}
-.sidebar-toolbar .mode svg {
-  width: 13px;
-  height: 13px;
-  opacity: 0.7;
 }
 
 @media (prefers-reduced-motion: reduce) {

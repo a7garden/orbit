@@ -15,9 +15,10 @@ const unknown =
   '전송 또는 결과를 확인하지 못했습니다. 중복 실행을 막기 위해 재전송하지 않았습니다. Pi 작업 상태를 확인하세요.'
 
 import { appGuide } from '../plugins/records/proposal.ts'
+import { LiveTurn } from './progress.ts'
 import { inventory, launchChat } from './chat-cli.ts'
 export class Engine {
-  #cli = new Map<string, AbortController>()
+  #cli = new Map<string, { controller: AbortController; live: LiveTurn }>()
   #db: Workspace
   #runtime: AgentRuntime | undefined
   #root: string
@@ -150,7 +151,7 @@ export class Engine {
     return this.#db.picture(id)
   }
   progress(id: string) {
-    return this.#runtime?.progress?.(id)
+    return this.#cli.get(id)?.live.stream() ?? this.#runtime?.progress?.(id)
   }
   agentJobs(project: string, before?: string) {
     return this.#db.agentJobs(project, before)
@@ -391,16 +392,20 @@ export class Engine {
         const prompt = [row.context, guide, this.#db.cliHistory(row), '[요청]\n' + row.prompt]
           .filter(Boolean)
           .join('\n\n')
-        this.#cli.set(row.id, controller)
+        const live = new LiveTurn(row.id)
+        this.#cli.set(row.id, { controller, live })
         try {
           this.#db.running(row.id)
           this.#changed()
-          const answer = await launchChat(row.engine, folder, prompt, controller.signal)
+          const answer = await launchChat(row.engine, folder, prompt, controller.signal, (delta) => {
+            live.accept({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta } })
+          })
           this.#db.finish(row.id, 'done', answer)
         } catch (error) {
           if (!controller.signal.aborted) throw error
           this.#db.finish(row.id, 'cancelled', null)
         } finally {
+          live.close()
           this.#cli.delete(row.id)
         }
         this.#changed()
@@ -572,7 +577,7 @@ export class Engine {
     if (this.#stopping.has(row.id) || !this.#runtime) throw new InputError('중단 요청을 확인할 수 없습니다.')
     this.#stopping.add(row.id)
     try {
-      this.#cli.get(row.id)?.abort()
+      this.#cli.get(row.id)?.controller.abort()
       await this.#checking.get(row.id)
       const phase = this.#db.run(row.id).phase
       if (phase === 'queued' && row.round_id) {
@@ -603,7 +608,7 @@ export class Engine {
   }
   async close() {
     this.#closed = true
-    for (const task of this.#cli.values()) task.abort()
+    for (const task of this.#cli.values()) task.controller.abort()
     clearInterval(this.#timer)
     this.#power(false)
     await this.settle()

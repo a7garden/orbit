@@ -62,6 +62,7 @@ const preferenceSchema = z.object({
   jump: z.boolean().default(true),
   spell: z.boolean().default(true),
   tools: z.boolean().default(true),
+  suggestions: z.boolean().default(true),
   folder: z.boolean().default(true),
   alerts: z.boolean().default(false),
   backgroundAlerts: z.boolean().default(false),

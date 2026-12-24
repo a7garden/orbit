@@ -51,6 +51,7 @@ function BotStrip({ bots }: { bots: Row[] }) {
           <button
             type="button"
             key={t.id}
+            data-thread={t.id}
             className="plain bot-face"
             aria-current={selected === index ? 'page' : undefined}
             aria-label={label}

@@ -14,7 +14,7 @@ import {
 import { MessageSquare, Search, Minimize2, Maximize2, X } from 'lucide-react'
 import { ErrorNote, Dialog, Icon, useOrbit } from './ui.tsx'
 import { UpdateNotice } from './update.tsx'
-import { WorkspaceTabs } from './workspace.tsx'
+import { WorkspaceTabs, useWindowTabs } from './workspace.tsx'
 import { preference } from './device.tsx'
 import { SidebarToggleIcon, useNativeGrip } from './chrome.tsx'
 import { webHost, type Target } from './host.ts'
@@ -45,7 +45,8 @@ export function WindowTabs({
   controls?: ReactNode
   gripActive: boolean
 }) {
-  const { sheet } = useOrbit()
+  const { sheet, state, page, current } = useOrbit()
+  const bot = page === 'thread' && state.threads.some((t) => t.id === current && t.kind === 'staff')
   const drag = useRef<HTMLSpanElement>(null)
   useNativeGrip(drag, gripActive && !sheet)
   return (
@@ -67,7 +68,7 @@ export function WindowTabs({
           aria-hidden
         />
       )}
-      <WorkspaceTabs label={label} />
+      {!bot && <WorkspaceTabs label={label} />}
       <span ref={drag} className="drag-zone" aria-hidden />
       {controls && <div className="window-controls">{controls}</div>}
     </header>
@@ -78,7 +79,7 @@ function SurfacePrompt({ name, choose }: { name: string; choose: (terminal: bool
   // Dismissing the window is the default choice, as Escape always was.
   return (
     <Dialog title={name + ' 열기'} close={() => choose(false)}>
-      <p className="hint">어느 쪽을 선택해도 같은 Pi 대화에서 이어집니다.</p>
+      <p className="hint">어느 쪽을 선택해도 같은 대화에서 이어집니다.</p>
       <div className="actions">
         <button data-first onClick={() => choose(false)}>
           채팅으로 열기
@@ -114,14 +115,19 @@ export function Workbench({
   windowLabel: string
   children: ReactNode
 }) {
-  const { sheet, state, edit, focus } = useOrbit()
+  const { sheet, state, edit, focus, tool, go } = useOrbit()
+  const tabbed = !!project && thread?.kind === 'project'
+  const { tabs } = useWindowTabs()
   const initialSurface = () =>
-    thread && !focus
+    thread &&
+    !focus &&
+    !tool &&
+    (!tabbed || requestedSurface(thread.id) || !tabs.includes('thread/' + thread.id + '/terminal'))
       ? openingSurface(state, thread, lastSurface(thread.id), requestedSurface(thread.id))
       : ('chat' as const)
   const [initial] = useState(initialSurface)
   const [owner, setOwner] = useState(thread?.id)
-  const startTerminal = initial === 'terminal'
+  const startTerminal = !tabbed && initial === 'terminal'
   const [choosing, ask] = useState(initial === 'ask')
   const enabled = !!(thread || project)
   const home: Tool = thread ? 'info' : 'files'
@@ -136,7 +142,7 @@ export function Workbench({
   // retained socket can render under a different conversation.
   if (owner !== thread?.id) {
     const surface = initialSurface()
-    const terminal = surface === 'terminal'
+    const terminal = !tabbed && surface === 'terminal'
     setOwner(thread?.id)
     ask(surface === 'ask')
     expand(terminal)
@@ -150,9 +156,18 @@ export function Workbench({
     lastTab.current = next ?? home
   }
 
-  useEffect(() => {
-    if (thread) opened(thread.id)
+  useLayoutEffect(() => {
+    if (!thread) return
+    if (tabbed && initialSurface() === 'terminal') go('thread', thread.id, 'terminal')
+    opened(thread.id)
   }, [thread?.id])
+  useEffect(() => {
+    if (tool) {
+      expand(false)
+      setPanel(null)
+      ask(false)
+    }
+  }, [tool, thread?.id])
   useEffect(() => {
     if (!focus) return
     expand(false)
@@ -160,8 +175,9 @@ export function Workbench({
   }, [focus])
   useEffect(() => {
     if (!thread || thread.archived || focus || choosing) return
-    chooseSurface(thread.id, panel === 'terminal' ? 'terminal' : 'chat')
-  }, [thread?.id, thread?.archived, panel, focus, choosing])
+    if (tool !== 'browser')
+      chooseSurface(thread.id, tool === 'terminal' || panel === 'terminal' ? 'terminal' : 'chat')
+  }, [thread?.id, thread?.archived, panel, focus, choosing, tool])
 
   const frame = useRef<HTMLDivElement>(null)
   const wideDrag = useRef<HTMLSpanElement>(null)
@@ -206,6 +222,10 @@ export function Workbench({
   }, [enabled])
 
   function select(tab: Tool | null) {
+    if (tabbed && thread && (tab === 'browser' || tab === 'terminal')) {
+      go('thread', thread.id, tab)
+      return
+    }
     const item = available.find((p) => p.id === tab)
     if (tab && !item) return
     if (item) {
@@ -229,10 +249,11 @@ export function Workbench({
     function key(e: KeyboardEvent) {
       if (thread && !thread.archived && matches(e, 'surface')) {
         e.preventDefault()
-        if (panel === 'terminal') select(null)
+        if (tool === 'terminal') go('thread', thread.id)
+        else if (panel === 'terminal') select(null)
         else {
           select('terminal')
-          expand(true)
+          if (!tabbed) expand(true)
         }
       }
       if (thread && !thread.archived && matches(e, 'browser')) {
@@ -263,7 +284,7 @@ export function Workbench({
       window.removeEventListener('orbit-refocus', reveal)
       window.removeEventListener('orbit-panel', open)
     }
-  }, [enabled, sheet, panel, home, thread?.id, thread?.archived, !!project, choosing])
+  }, [enabled, sheet, panel, home, thread?.id, thread?.archived, !!project, choosing, tool])
 
   async function confirmEnd(id: Tool) {
     return (
@@ -343,7 +364,7 @@ export function Workbench({
             ask(false)
             if (terminal) {
               select('terminal')
-              expand(true)
+              if (!tabbed) expand(true)
             }
           }}
         />

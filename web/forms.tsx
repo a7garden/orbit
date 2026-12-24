@@ -213,7 +213,7 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
             <>
               <Name value={s.project.id} locked label="프로젝트 이름" />
               <label>
-                Mac의 폴더 경로
+                호스트 폴더 경로
                 <input name="folder" readOnly defaultValue={s.project.folder} />
               </label>
             </>

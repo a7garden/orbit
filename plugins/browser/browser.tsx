@@ -16,6 +16,7 @@ import { Icon, useOrbit } from '../../web/ui.tsx'
 import { address } from '../../shared/browser.ts'
 import { useDevice } from '../../web/preferences.ts'
 import { forThread } from '../../shared/preferences.ts'
+import { openMenu } from '../../web/context-menu.tsx'
 import { takeLink } from '../../web/links.tsx'
 
 export function Browser({
@@ -132,6 +133,19 @@ export function Browser({
     <section
       className="browser-panel"
       aria-label="브라우저 패널"
+      onContextMenu={(e) => {
+        if (!state || agent || e.target instanceof HTMLInputElement) return
+        const current = state.tabs[state.current]?.url
+        openMenu(e.nativeEvent, [
+          ['뒤로', () => send({ action: 'back' })],
+          ['앞으로', () => send({ action: 'forward' })],
+          ['새로고침', () => send({ action: 'reload' })],
+          ['새 탭', () => send({ action: 'new' })],
+          ...(current && current !== 'about:blank'
+            ? [['주소 복사', () => navigator.clipboard.writeText(current)] as [string, () => Promise<void>]]
+            : []),
+        ])
+      }}
       onKeyDownCapture={(e) => {
         if (!state || agent || e.nativeEvent.isComposing) return
         if (e.key === 'Escape' && finding) {
@@ -183,7 +197,9 @@ export function Browser({
                 onClick={() => send({ action: 'switch', index })}
               >
                 <Globe />
-                <span className="truncate">{tab.title || tab.url || '새 탭'}</span>
+                <span className="truncate">
+                  {tab.url === 'about:blank' ? '새 탭' : tab.title || tab.url || '새 탭'}
+                </span>
               </button>
               {state.tabs.length > 1 && (
                 <Icon
@@ -286,6 +302,36 @@ export function Browser({
             if (!agent) send({ action: 'wheel', ...point(e), dx: e.deltaX, dy: e.deltaY })
           }}
         />
+        {state?.tabs[state.current]?.url === 'about:blank' && !agent && (
+          <form
+            className="browser-start"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const value = String(new FormData(e.currentTarget).get('query') ?? '').trim()
+              if (value) send({ action: 'navigate', url: address(value, device.engine) })
+            }}
+            key={state.current}
+          >
+            <Globe size={30} aria-hidden />
+            <h2>{owner?.name} 브라우저</h2>
+            <label>
+              <Search aria-hidden />
+              <input
+                name="query"
+                aria-label="새 탭 검색"
+                autoComplete="off"
+                placeholder={
+                  { google: 'Google', naver: '네이버', duckduckgo: 'DuckDuckGo' }[device.engine] +
+                  ' 검색 또는 주소 입력'
+                }
+              />
+              <button type="submit" className="icon" aria-label="이동">
+                <ArrowRight />
+              </button>
+            </label>
+            <small>다른 대화와 로그인 정보를 공유하지 않습니다.</small>
+          </form>
+        )}
         <textarea
           aria-label="브라우저 키보드"
           disabled={agent}

@@ -9,17 +9,18 @@ import { engineNames } from '../shared/preferences.ts'
 const steps = ['작업 환경', '실행 설정', '시작하기']
 import { Avatar } from './ui.tsx'
 export function ProjectFields() {
+  const windows = useOrbit().state.tools?.platform === 'win32'
   const [name, setName] = useState('')
   const [folder, setFolder] = useState('')
   function pick(path: string) {
-    const base = (value: string) => value.trim().split('/').filter(Boolean).at(-1)?.slice(0, 72) ?? ''
+    const base = (value: string) => value.trim().split(/[\\/]/).filter(Boolean).at(-1)?.slice(0, 72) ?? ''
     if (!name.trim() || name === base(folder)) setName(base(path))
     setFolder(path)
   }
   return (
     <>
       <div className="folder-group">
-        <label htmlFor="orbit-folder">Mac의 폴더 경로</label>
+        <label htmlFor="orbit-folder">호스트 폴더 경로</label>
         <div className="folder-field">
           <input
             data-first
@@ -29,7 +30,7 @@ export function ProjectFields() {
             value={folder}
             maxLength={4096}
             onChange={(e) => pick(e.target.value)}
-            placeholder="/Users/…"
+            placeholder={windows ? 'C:\\Users\\…' : '/Users/…'}
           />
           <FolderPicker onPick={pick} />
         </div>
@@ -55,7 +56,7 @@ export function Setup({ connected }: { connected: boolean }) {
   const [step, change] = useState(() => Math.max(0, steps.indexOf(preference('step') || '')))
   const [selection, select] = useState<Selection>({
     engine: state.policy?.engine ?? 'orbit',
-    computer: state.policy?.computer ?? 'cua',
+    computer: state.tools?.platform === 'win32' ? 'off' : (state.policy?.computer ?? 'cua'),
   })
   const valid =
     (selection.engine === 'orbit' || state.tools?.engines?.includes(selection.engine!)) &&
@@ -138,13 +139,19 @@ export function Setup({ connected }: { connected: boolean }) {
             {step + 1} / 3　{steps[step]}
           </small>
           <h1 ref={title} tabIndex={-1}>
-            {['orbit 시작하기', '엔진과 Mac 앱 제어', '어디서 시작할까요?'][step]}
+            {
+              [
+                'orbit 시작하기',
+                state.tools?.platform === 'win32' ? '대화 엔진' : '엔진과 Mac 앱 제어',
+                '어디서 시작할까요?',
+              ][step]
+            }
           </h1>
           <div className="step-stage" key={step}>
             {step === 0 ? (
               <>
                 <p>
-                  모든 대화와 작업 기록은 이 Mac에 저장됩니다.{' '}
+                  모든 대화와 작업 기록은 호스트에 저장됩니다.{' '}
                   {state.webUrl || state.serveUrl
                     ? '다른 기기에서도 같은 워크스페이스를 이어갈 수 있습니다.'
                     : '봇과 프로젝트별로 독립된 대화를 이어갈 수 있습니다.'}
@@ -154,7 +161,7 @@ export function Setup({ connected }: { connected: boolean }) {
               </>
             ) : step === 1 ? (
               <>
-                <p>Mac 앱과 웹에 함께 적용됩니다. 봇마다 다른 엔진과 도구를 지정할 수 있습니다.</p>
+                <p>모든 기기에 함께 적용됩니다. 봇마다 다른 엔진과 도구를 지정할 수 있습니다.</p>
                 <EngineFields value={selection} change={select} />
                 {selection.computer === 'cua' && <Access />}
               </>
@@ -206,7 +213,7 @@ export function Setup({ connected }: { connected: boolean }) {
               </>
             )}
           </div>
-          {!connected && <p role="alert">Mac과 연결이 끊어졌습니다. 연결되면 계속할 수 있습니다.</p>}
+          {!connected && <p role="alert">호스트 연결이 끊어졌습니다. 연결되면 계속할 수 있습니다.</p>}
           <ErrorNote />
           <footer>
             {step > 0 && (

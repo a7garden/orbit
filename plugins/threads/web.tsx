@@ -14,7 +14,7 @@ const filters = ['전체', '실행 중', '대기 중', '단체방', '세션']
 function ThreadPane({ title, all, now, focus }: SectionProps) {
   const { state, edit } = useOrbit()
   const { tabs } = useWindowTabs()
-  const open = new Set(tabs)
+  const open = new Set(tabs.map((k) => k.replace(/\/(terminal|browser)$/, '')))
   const [filter, choose] = useState('전체')
   const [query, set] = useState('')
   const [options, show] = useState(false)

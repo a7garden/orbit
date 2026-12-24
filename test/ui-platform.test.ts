@@ -1,0 +1,235 @@
+import { test, type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { WebSocket } from 'ws'
+import { Workspace } from '../workspace.ts'
+import { agentPrograms } from '../server/chat-cli.ts'
+import { Engine } from '../server/engine.ts'
+import type { AgentRuntime } from '../server/runtime.ts'
+import { attachPanels } from '../server/panels.ts'
+import type { BrowserManager } from '../server/browser.ts'
+import { shellEnvironment } from '../plugins/terminal/console.ts'
+import { parseStyle } from '../server/terminal-style.ts'
+import { projectLink } from '../shared/links.ts'
+import { command, type View } from '../shared/model.ts'
+import { tabStatuses } from '../shared/sidebar.ts'
+import { arrange, dropEdge, windowLayout, windowTargets } from '../shared/layout.ts'
+
+function fixture(t: TestContext) {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'orbit-platform-')))
+  const db = new Workspace(join(home, 'test.sqlite'))
+  t.after(() => {
+    db.close()
+    rmSync(home, { recursive: true, force: true })
+  })
+  db.addProject('Demo', home)
+  const thread = db.execute({ type: 'project.session', project: 'Demo' })
+  return { home, db, thread }
+}
+
+test('browser, terminal and chat retain independent keys but share only their owning project', (t) => {
+  const { thread, db } = fixture(t)
+  const targets = windowTargets(db.view('pi'))
+  const chat = 'thread/' + thread,
+    terminal = chat + '/terminal',
+    browser = chat + '/browser'
+  const original = windowLayout([chat, terminal, browser], targets, chat, null).layout!
+  for (const [x, y, edge, axis, visible] of [
+    [0.05, 0.5, 'left', 'columns', [browser, chat]],
+    [0.95, 0.5, 'right', 'columns', [chat, browser]],
+    [0.5, 0.05, 'top', 'rows', [browser, chat]],
+    [0.5, 0.95, 'bottom', 'rows', [chat, browser]],
+  ] as const) {
+    assert.equal(dropEdge(x, y, false), edge)
+    const next = arrange(original, { type: 'drop', key: browser, anchor: chat, edge })
+    assert.deepEqual(next.visible, visible)
+    assert.equal(next.axis, axis)
+    assert.equal(next.focus, browser)
+    assert.deepEqual(windowLayout(next.tabs, targets, browser, next).layout, next)
+    assert.deepEqual(arrange(next, { type: 'close', key: browser }).visible, [chat])
+  }
+  assert.equal(dropEdge(0.01, 0.7, true), 'bottom')
+  assert.equal(
+    arrange(original, { type: 'drop', key: 'project/foreign', anchor: chat, edge: 'top' }),
+    original,
+  )
+  assert.equal(arrange(original, { type: 'drop', key: chat, anchor: chat, edge: 'left' }), original)
+})
+
+test('approval wins over active work; queues and old errors do not mask a new answer', () => {
+  const rows = (phases: string[]) => phases.map((phase) => ({ thread: 'one', phase }))
+  const status = (phases: string[]) =>
+    tabStatuses({ latest: rows(['done']), runs: rows(phases) } as Pick<View, 'latest' | 'runs'>).get('one')
+  assert.equal(status(['approval', 'running', 'queued']), '승인 대기')
+  assert.equal(status(['running', 'queued']), '실행 중')
+  assert.equal(status(['queued']), '대기 중')
+  assert.equal(status(['failed', 'done']), '완료')
+})
+
+test('Windows links stay inside their drive and use safe file panel components', () => {
+  const root = 'C:\\Work\\Demo'
+  for (const path of ['C:\\Work\\Demo\\src\\a.ts', 'file:///C:/Work/Demo/src/a.ts#L4', 'src/a.ts'])
+    assert.deepEqual(projectLink(root, path), ['src', 'a.ts'])
+  for (const path of [
+    'C:\\Work\\Demo2\\file',
+    'D:/Work/Demo/file',
+    '..\\private',
+    'src\\..\\private',
+    '//host/share',
+    'src/name:stream',
+    '/absolute',
+  ])
+    assert.equal(projectLink(root, path), undefined, path)
+  const programs = agentPrograms('codex', 'C:\\Users\\Demo', true, {
+    APPDATA: 'C:\\Users\\Demo\\AppData\\Roaming',
+    PATH: 'C:\\unsafe',
+  })
+  assert.ok(
+    programs.some((a) => a[0] === process.execPath && a[1].endsWith('\\@openai\\codex\\bin\\codex.js')),
+  )
+  assert.ok(!programs.flat().some((s) => /unsafe|\.cmd$/i.test(s)))
+})
+
+test('terminal imports ANSI palette slots and passes profile locations without host credentials', () => {
+  assert.deepEqual(parseStyle('palette = 0=#102030\npalette = 15=#abcdef\npalette = 16=#123456').style.ansi, {
+    black: '#102030',
+    brightWhite: '#abcdef',
+  })
+  assert.deepEqual(parseStyle('color4 #554433\ncolor7 bad', true).style.ansi, { blue: '#554433' })
+  const env = shellEnvironment({
+    ZDOTDIR: '/demo',
+    STARSHIP_CONFIG: '/demo/config',
+    ORBIT_PRIVATE: 'no',
+    API_KEY: 'no',
+    NODE_OPTIONS: 'no',
+  })
+  assert.equal(env.ZDOTDIR, '/demo')
+  assert.equal(env.STARSHIP_CONFIG, '/demo/config')
+  assert.ok(!Object.values(env).includes('no'))
+})
+
+test(
+  'project engine creation selects each CLI and streams public stdout without invoking Pi',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const { home, db } = fixture(t)
+    const old = process.env.HOME
+    process.env.HOME = home
+    const engine = new Engine(db, home, {} as AgentRuntime)
+    const bin = join(home, '.local/bin')
+    mkdirSync(bin, { recursive: true })
+    try {
+      for (const id of ['claude', 'codex', 'cursor', 'gemini', 'opencode']) {
+        const name = id === 'cursor' ? 'cursor-agent' : id
+        writeFileSync(
+          join(bin, name),
+          '#!/bin/sh\n/bin/cat >/dev/null\nprintf "' + id + ' 답변"\nprintf "not public" >&2\n',
+          { mode: 0o700 },
+        )
+        const thread = db.execute(command.parse({ type: 'project.session', project: 'Demo', engine: id }))
+        assert.equal(db.effective(db.target(thread)).engine, id)
+        const request = db.execute({
+          type: 'message.send',
+          thread,
+          prompt: 'hello',
+          request: crypto.randomUUID(),
+        })
+        engine.tick()
+        const stream = engine.progress(request)
+        assert.ok(stream)
+        const data = await new Response(stream).text()
+        await engine.settle()
+        assert.equal(db.run(request).result, id + ' 답변')
+        assert.equal(JSON.parse(data.trim().split('\n').at(-1)!).text, id + ' 답변')
+        assert.doesNotMatch(data, /not public/)
+        assert.equal(engine.progress(request), undefined)
+      }
+    } finally {
+      await engine.close()
+      if (old) process.env.HOME = old
+      else delete process.env.HOME
+    }
+  },
+)
+
+test(
+  'explicit loopback shell loads a private login profile in the project folder',
+  { skip: process.platform !== 'darwin', timeout: 15000 },
+  async (t) => {
+    const { home, thread, db } = fixture(t)
+    const saved = { HOME: process.env.HOME, SHELL: process.env.SHELL, ZDOTDIR: process.env.ZDOTDIR }
+    Object.assign(process.env, { HOME: home, SHELL: '/bin/zsh', ZDOTDIR: home })
+    writeFileSync(join(home, '.zshrc'), 'print -r -- "orbit-profile:$PWD"\n')
+    const server = createServer().listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const address = server.address()
+    assert.ok(address && typeof address !== 'string')
+    const stop = attachPanels(
+      server,
+      db,
+      address.port,
+      {} as BrowserManager,
+      undefined,
+      undefined,
+      undefined,
+      true,
+    )
+    const host = '127.0.0.1:' + address.port
+    const socket = new WebSocket('ws://' + host + '/api/console/' + thread + '?shell', {
+      origin: 'http://' + host,
+    })
+    t.after(() => {
+      socket.terminate()
+      stop()
+      server.close()
+      for (const [k, v] of Object.entries(saved))
+        if (v === undefined) delete process.env[k]
+        else process.env[k] = v
+    })
+    await new Promise<void>((resolve, reject) => {
+      let output = ''
+      socket.on('message', (bytes) => {
+        output += String(bytes)
+        if (output.includes('orbit-profile:' + home)) resolve()
+      })
+      socket.on('error', reject)
+      socket.on('close', () => reject(Error('shell closed before profile was loaded')))
+    })
+  },
+)
+
+test('a shell socket is denied by default and cannot bypass project tool restrictions', async (t) => {
+  const { thread, db } = fixture(t)
+  for (const enabled of [false, true]) {
+    if (enabled) db.execute({ type: 'project.tools', project: 'Demo', enabled: ['read'] })
+    const server = createServer().listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const address = server.address()
+    assert.ok(address && typeof address !== 'string')
+    const stop = attachPanels(
+      server,
+      db,
+      address.port,
+      {} as BrowserManager,
+      undefined,
+      undefined,
+      undefined,
+      enabled,
+    )
+    const host = '127.0.0.1:' + address.port
+    const socket = new WebSocket('ws://' + host + '/api/console/' + thread + '?shell', {
+      origin: 'http://' + host,
+    })
+    try {
+      await assert.rejects(once(socket, 'open'), /hang up|reset/i)
+    } finally {
+      socket.terminate()
+      stop()
+      server.close()
+    }
+  }
+})

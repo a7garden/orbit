@@ -8,7 +8,26 @@ export function terminalCopy(text: string, trim: boolean) {
   return lines.map((line) => (line.startsWith(common) ? line.slice(common.length) : line)).join('\n')
 }
 const color = z.string().regex(/^#[0-9a-f]{6}$/i)
+export const ansiNames = [
+  'black',
+  'red',
+  'green',
+  'yellow',
+  'blue',
+  'magenta',
+  'cyan',
+  'white',
+  'brightBlack',
+  'brightRed',
+  'brightGreen',
+  'brightYellow',
+  'brightBlue',
+  'brightMagenta',
+  'brightCyan',
+  'brightWhite',
+] as const
 export const terminalStyle = z.strictObject({
+  ansi: z.partialRecord(z.enum(ansiNames), color).optional(),
   font: z
     .string()
     .trim()

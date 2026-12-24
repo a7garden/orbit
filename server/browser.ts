@@ -6,11 +6,7 @@ import { WebSocket } from 'ws'
 import { browserInput, type AgentInput, type BrowserInput, type BrowserState } from '../shared/browser.ts'
 import { InputError } from '../workspace.ts'
 
-const welcome = `<!doctype html><html lang="ko"><meta charset="utf-8"><title>새 탭</title>
-<style>:root{color-scheme:light dark;font:15px -apple-system,sans-serif}body{display:grid;place-content:center;text-align:center;height:90vh}
-h1{letter-spacing:-2px;font-size:38px;margin:0}p{opacity:.72;line-height:1.7}button{padding:9px 18px;border-radius:8px;border:1px solid #8886;background:none;cursor:pointer}
-</style><main><h1>orbit</h1><p>이 대화만 사용하는 브라우저입니다.<br>주소를 입력하거나 탭을 추가하세요.</p>
-<button onclick="this.textContent='입력 확인 완료'">클릭 테스트</button></main></html>`
+const welcome = '<!doctype html><html lang="ko"><meta charset="utf-8"><title>새 탭</title></html>'
 
 export function webURL(input: string) {
   const url = new URL(input)
