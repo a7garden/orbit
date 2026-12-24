@@ -728,7 +728,7 @@ export class Workspace {
       // The open conversation's paginated history is not a workspace-wide activity index.
       latest: this.#all<import('./shared/model.ts').ThreadPreview>(
         `SELECT r.thread,r.created,r.phase,substr(r.prompt,1,140) AS prompt,r.title
-         FROM threads t JOIN runs r ON r.rowid=(SELECT rowid FROM runs WHERE thread=t.id ORDER BY rowid DESC LIMIT 1)
+         FROM threads t JOIN runs r ON r.rowid=(SELECT rowid FROM runs WHERE thread=t.id AND queue_item>=0 ORDER BY rowid DESC LIMIT 1)
          WHERE t.archived=0`,
       ),
       threads: this.#all<Thread>(
@@ -1333,18 +1333,23 @@ export class Workspace {
           this.run(c.id)
           this.#write("UPDATE runs SET unread=0 WHERE id=? AND phase<>'approval'", c.id)
           return c.id
+        case 'queue.hold':
         case 'queue.edit':
         case 'queue.remove': {
           const run = this.run(c.id)
           if (
-            run.queue_item !== 1 ||
+            (run.queue_item !== 1 && run.queue_item !== 2) ||
             run.phase !== 'queued' ||
             run.attempts ||
             run.resume_at ||
             run.revision !== c.revision
           )
             throw new InputError('이미 전송되었거나 변경된 메시지입니다.')
-          if (c.type === 'queue.remove') {
+          if (c.type === 'queue.hold') {
+            // Keep the row in FIFO order, including across disconnects and host restarts.
+            if (run.queue_item !== 1) throw new InputError('이미 편집 중인 메시지입니다.')
+            this.#write('UPDATE runs SET queue_item=2,revision=? WHERE id=?', randomUUID(), c.id)
+          } else if (c.type === 'queue.remove') {
             // Retain the request ID so a delayed retry cannot resurrect this message.
             this.#write(
               "UPDATE runs SET queue_item=-1,phase='cancelled',prompt='',finished=?,revision=? WHERE id=?",
@@ -1548,7 +1553,7 @@ export class Workspace {
     return this.#transaction(() => {
       const row = this.#all<Run>(
         `SELECT r.* FROM runs r JOIN threads t ON r.thread=t.id
-        WHERE r.phase='queued' AND t.paused=0 AND (r.resume_at IS NULL OR r.resume_at<=?) AND NOT EXISTS (
+        WHERE r.phase='queued' AND r.queue_item<>2 AND t.paused=0 AND (r.resume_at IS NULL OR r.resume_at<=?) AND NOT EXISTS (
           SELECT 1 FROM runs b WHERE b.thread=r.thread AND (b.phase IN ('starting','running') OR (b.phase='queued' AND b.rowid<r.rowid))
         ) ORDER BY r.rowid LIMIT 1`,
         now,

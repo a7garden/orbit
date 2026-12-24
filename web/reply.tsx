@@ -1,4 +1,5 @@
 import { WebLink } from './links.tsx'
+import { watchProgress } from './progress.ts'
 import { Interactive } from './intelligence.tsx'
 import { parseWidget } from '../shared/intelligence.ts'
 import { Fragment, memo, useEffect, useState, type ReactNode } from 'react'
@@ -171,36 +172,16 @@ export function Working({
 }) {
   const [live, set] = useState<Progress>()
   const [now, tick] = useState(Date.now)
+  const [recovering, reconnect] = useState(false)
   useEffect(() => {
-    const timer = setInterval(() => tick(Date.now()), 1000)
-    const abort = new AbortController()
-    async function read() {
-      const response = await fetch('/api/progress/' + run.id, {
-        headers: { 'X-Orbit-Client': '1' },
-        signal: abort.signal,
-      })
-      if (!response.ok || !response.body) return
-      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
-      let buffer = ''
-      try {
-        for (;;) {
-          const { done, value } = await reader.read()
-          if (done) return
-          buffer += value
-          const lines = buffer.split('\n')
-          buffer = lines.pop()!
-          if (lines.length) set(JSON.parse(lines.at(-1)!))
-        }
-      } finally {
-        void reader.cancel().catch(() => {})
-      }
-    }
-    if (run.phase === 'running') void read().catch(() => {})
-    return () => {
-      abort.abort()
-      clearInterval(timer)
-    }
+    if (run.phase !== 'running') return
+    return watchProgress(run.id, set, reconnect)
   }, [run.id, run.phase])
+  useEffect(() => {
+    if (!details) return
+    const timer = setInterval(() => tick(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [details])
   const text = live?.tasks?.length
     ? live.text.replace(/^\s*\[작업 목록\]\s*\n(?:[-*] \[[ xX>!-]\] [^\n]+(?:\n|$))+/u, '')
     : (live?.text ?? '')
@@ -215,14 +196,24 @@ export function Working({
     <div className="answer streaming">
       {text && <Markdown text={text} />}
       {!details ? (
-        !text && <span role="status">작업 중…</span>
+        recovering ? (
+          <span role="status">답변 다시 연결 중…</span>
+        ) : (
+          !text && <span role="status">작업 중…</span>
+        )
       ) : (
         <div className="working" role="status" aria-live="polite">
           <span className="pulse" />
           <span className="working-label">
-            {live?.tool ? '도구 실행 중' : live?.text ? '답변 작성 중' : '생각하는 중'}
+            {recovering
+              ? '답변 다시 연결 중…'
+              : live?.tool
+                ? '도구 실행 중'
+                : live?.text
+                  ? '답변 작성 중'
+                  : '생각하는 중'}
           </span>
-          {live?.tool && (
+          {!recovering && live?.tool && (
             <code className="tool-chip" title={live.tool}>
               {live.tool}
             </code>

@@ -3,6 +3,7 @@ import { TaskDock } from '../../web/task-dock.tsx'
 import { PhotoTile, RunImages } from '../../web/message-images.tsx'
 import { imageTag, inPromptOrder, type MessageImage } from '../../shared/message-images.ts'
 import { encodePhoto, insertPhotos, photoAtKey, removePhoto, type Photo } from './photos.ts'
+import { nextMessage } from './follow-up.ts'
 import { readTasks, type Task } from '../../shared/tasks.ts'
 import { keyLabel, requestedSurface, useDevice } from '../../web/preferences.ts'
 import { AddMenu, Addition } from './additions.tsx'
@@ -18,6 +19,7 @@ import {
   ArrowUpRight,
   CalendarClock,
   Clock3,
+  LoaderCircle,
   Pencil,
   Trash2,
   Pause,
@@ -41,7 +43,8 @@ type Draft = {
   request: ReturnType<typeof crypto.randomUUID>
 }
 const drafts = new Map<string, Draft>()
-export const hasDrafts = () => drafts.size > 0
+const queuedDrafts = new Map<string, string>()
+export const hasDrafts = () => drafts.size > 0 || queuedDrafts.size > 0
 export function subscribeDrafts(notify: () => void) {
   window.addEventListener('orbit-drafts', notify)
   return () => window.removeEventListener('orbit-drafts', notify)
@@ -55,9 +58,21 @@ export function Chat({ thread: t }: { thread: Thread }) {
   const native = macControl(state, t, allowed)
   const [behind, setBehind] = useState(false)
   const [newer, notify] = useState(false)
-  const rows = state.runs.filter(
+  const messages = state.runs.filter(
     (r) => r.thread === t.id && r.phase !== 'approval' && (r.phase !== 'rejected' || r.id === focus),
   )
+  // The server includes every queued run even when older history is paginated.
+  useLayoutEffect(() => {
+    if (!queuedDrafts.size) return
+    const held = new Set(
+      state.runs.filter((r) => isQueuedMessage(r) && r.queue_item === 2).map((r) => r.revision),
+    )
+    const before = queuedDrafts.size
+    for (const revision of queuedDrafts.keys()) if (!held.has(revision)) queuedDrafts.delete(revision)
+    if (before !== queuedDrafts.size) window.dispatchEvent(new Event('orbit-drafts'))
+  }, [state.runs])
+  const queued = messages.filter(isQueuedMessage)
+  const rows = messages.filter((r) => !isQueuedMessage(r))
   const awaiting = state.runs.filter((r) => r.thread === t.id && r.phase === 'approval')
   const [draft, set] = useState(() => drafts.get(t.id)?.text || '')
   const [nativeApp, setNative] = useState<string | null>(() => drafts.get(t.id)?.nativeApp ?? null)
@@ -80,10 +95,10 @@ export function Chat({ thread: t }: { thread: Thread }) {
   const changed = useRef('')
   const position = useRef<{ height: number; top: number; count: number } | null>(null)
   const first = useRef(true)
-  const targeted = focus && rows.some((r) => r.id === focus)
+  const targeted = focus && messages.some((r) => r.id === focus)
   useLayoutEffect(() => {
     const reveal = () => {
-      const turn = scroll.current?.querySelector<HTMLElement>('[data-turn="' + focus + '"]')
+      const turn = scroll.current?.closest('.chat')?.querySelector<HTMLElement>('[data-turn="' + focus + '"]')
       if (turn) {
         sticky.current = false
         turn.scrollIntoView({ block: 'center' })
@@ -230,16 +245,18 @@ export function Chat({ thread: t }: { thread: Thread }) {
     !disabled &&
     nativeApp === null &&
     !awaiting.length &&
+    !queued.length &&
     last?.phase === 'done' &&
     last.result &&
     !last.automation &&
     !last.speaker &&
     !last.offers?.some((o) => o.status === 'pending') &&
     !last.result.includes('```orbit-')
-      ? nextMessage(last.result)
+      ? nextMessage(last.prompt, last.result)
       : ''
   const activeRun = rows.find((r) => active(r.phase))
-  const action = nativeApp || allowed.approve ? '승인 요청' : activeRun ? '대기열에 추가' : '보내기'
+  const action =
+    nativeApp || allowed.approve ? '승인 요청' : activeRun || queued.length ? '대기열에 추가' : '보내기'
   const [plan, setPlan] = useState<{ id: string; tasks: Task[] }>()
   const latest = activeRun ?? last
   const finalTasks = latest?.result ? readTasks(latest.result) : []
@@ -248,6 +265,17 @@ export function Chat({ thread: t }: { thread: Thread }) {
   const tasks = finalTasks.length ? finalTasks : latest?.phase === 'done' && !finished ? [] : (snapshot ?? [])
   const room = t.kind === 'room'
   const round = room ? (activeRun ?? rows.find((r) => r.phase === 'queued'))?.round_id : null
+  const stopId = round || (activeRun?.phase === 'running' ? activeRun.id : null)
+  const [stopping, setStopping] = useState<string>()
+  async function stop() {
+    if (!stopId || stopping || busy) return
+    setStopping(stopId)
+    try {
+      await execute(round ? { type: 'room.stop', round } : { type: 'run.cancel', id: stopId })
+    } finally {
+      setStopping(undefined)
+    }
+  }
   useLayoutEffect(() => {
     if (passive) return
     function add(e: Event) {
@@ -376,11 +404,11 @@ export function Chat({ thread: t }: { thread: Thread }) {
             이전 대화 더 보기
           </button>
         )}
-        {rows.length || awaiting.length ? (
+        {rows.length || awaiting.length || queued.length ? (
           <div className="messages">
             {rows.map((r, i) => {
               const bot = r.speaker ? (state.threads.find((b) => b.id === r.speaker) ?? t) : t
-              const editable = r.phase === 'queued' && r.queue_item === 1 && !r.attempts && !r.resume_at
+
               const sameQuestion = !!r.round_id && rows[i - 1]?.round_id === r.round_id
               return (
                 <div
@@ -402,7 +430,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
                     !sameQuestion && (
                       <>
                         <RunImages run={r} />
-                        {editable ? <QueuedMessage run={r} /> : <p className="bubble copy">{r.prompt}</p>}
+                        <p className="bubble copy">{r.prompt}</p>
                       </>
                     )
                   )}
@@ -476,7 +504,6 @@ export function Chat({ thread: t }: { thread: Thread }) {
                   )}
                   {!r.automation &&
                     !(r.phase === 'queued' && r.resume_at) &&
-                    !editable &&
                     !['done', 'running', 'starting'].includes(r.phase) && (
                       <button className="inline-event plain" onClick={() => edit({ kind: 'run', id: r.id })}>
                         {r.speaker && !r.result && (
@@ -643,6 +670,13 @@ export function Chat({ thread: t }: { thread: Thread }) {
         </div>
       )}
       <div className="composer">
+        {!!queued.length && (
+          <section className="message-queue" aria-label="전송 대기 메시지">
+            {queued.map((run) => (
+              <QueuedMessage key={run.id} run={run} />
+            ))}
+          </section>
+        )}
         {device.tools && latest && tasks.length > 0 && (
           <TaskDock
             key={latest.id}
@@ -866,25 +900,18 @@ export function Chat({ thread: t }: { thread: Thread }) {
               </span>
             )}
             {!disabled && <div className="composer-models">{controls.controls}</div>}
-            {round && !hasMessage ? (
+            {stopId && (
               <Icon
-                label="이번 질문의 답변 중단"
+                label={stopping === stopId ? '중단 중…' : round ? '이번 질문의 답변 중단' : '실행 중단'}
                 className="icon stop-btn"
-                disabled={busy}
-                onClick={() => void execute({ type: 'room.stop', round })}
+                aria-busy={stopping === stopId}
+                disabled={busy || !!stopping}
+                onClick={() => void stop()}
               >
-                <Square />
+                {stopping === stopId ? <LoaderCircle className="spin" /> : <Square />}
               </Icon>
-            ) : activeRun?.phase === 'running' && !hasMessage ? (
-              <Icon
-                label="실행 중단"
-                disabled={busy}
-                className="icon stop-btn"
-                onClick={() => void execute({ type: 'run.cancel', id: activeRun.id })}
-              >
-                <Square />
-              </Icon>
-            ) : (
+            )}
+            {(!stopId || hasMessage) && (
               <Icon
                 label={action + ' (' + sendKey + ')'}
                 className="icon primary send"
@@ -902,77 +929,101 @@ export function Chat({ thread: t }: { thread: Thread }) {
   )
 }
 
+function isQueuedMessage(run: Run) {
+  return (
+    run.phase === 'queued' &&
+    (run.queue_item === 1 || run.queue_item === 2) &&
+    !run.attempts &&
+    !run.resume_at
+  )
+}
+
 function QueuedMessage({ run }: { run: Run }) {
   const { execute, busy } = useOrbit()
-  const [edit, setEdit] = useState<{ text: string; revision: string }>()
-  const id = run.id
-  async function save() {
-    if (!edit?.text.trim() || busy) return
-    if (await execute({ type: 'queue.edit', id, revision: edit.revision, prompt: edit.text }))
-      setEdit(undefined)
+  const { id, revision, prompt } = run
+  const held = run.queue_item === 2
+  const [draft, setDraft] = useState(() => ({ revision, text: queuedDrafts.get(revision) ?? prompt }))
+  const text = draft.revision === revision ? draft.text : prompt
+  function change(value: string) {
+    if (value === prompt) queuedDrafts.delete(revision)
+    else queuedDrafts.set(revision, value)
+    setDraft({ revision, text: value })
+    window.dispatchEvent(new Event('orbit-drafts'))
+  }
+  const field = useRef<HTMLTextAreaElement>(null)
+  const opening = useRef(false)
+  useLayoutEffect(() => {
+    if (held && opening.current) {
+      opening.current = false
+      field.current?.focus()
+    }
+  }, [held])
+  async function start() {
+    opening.current = true
+    if (!(await execute({ type: 'queue.hold', id, revision }))) opening.current = false
+  }
+  function release(value: string) {
+    if (!busy && value.trim()) void execute({ type: 'queue.edit', id, revision, prompt: value })
   }
   return (
-    <div className="queued-message">
-      {edit ? (
-        <textarea
-          autoFocus
-          aria-label="대기 메시지 편집"
-          maxLength={messageLimit}
-          value={edit.text}
-          onChange={(e) => setEdit({ ...edit, text: e.target.value })}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return
-            if (e.key === 'Escape') setEdit(undefined)
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault()
-              void save()
-            }
-          }}
-        />
-      ) : (
-        <p className="bubble copy">{run.prompt}</p>
+    <div className="queued-message" data-turn={id} tabIndex={-1}>
+      {held && (
+        <>
+          <RunImages run={run} />
+          <textarea
+            ref={field}
+            aria-label="대기 메시지 편집"
+            maxLength={messageLimit}
+            value={text}
+            readOnly={busy}
+            onChange={(e) => change(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
+              if (e.key === 'Escape') {
+                e.stopPropagation()
+                change(prompt)
+              }
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                release(text)
+              }
+            }}
+          />
+        </>
       )}
       <div className="line">
-        <Clock3 size={13} /> 전송 대기
-        {edit ? (
+        <Clock3 size={13} aria-hidden />
+        {held ? (
           <>
-            <button className="plain" onClick={() => setEdit(undefined)}>
-              취소
+            <span className="queue-label">전송 보류</span>
+            <button className="plain" disabled={busy} onClick={() => release(prompt)}>
+              원문으로 재개
             </button>
-            <button disabled={busy || !edit.text.trim()} onClick={() => void save()}>
+            <button disabled={busy || !text.trim()} onClick={() => release(text)}>
               저장
             </button>
           </>
         ) : (
           <>
-            <Icon
-              label="대기 메시지 편집"
-              disabled={busy}
-              onClick={() => setEdit({ text: run.prompt, revision: run.revision })}
-            >
+            <span>전송 대기</span>
+            <span className="queue-label truncate" title={prompt}>
+              {prompt}
+            </span>
+            <Icon label="대기 메시지 편집" disabled={busy} onClick={() => void start()}>
               <Pencil />
-            </Icon>
-            <Icon
-              label="대기 메시지 삭제"
-              disabled={busy}
-              onClick={() => void execute({ type: 'queue.remove', id, revision: run.revision })}
-            >
-              <Trash2 />
             </Icon>
           </>
         )}
+        <Icon
+          label="대기 메시지 삭제"
+          disabled={busy}
+          onClick={() => void execute({ type: 'queue.remove', id, revision })}
+        >
+          <Trash2 />
+        </Icon>
       </div>
     </div>
   )
-}
-
-export function nextMessage(answer: string) {
-  if (/실패|오류|에러|failed|error/i.test(answer)) return '원인과 해결 방법을 정리해 줘.'
-  if (/테스트|검증|수정|커밋|구현|작업 목록|```|test(s|ed)?\b/i.test(answer))
-    return '변경 사항을 확인하는 방법을 알려 줘.'
-  if (/비교|선택지|장단점|대안/.test(answer)) return '어느 쪽을 추천하는지 이유도 알려 줘.'
-  if (/출처|조사|보고서/.test(answer)) return '주요 근거와 출처를 표로 정리해 줘.'
-  return answer.length > 350 ? '핵심만 세 줄로 요약해 줘.' : ''
 }
 
 export function ThreadTools({ thread: t }: { thread: Thread }) {

@@ -118,10 +118,7 @@ export const deviceDefaults = preferenceSchema.parse({})
 const key = 'orbit.device.v1'
 function read() {
   try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? '{}')
-    // Older devices persisted the old external default alongside the folder toggle.
-    if (saved && 'folder' in saved && saved.links === 'external') saved.links = 'ask'
-    return preferenceSchema.parse(saved)
+    return preferenceSchema.parse(JSON.parse(localStorage.getItem(key) ?? '{}'))
   } catch {
     return deviceDefaults
   }

@@ -54,6 +54,7 @@ test('queued chat edits preserve order, reject stale or started requests and can
   assert.throws(() => db.execute({ type: 'queue.remove', id, revision }))
   db.execute({ type: 'queue.remove', id: second, revision: db.run(second).revision })
   assert.equal(db.run(second).prompt, '')
+  assert.equal(db.view('preview').latest?.find((r) => r.thread === a)?.prompt, 'updated')
   assert.equal(
     db.messages({ q: '', thread: a }).hits.some((hit) => hit.id === second),
     false,
@@ -72,6 +73,35 @@ test('queued chat edits preserve order, reject stale or started requests and can
     db.execute({ type: 'queue.edit', id: third, revision: db.run(third).revision, prompt: 'changed' }),
   )
 })
+test('holding a queued edit blocks only its thread until save or removal', (t) => {
+  const { db, send, a, b } = setup(t)
+  const first = send(),
+    id = send(a, 'original'),
+    later = send(a, 'later')
+  assert.equal(db.claim()?.id, first)
+  const revision = db.run(id).revision
+  db.execute({ type: 'queue.hold', id, revision })
+  db.finish(first, 'done', 'ok')
+  assert.throws(() => db.execute({ type: 'queue.remove', id, revision }))
+  assert.equal(db.claim(), null)
+  const other = send(b)
+  assert.equal(db.claim()?.id, other)
+  db.finish(other, 'done', 'ok')
+  const held = db.view('preview').runs.find((r) => r.id === id)!
+  assert.equal(held.queue_item, 2)
+  db.execute({ type: 'queue.edit', id, revision: held.revision, prompt: 'revised' })
+  const next = db.claim()
+  assert.equal(next?.id, id)
+  assert.equal(next?.prompt, 'revised')
+  assert.throws(() => db.execute({ type: 'queue.hold', id, revision: db.run(id).revision }))
+  db.execute({ type: 'queue.hold', id: later, revision: db.run(later).revision })
+  db.execute({ type: 'queue.remove', id: later, revision: db.run(later).revision })
+  db.finish(id, 'done', 'done')
+  assert.equal(db.claim(), null)
+  const v = db.view('preview')
+  assert.equal(v.latest?.find((r) => r.thread === a)?.phase, 'done')
+})
+
 test('unnamed chats start immediately; automatic naming respects manual names, renames and opt-out', (t) => {
   const { db, send } = setup(t)
   const add = () => db.execute({ type: 'project.session', project: 'P' })

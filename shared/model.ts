@@ -238,6 +238,7 @@ export const command = z.discriminatedUnion('type', [
     decision: z.enum(['approve', 'reject']),
     revision: id,
   }),
+  z.strictObject({ type: z.literal('queue.hold'), id, revision: id }),
   z.strictObject({ type: z.literal('queue.edit'), id, revision: id, prompt }),
   z.strictObject({ type: z.literal('queue.remove'), id, revision: id }),
   z.strictObject({ type: z.literal('run.cancel'), id }),
@@ -291,6 +292,7 @@ export type Phase =
 export type AlertRun = Pick<Run, 'id' | 'thread' | 'title' | 'prompt' | 'phase' | 'automation' | 'resume_at'>
 export type ThreadPreview = Pick<Run, 'thread' | 'created' | 'phase' | 'prompt' | 'title'>
 export type Run = {
+  // Ordinary chat only: -1 removed, 0 not editable, 1 waiting, 2 held for editing.
   queue_item?: number
   imageSlots?: number[]
   engine?: EngineId | null
