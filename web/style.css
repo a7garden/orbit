@@ -730,7 +730,7 @@ main {
   min-height: 48px;
   padding: 10px 6px;
 }
-.link-row > span:not(.avatar) {
+.link-row > span:not(.avatar, .mark) {
   flex: 1;
   overflow-wrap: anywhere;
 }
