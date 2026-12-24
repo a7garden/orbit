@@ -116,7 +116,11 @@
 .studio details {
   margin-block: 12px;
 }
+.sdk-manual {
+  margin-bottom: 14px;
+}
 .package-preview .preview-name {
+  scroll-margin-top: 24px;
   margin: 22px 0 6px;
   overflow-wrap: anywhere;
 }
@@ -165,6 +169,10 @@
   overflow-wrap: anywhere;
 }
 .record-editor form {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  padding: 6px 14px 14px;
+  border-radius: 10px;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
   gap: 0 12px;
@@ -317,6 +325,176 @@
     font-size: 13px;
     padding: 7px 12px;
   }
+}
+.sdk-create {
+  border-block: 1px solid var(--edge);
+  padding: 12px 0;
+  margin: 14px 0;
+}
+.sdk-create > summary {
+  font-weight: 600;
+  color: var(--ink);
+}
+.sdk-design {
+  min-inline-size: 0;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+.sdk-design legend {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.sdk-switch,
+.sdk-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.sdk-switch {
+  max-width: 100%;
+  width: fit-content;
+  background: var(--hover);
+  padding: 3px;
+  border-radius: 8px;
+}
+.sdk-switch button,
+.sdk-column button,
+.sdk-table th button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 6px 9px;
+  font-size: 13px;
+  min-height: 30px;
+}
+.sdk-switch button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 1px 3px #0002;
+  border-radius: 6px;
+}
+.sdk-switch button:hover,
+.sdk-column button:hover,
+.sdk-table th button:hover {
+  color: var(--focus);
+}
+.sdk-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap: 0 10px;
+}
+.sdk-line {
+  justify-content: space-between;
+  margin: 8px 0;
+  color: var(--muted);
+}
+.sdk-line strong {
+  color: var(--ink);
+}
+.sdk-column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 100px) 30px 30px;
+  gap: 5px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.sdk-design input,
+.sdk-design .orbit-picker,
+.sdk-source textarea {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+.sdk-options {
+  grid-column: 1/-1;
+  font-size: 13px;
+}
+.sdk-source {
+  margin: 10px 0;
+}
+.sdk-source textarea {
+  margin-top: 6px;
+}
+.record-editor,
+.record-collection,
+.record-group,
+.sdk-table {
+  min-width: 0;
+  max-width: 100%;
+}
+.sdk-table {
+  overflow: auto;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.sdk-table table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+.sdk-table th {
+  background: var(--hover);
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.sdk-table th,
+.sdk-table td {
+  padding: 9px 12px;
+}
+.sdk-table th button {
+  padding: 0;
+  min-height: 24px;
+  font-weight: 500;
+}
+.sdk-table th:not([aria-sort='none']) button {
+  color: var(--focus);
+}
+.sdk-table td {
+  border-top: 1px solid var(--edge);
+  min-width: 96px;
+  max-width: 320px;
+  overflow-wrap: anywhere;
+}
+.sdk-table td[data-type='number'] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.sdk-table td button.plain {
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-weight: 600;
+  padding: 0;
+}
+.sdk-table tr[data-editing='true'],
+.sdk-table tbody tr:hover {
+  background: var(--hover);
+}
+.sdk-table .record-shortcuts {
+  margin: 0;
+  min-width: 100px;
+}
+.sdk-table td button.plain:hover {
+  text-decoration: underline;
+}
+.record-editor form:focus-within {
+  border-color: var(--focus);
+}
+.record-editor form [role='alert'] {
+  grid-column: 1/-1;
+}
+.record-editor .record-metric {
+  font-variant-numeric: tabular-nums;
 }
 .work-board {
   display: grid;

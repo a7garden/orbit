@@ -9,8 +9,54 @@ import { Workspace } from '../workspace.ts'
 import { createAPI } from '../server/api.ts'
 import { Engine } from '../server/engine.ts'
 import { command } from '../shared/model.ts'
-import { pluginPackage } from '../plugins/records/contract.ts'
+import { starters, manifestFor, examples } from '../plugins/records/designer.ts'
+import { definition, valueSchema, pluginPackage } from '../plugins/records/contract.ts'
 import { asApp, digest, preview } from '../server/plugin-sdk.ts'
+
+test('designer starters produce valid, read-only packages and separate temporary rows', () => {
+  for (const design of starters) {
+    const pkg = pluginPackage.parse(manifestFor(design))
+    const rows = examples(pkg.fields)
+    assert.equal(rows.length, 3)
+    assert.equal(new Set(rows.map((r) => r.id)).size, 3)
+    for (const { id, ...values } of rows) {
+      assert.ok(valueSchema(definition(pkg)).safeParse(values).success)
+      assert.ok(!JSON.stringify(pkg).includes(String(id)))
+    }
+    assert.equal(pkg.agentEdit, false)
+    assert.equal(pkg.view?.layout, design.layout)
+    assert.equal(preview(pkg).digest, digest(pkg))
+  }
+})
+
+test('designer removes invalid view dependencies when fields change', () => {
+  const design = starters[1]
+  const pkg = pluginPackage.parse(manifestFor({ ...design, group: 'category', columns: [design.columns[0]] }))
+  assert.equal(pkg.view?.groupBy, undefined)
+  assert.equal(pkg.view?.filterBy, undefined)
+  assert.equal(pkg.view?.blocks, undefined)
+  assert.equal(pkg.view?.layout, 'table')
+  assert.equal(
+    pluginPackage.safeParse(
+      manifestFor({ ...design, columns: [{ key: 'a', type: 'choice', label: 'a', choices: 'a, a' }] }),
+    ).success,
+    false,
+  )
+})
+
+test('table sorting keeps empty computed values last in both directions', () => {
+  const fields = starters[1]
+  const pkg = manifestFor(fields)
+  const rows = [{ amount: null }, { amount: 12 }, { amount: -5 }]
+  for (const direction of ['asc', 'desc'] as const) {
+    const view = { ...pkg.view!, sort: { field: 'amount', direction } }
+    assert.deepEqual(
+      projectRows(pkg.fields, view, rows, '', '').groups[0].items.map((r) => r.amount),
+      direction === 'asc' ? [-5, 12, null] : [12, -5, null],
+    )
+  }
+  assert.equal(rows[0].amount, null)
+})
 
 const pkg = pluginPackage.parse({
   sdk: 1,

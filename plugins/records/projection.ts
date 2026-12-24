@@ -28,6 +28,7 @@ export function projectRows(
     rows.sort((a, b) => {
       const left = a[field.key],
         right = b[field.key]
+      if (left === null || right === null) return Number(left === null) - Number(right === null)
       const order = choices.length
         ? choices.indexOf(String(left)) - choices.indexOf(String(right))
         : field.type === 'number'

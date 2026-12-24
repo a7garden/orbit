@@ -1,3 +1,4 @@
+import { List, LayoutGrid, Table2, ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import { Dropdown } from '../../web/dropdown.tsx'
 import { matches } from './values.ts'
 import { useState } from 'react'
@@ -28,7 +29,38 @@ export function Collection({
   const lookup = new Map(fields.map((f) => [f.key, f]))
   const filterField = view.filterBy ? lookup.get(view.filterBy) : undefined
   const details = view.details?.map((k) => lookup.get(k)!) ?? fields.filter((f) => f.key !== view.title)
-  const { groups, count } = projectRows(fields, view, items, query, filter)
+  const [layout, setLayout] = useState<RecordView['layout']>(view.layout)
+  const [sort, setSort] = useState(view.sort)
+  const { groups, count } = projectRows(fields, { ...view, sort }, items, query, filter)
+  const columns = [lookup.get(view.title)!, ...details]
+  const visible = (row: ThingItems[number], key: string) =>
+    view.visibility?.every((rule) => rule.field !== key || matches(row, rule.when)) ?? true
+  function shortcuts(row: ThingItems[number]) {
+    const id = String(row.id),
+      title = display(row[view.title])
+    return view.actions?.length ? (
+      <div className="record-shortcuts">
+        {view.actions
+          .filter((action) => matches(row, action.when))
+          .map((action) => {
+            const target = lookup.get(action.field)!
+            const effect = target.label + ' → ' + display(action.value)
+            return (
+              <button
+                type="button"
+                key={action.id}
+                disabled={busy || !!editing || row[action.field] === action.value}
+                aria-label={title + ' · ' + action.label + ' (' + effect + ')'}
+                title={effect}
+                onClick={() => void quick(action, id)}
+              >
+                {action.label}
+              </button>
+            )
+          })}
+      </div>
+    ) : null
+  }
   return (
     <div className="record-collection">
       <div className="record-controls">
@@ -58,6 +90,38 @@ export function Collection({
             ))}
           </Dropdown>
         )}
+        <div className="sdk-switch" role="group" aria-label="보기 방식">
+          {(
+            [
+              ['list', List, '목록'],
+              ['cards', LayoutGrid, '카드'],
+              ['table', Table2, '표'],
+            ] as const
+          ).map(([mode, Icon, name]) => (
+            <button
+              key={mode}
+              type="button"
+              title={name}
+              aria-label={name + ' 보기'}
+              aria-pressed={layout === mode}
+              onClick={() => setLayout(mode)}
+            >
+              <Icon size={15} />
+            </button>
+          ))}
+        </div>
+        {(query || filter || sort !== view.sort) && (
+          <button
+            type="button"
+            onClick={() => {
+              search('')
+              choose('')
+              setSort(view.sort)
+            }}
+          >
+            조건 초기화
+          </button>
+        )}
       </div>
       {!count && (
         <p className="hint">{items.length ? '조건에 맞는 항목이 없습니다.' : '아직 항목이 없습니다.'}</p>
@@ -69,58 +133,95 @@ export function Collection({
               {group.label} <small>{group.items.length}</small>
             </h3>
           )}
-          <div className={'record-results ' + view.layout}>
-            {group.items.map((row) => {
-              const id = String(row.id),
-                title = display(row[view.title])
-              return (
-                <div className="record-result" key={id}>
-                  <button
-                    type="button"
-                    className="plain record-open"
-                    disabled={busy}
-                    onClick={() => edit(id)}
-                  >
-                    <strong>{title}</strong>
-                    {details
-                      .filter(
-                        (f) =>
-                          view.visibility?.every((rule) => rule.field !== f.key || matches(row, rule.when)) ??
-                          true,
+          {layout === 'table' ? (
+            <div className="sdk-table" tabIndex={0} role="region" aria-label={group.label || '항목 표'}>
+              <table>
+                <thead>
+                  <tr>
+                    {columns.map((f) => {
+                      const active = sort?.field === f.key
+                      const Icon = !active ? ArrowUpDown : sort.direction === 'asc' ? ArrowUp : ArrowDown
+                      return (
+                        <th
+                          key={f.key}
+                          scope="col"
+                          aria-sort={!active ? 'none' : sort.direction === 'asc' ? 'ascending' : 'descending'}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSort({
+                                field: f.key,
+                                direction: active && sort.direction === 'asc' ? 'desc' : 'asc',
+                              })
+                            }
+                          >
+                            {f.label}
+                            <Icon size={13} />
+                          </button>
+                        </th>
                       )
-                      .map((f) => (
-                        <span key={f.key}>
-                          <small>{f.label}</small> {display(row[f.key])}
-                        </span>
-                      ))}
-                    <small className="record-edit">{editing === id ? '수정 중' : '수정'}</small>
-                  </button>
-                  {view.actions?.length ? (
-                    <div className="record-shortcuts">
-                      {view.actions
-                        .filter((action) => matches(row, action.when))
-                        .map((action) => {
-                          const target = lookup.get(action.field)!
-                          const effect = target.label + ' → ' + display(action.value)
-                          return (
+                    })}
+                    {!!view.actions?.length && <th scope="col">빠른 작업</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {group.items.map((row) => (
+                    <tr key={String(row.id)} data-editing={editing === row.id}>
+                      {columns.map((f) => (
+                        <td key={f.key} data-type={f.type}>
+                          {f.key === view.title ? (
                             <button
+                              className="plain"
                               type="button"
-                              key={action.id}
-                              disabled={busy || !!editing || row[action.field] === action.value}
-                              aria-label={title + ' · ' + action.label + ' (' + effect + ')'}
-                              title={effect}
-                              onClick={() => void quick(action, id)}
+                              disabled={busy}
+                              onClick={() => edit(String(row.id))}
                             >
-                              {action.label}
+                              {display(row[f.key])}
+                              {editing === row.id ? ' · 수정 중' : ''}
                             </button>
-                          )
-                        })}
-                    </div>
-                  ) : null}
-                </div>
-              )
-            })}
-          </div>
+                          ) : visible(row, f.key) ? (
+                            display(row[f.key])
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                      ))}
+                      {!!view.actions?.length && <td>{shortcuts(row)}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className={'record-results ' + layout}>
+              {group.items.map((row) => {
+                const id = String(row.id),
+                  title = display(row[view.title])
+                return (
+                  <div className="record-result" key={id}>
+                    <button
+                      type="button"
+                      className="plain record-open"
+                      disabled={busy}
+                      onClick={() => edit(id)}
+                    >
+                      <strong>{title}</strong>
+                      {details
+                        .filter((f) => visible(row, f.key))
+                        .map((f) => (
+                          <span key={f.key}>
+                            <small>{f.label}</small> {display(row[f.key])}
+                          </span>
+                        ))}
+                      <small className="record-edit">{editing === id ? '수정 중' : '수정'}</small>
+                    </button>
+                    {shortcuts(row)}
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </div>
       ))}
     </div>

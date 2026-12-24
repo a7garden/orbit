@@ -1,10 +1,12 @@
 import { Dropdown } from '../../web/dropdown.tsx'
+import { Designer } from './builder.tsx'
+import { examples } from './designer.ts'
 import { Studio, Changes } from './studio.tsx'
 import { getJSON } from '../../web/resource.ts'
 import { appProposal, type AppProposal } from './proposal.ts'
 import type { Thread } from '../../shared/model.ts'
 import { Reply } from '../../web/reply.tsx'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useOrbit } from '../../web/ui.tsx'
 import type { ThingItems } from '../../shared/thing.ts'
 import type { Links } from './values.ts'
@@ -68,6 +70,12 @@ export function PackagePreview({
     latest: number
     before?: PluginPackage
   }>()
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (!sample) return
+    heading.current?.focus({ preventScroll: true })
+    heading.current?.scrollIntoView({ block: 'start' })
+  }, [sample])
   const [samples, fill] = useState<Record<string, ThingItems>>({})
   const [page, select] = useState('entries')
   const defs = sample ? definitions(sample.pkg) : []
@@ -83,7 +91,11 @@ export function PackagePreview({
   function change(fn: (rows: ThingItems) => ThingItems) {
     fill((old) => ({ ...old, [page]: fn(old[page] ?? []) }))
   }
-  async function inspect(value = source) {
+  function clear() {
+    show(undefined)
+    notify('')
+  }
+  async function inspect(value = source, demo = false) {
     notify('')
     show(undefined)
     fill({})
@@ -107,6 +119,7 @@ export function PackagePreview({
             )
           ).manifest
         : undefined
+      if (demo) fill({ entries: examples(pkg.fields) })
       show({
         pkg,
         digest,
@@ -122,7 +135,9 @@ export function PackagePreview({
               .slice(0, 4)
               .map((i) => i.path.join('.') + ': ' + i.message)
               .join(' · ')
-          : '미리보기를 열 수 없습니다. JSON 형식과 서버 연결을 확인하세요.',
+          : error instanceof SyntaxError
+            ? 'JSON 문법 오류: ' + error.message
+            : '미리보기를 열 수 없습니다. JSON 형식과 서버 연결을 확인하세요.',
       )
     } finally {
       wait(false)
@@ -152,31 +167,52 @@ export function PackagePreview({
               void inspect(value)
             }}
           />
-          <label>
-            플러그인 JSON
-            <textarea
-              rows={4}
-              value={source}
-              spellCheck={false}
-              disabled={loading || busy}
-              onChange={(e) => {
-                set(e.target.value)
-                show(undefined)
-                notify('')
-              }}
-            />
-          </label>
-          <button disabled={!source.trim() || loading || busy} onClick={() => inspect()}>
-            미리보기
-          </button>
+          <details className="sdk-create">
+            <summary>양식으로 앱 만들기</summary>
+            <Designer locked={loading || busy} clear={clear} review={(value) => void inspect(value, true)} />
+          </details>
+          <details className="sdk-manual">
+            <summary>JSON으로 만들거나 업데이트하기</summary>
+            <label>
+              플러그인 JSON
+              <textarea
+                rows={7}
+                placeholder="SDK 1 JSON을 붙여 넣으세요."
+                value={source}
+                spellCheck={false}
+                disabled={loading || busy}
+                onChange={(e) => {
+                  set(e.target.value)
+                  show(undefined)
+                  notify('')
+                }}
+              />
+            </label>
+            <button disabled={!source.trim() || loading || busy} onClick={() => inspect()}>
+              미리보기
+            </button>
+          </details>
+          {loading && <p role="status">정의와 설치 이력을 확인하는 중…</p>}
         </>
       )}
       {message && <p role="status">{message}</p>}
       {sample && (
         <>
-          <h2 className="preview-name">
+          <h2 className="preview-name" tabIndex={-1} ref={heading}>
             {sample.pkg.name} · {sample.pkg.id} v{sample.pkg.version}
           </h2>
+          {!proposal && (
+            <details className="sdk-source">
+              <summary>검증된 JSON 보기</summary>
+              <textarea
+                aria-label="검증된 JSON"
+                rows={9}
+                readOnly
+                value={JSON.stringify(sample.pkg, null, 2)}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+            </details>
+          )}
           {sample.before && <Changes before={sample.before} after={sample.pkg} />}
           <p className="hint">미리보기에서 입력한 내용은 저장되지 않습니다.</p>
           {defs.length > 1 && (
@@ -190,6 +226,11 @@ export function PackagePreview({
                 ))}
               </Dropdown>
             </label>
+          )}
+          {!items.length && !def.fields.some((f) => f.type === 'reference') && (
+            <button type="button" disabled={busy} onClick={() => change(() => examples(def.fields))}>
+              예시 3개 채우기
+            </button>
           )}
           <Editor
             key={page}

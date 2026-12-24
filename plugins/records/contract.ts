@@ -61,7 +61,7 @@ const shortcut = z.strictObject({
   when: condition.optional(),
 })
 const view = z.strictObject({
-  layout: z.enum(['list', 'cards']),
+  layout: z.enum(['list', 'cards', 'table']),
   title: key,
   details: z.array(key).max(7).optional(),
   search: z.boolean().optional(),

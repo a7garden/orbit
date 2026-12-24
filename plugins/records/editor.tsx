@@ -1,6 +1,6 @@
 import { Dropdown } from '../../web/dropdown.tsx'
 import { valuesFor, displayFields, linkRows, matches, metric, type Links } from './values.ts'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Collection, type Quick } from './collection.tsx'
 import type { ThingItems } from '../../shared/thing.ts'
 import { valueSchema, type Records } from './contract.ts'
@@ -31,8 +31,12 @@ export function Editor({
   function startEdit(id: string) {
     edit({ id, revision })
     fail(false)
-    formRef.current?.scrollIntoView({ block: 'nearest' })
   }
+  useEffect(() => {
+    if (!draft) return
+    formRef.current?.scrollIntoView({ block: 'nearest' })
+    formRef.current?.querySelector<HTMLElement>('input,button:not(:disabled)')?.focus({ preventScroll: true })
+  }, [draft])
   const row = items.find((r) => r.id === editing)
 
   const computed = valuesFor(definition, items)
@@ -90,6 +94,8 @@ export function Editor({
               <input
                 required
                 type={f.type === 'number' ? 'number' : 'text'}
+                min={f.type === 'number' ? -1e12 : undefined}
+                max={f.type === 'number' ? 1e12 : undefined}
                 step={f.type === 'number' ? 'any' : undefined}
                 name={'field-' + f.key}
                 defaultValue={String(value ?? '')}
@@ -99,6 +105,7 @@ export function Editor({
           </label>
         )
       })}
+      {!editing && items.length >= 500 && <p role="status">한 페이지에 항목 500개까지 추가할 수 있습니다.</p>}
       {conflict && <p role="alert">페이지가 변경됐습니다. 입력을 확인한 뒤 항목을 다시 선택하세요.</p>}
       {error && <p role="alert">공백이나 숫자 범위를 확인하세요.</p>}
       <div className="actions">
