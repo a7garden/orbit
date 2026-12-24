@@ -209,6 +209,7 @@ export function WorkspaceTabs({ label }: { label: string }) {
   const [query, search] = useState('')
   const [drag, setDrag] = useState('')
   const toolbar = useRef<HTMLDivElement>(null)
+  const opener = useRef<HTMLElement | null>(null)
   const conversation = page === 'thread' ? state.threads.find((t) => t.id === current) : undefined
   useLayoutEffect(() => show(undefined), [here])
   const activeIndex = tabs.indexOf(here)
@@ -236,6 +237,10 @@ export function WorkspaceTabs({ label }: { label: string }) {
     return () => {
       document.removeEventListener('pointerdown', close)
       document.removeEventListener('keydown', escape)
+      // The field that held focus goes away with the menu. Hand focus back unless another control took it.
+      const button = opener.current
+      if (document.activeElement === document.body && button?.isConnected)
+        button.focus({ preventScroll: true })
     }
   }, [menu])
   function change(action: LayoutAction) {
@@ -250,6 +255,7 @@ export function WorkspaceTabs({ label }: { label: string }) {
   }
   function open(which: typeof menu) {
     search('')
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     show(menu === which ? undefined : which)
   }
   return (

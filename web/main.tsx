@@ -398,6 +398,8 @@ function App() {
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (route().page === 'setup') return
+      // The surface prompt is a modal window but not a sheet, so ask the document as well.
+      if (document.querySelector('dialog[open]') && sheet?.kind !== 'switch') return
       if (!sheet && matches(e, 'sidebar') && page !== 'settings') {
         e.preventDefault()
         toggleSidebar()
@@ -417,13 +419,15 @@ function App() {
         configure({ zoom: Math.max(0.8, Math.min(1.3, Math.round(zoom * 100) / 100)) })
         return
       }
-      if (!sheet && (matches(e, 'find') || matches(e, 'search'))) {
+      // matches() rejects an event that is already handled: read the chord before preventDefault().
+      const find = matches(e, 'find')
+      if (!sheet && (find || matches(e, 'search'))) {
         e.preventDefault()
-        if (matches(e, 'find') && page === 'settings') {
+        if (find && page === 'settings') {
           window.dispatchEvent(new Event('orbit-search-settings'))
           return
         }
-        edit({ kind: 'search', thread: matches(e, 'find') && page === 'thread' ? current : undefined })
+        edit({ kind: 'search', thread: find && page === 'thread' ? current : undefined })
         return
       }
       if (!sheet && matches(e, 'dashboard')) {
@@ -466,10 +470,14 @@ function App() {
         }
         if (compact && open) toggleSidebar(false)
       }
-      if (matches(e, 'switch') && !sheet) {
+      if (matches(e, 'switch')) {
         e.preventDefault()
-        if (compact) setOpen(false)
-        setSheet({ kind: 'switch' })
+        // Like ⌘⇧P for the command menu, the shortcut that opened the palette closes it.
+        if (sheet?.kind === 'switch') edit(null)
+        else if (!sheet) {
+          if (compact) setOpen(false)
+          setSheet({ kind: 'switch' })
+        }
       }
     }
     window.addEventListener('keydown', keys)

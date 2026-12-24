@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type ButtonHTMLAttributes,
+  type MouseEvent,
   type ReactNode,
 } from 'react'
 import {
@@ -160,14 +161,42 @@ export function ErrorNote() {
   ) : null
 }
 
-export function Dialog({ title, children }: { title: string; children: ReactNode }) {
+// A press on ::backdrop is reported by the dialog itself, as are one on its border and a drag that
+// began inside it. Only a press that starts and ends outside the box dismisses the window.
+function outside(e: MouseEvent<HTMLDialogElement>) {
+  if (e.target !== e.currentTarget) return false
+  const box = e.currentTarget.getBoundingClientRect()
+  return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom
+}
+// What the user can fill in. Typed input is not thrown away by a press outside the window.
+const answers = (el: HTMLElement) =>
+  [...el.querySelectorAll<HTMLInputElement>('form input, form textarea, form select')].map((f) =>
+    f.type === 'checkbox' || f.type === 'radio' ? String(f.checked) : f.value,
+  )
+
+export function Dialog({
+  title,
+  close,
+  unsaved = false,
+  children,
+}: {
+  title: string
+  close?: () => void
+  unsaved?: boolean
+  children: ReactNode
+}) {
   const ref = useRef<HTMLDialogElement>(null)
   const { edit, busy } = useOrbit()
+  const finish = close ?? (() => edit(null))
+  const opened = useRef({ answers: '', button: null as HTMLElement | null })
+  const pressed = useRef(false)
+  const timer = useRef<number | undefined>(undefined)
+  const [nudge, point] = useState(false)
   function dismiss() {
     const el = ref.current
     if (!el || busy || el.hasAttribute('data-closing')) return
     if (el.closest('.less-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches)
-      return edit(null)
+      return finish()
     el.setAttribute('data-closing', '')
     const exit = el.animate(
       [
@@ -177,19 +206,46 @@ export function Dialog({ title, children }: { title: string; children: ReactNode
       { duration: 150, easing: 'ease-in', fill: 'forwards' },
     )
     exit.onfinish = () => {
-      if (el.isConnected) edit(null)
+      if (el.isConnected) finish()
     }
   }
   useEffect(() => {
     const el = ref.current!
+    opened.current = {
+      answers: JSON.stringify(answers(el)),
+      button: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+    }
     el.showModal()
     el.querySelector<HTMLElement>('[data-first]')?.focus()
-    return () => el.close()
+    return () => {
+      window.clearTimeout(timer.current)
+      el.close()
+      // The window is detached before this runs, so the browser cannot return focus by itself.
+      const button = opened.current.button
+      if (document.activeElement === document.body && button?.isConnected)
+        button.focus({ preventScroll: true })
+    }
   }, [])
   return (
     <dialog
       ref={ref}
       aria-labelledby="sheet-title"
+      onPointerDown={(e) => {
+        pressed.current = outside(e)
+      }}
+      onClick={(e) => {
+        const backdrop = pressed.current
+        pressed.current = false
+        if (!backdrop || !outside(e) || busy) return
+        if (unsaved || JSON.stringify(answers(e.currentTarget)) !== opened.current.answers) {
+          // 취소 and 창 닫기 still discard it; an outside press only points at them.
+          point(true)
+          window.clearTimeout(timer.current)
+          timer.current = window.setTimeout(() => point(false), 900)
+          return
+        }
+        dismiss()
+      }}
       onCancel={(e) => {
         // A cancelled file picker also dispatches a bubbling cancel event.
         if (e.target !== e.currentTarget) return
@@ -199,7 +255,7 @@ export function Dialog({ title, children }: { title: string; children: ReactNode
     >
       <header>
         <h2 id="sheet-title">{title}</h2>
-        <Icon label="창 닫기" disabled={busy} onClick={dismiss}>
+        <Icon label="창 닫기" disabled={busy} data-nudge={nudge || undefined} onClick={dismiss}>
           <X />
         </Icon>
       </header>
