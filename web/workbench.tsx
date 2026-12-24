@@ -47,6 +47,7 @@ export function WindowTabs({
   gripActive: boolean
 }) {
   const { sheet, state, page, current } = useOrbit()
+  const { layout } = useWindowTabs()
   const bot = page === 'thread' && state.threads.some((t) => t.id === current && t.kind === 'staff')
   const drag = useRef<HTMLSpanElement>(null)
   useNativeGrip(drag, gripActive && !sheet)
@@ -69,7 +70,7 @@ export function WindowTabs({
           aria-hidden
         />
       )}
-      {!bot && <WorkspaceTabs label={label} />}
+      {layout && !bot && <WorkspaceTabs label={label} />}
       <span ref={drag} className="drag-zone" aria-hidden />
       {controls && <div className="window-controls">{controls}</div>}
     </header>

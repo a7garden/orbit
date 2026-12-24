@@ -71,23 +71,7 @@ aside.settings-nav {
   align-items: center;
   margin-bottom: 4px;
 }
-.settings-back-btn.plain {
-  width: 100%;
-  justify-content: flex-start;
-  gap: 8px;
-  min-height: 31px;
-  height: 31px;
-  padding: 0 9px;
-  border-radius: 7px;
-  font-size: 13px;
-  font-weight: 540;
-  color: var(--muted);
-}
-.settings-back-btn.plain:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--ink);
-}
-.settings-back-btn svg {
+.settings-back-btn svg:first-child {
   width: 15px;
   height: 15px;
 }

@@ -15,6 +15,7 @@ import { Workbench } from './workbench.tsx'
 import { Forms } from './forms.tsx'
 import { Setup } from './setup.tsx'
 import { mac, preference } from './device.tsx'
+import { OrbitBrand } from './orbit-brand.tsx'
 import { SidebarToggleIcon } from './chrome.tsx'
 import { Hints } from './hints.tsx'
 import { ContextMenus } from './context-menu.tsx'
@@ -105,9 +106,9 @@ function Sidebar({
               type="button"
               className="plain brand-pill"
               onClick={() => go('inbox')}
-              aria-label="받은함으로 이동"
+              aria-label="orbit 받은함으로 이동"
             >
-              <img src="/axis.svg" alt="" />
+              <OrbitBrand />
             </button>
           )}
           <div className="sidebar-header-actions">
@@ -684,7 +685,7 @@ function App() {
                   onClick={() => go('inbox')}
                   title="받은함으로 이동"
                 >
-                  <img src="/axis.svg" alt="받은함으로 이동" />
+                  <OrbitBrand />
                 </button>
                 <button
                   type="button"

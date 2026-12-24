@@ -92,11 +92,6 @@
 .brand-pill.plain:hover:not(:disabled) {
   background: var(--hover);
 }
-.brand-pill img {
-  width: 23px;
-  height: 23px;
-  display: block;
-}
 
 /* Collapsible & Resizable Outer Sidebar Shell */
 aside.navigation-shell {
