@@ -58,6 +58,20 @@ export function windowLayout(
   return { tabs, local, layout }
 }
 
+// Re-enter only an open tab belonging to this project. A stale saved split
+// must not reopen a closed tab or navigate across a project boundary.
+export function projectResume(
+  project: string,
+  targets: ReadonlyMap<string, WindowTarget>,
+  order: unknown,
+  saved: unknown,
+) {
+  const tabs = unique(order, targets).filter((k) => targets.get(k)?.project === project)
+  const focus = saved && typeof saved === 'object' && 'focus' in saved ? saved.focus : undefined
+  const key = typeof focus === 'string' && tabs.includes(focus) ? focus : tabs.at(-1)
+  return targets.get(key ?? 'project/' + project)
+}
+
 export function moveTab(tabs: string[], key: string, before: string | null) {
   if (!tabs.includes(key) || key === before) return tabs
   const moved = tabs.filter((k) => k !== key)

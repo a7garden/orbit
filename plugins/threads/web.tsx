@@ -66,6 +66,8 @@ function ThreadPane({ title, all, now, focus }: SectionProps) {
     <Pane
       title={title}
       count={activeRows.length}
+      attention={activeRows.filter((r) => r.status === '승인 대기').length}
+      working={activeRows.filter((r) => r.status === '실행 중').length}
       focus={focus + Number(options)}
       buttons={
         <>

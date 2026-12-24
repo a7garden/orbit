@@ -1,3 +1,5 @@
+import { TaskDock } from '../../web/task-dock.tsx'
+import { readTasks, type Task } from '../../shared/tasks.ts'
 import { requestedSurface, useDevice } from '../../web/preferences.ts'
 import { forThread } from '../../shared/preferences.ts'
 import { RoomEmpty, RoomHeader, useRecipients } from '../../web/rooms.tsx'
@@ -108,6 +110,12 @@ export function Chat({ thread: t }: { thread: Thread }) {
   }
   const last = rows.at(-1)
   const activeRun = rows.find((r) => active(r.phase))
+  const [plan, setPlan] = useState<{ id: string; tasks: Task[] }>()
+  const latest = activeRun ?? last
+  const finalTasks = latest?.result ? readTasks(latest.result) : []
+  const snapshot = plan?.id === latest?.id ? plan?.tasks : undefined
+  const finished = snapshot?.every((task) => task.status === 'done' || task.status === 'skipped')
+  const tasks = finalTasks.length ? finalTasks : latest?.phase === 'done' && !finished ? [] : (snapshot ?? [])
   const room = t.kind === 'room'
   const round = room ? (activeRun ?? rows.find((r) => r.phase === 'queued'))?.round_id : null
   useLayoutEffect(() => {
@@ -286,6 +294,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
                       ) : (
                         <Working
                           run={r}
+                          onTasks={(tasks) => setPlan({ id: r.id, tasks })}
                           follow={() => {
                             if (sticky.current && scroll.current)
                               scroll.current.scrollTop = scroll.current.scrollHeight
@@ -462,6 +471,16 @@ export function Chat({ thread: t }: { thread: Thread }) {
         </button>
       )}
       <div className="composer">
+        {device.tools && latest && tasks.length > 0 && (
+          <TaskDock
+            key={latest.id}
+            tasks={tasks.map((task) =>
+              !activeRun && task.status === 'running'
+                ? { ...task, status: latest.phase === 'failed' ? 'failed' : 'pending' }
+                : task,
+            )}
+          />
+        )}
         {t.archived ? (
           <div className="composer-banner">
             <span>

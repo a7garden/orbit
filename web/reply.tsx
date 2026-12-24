@@ -91,7 +91,10 @@ function blocks(tokens: Token[], depth = 0, interactive = false): ReactNode {
         const items = (t as Tokens.List).items.map((it, i) => (
           <li key={i}>
             {it.task ? (it.checked ? '☑ ' : '☐ ') : null}
-            {blocks(it.tokens, depth + 1)}
+            {blocks(
+              it.tokens.filter((token) => token.type !== 'checkbox'),
+              depth + 1,
+            )}
           </li>
         ))
         return t.ordered ? <ol start={Number(t.start)}>{items}</ol> : <ul>{items}</ul>
@@ -151,7 +154,15 @@ export const Reply = memo(function Reply({ text, interactive }: { text: string; 
     </div>
   )
 })
-export function Working({ run, follow }: { run: Run; follow: () => void }) {
+export function Working({
+  run,
+  follow,
+  onTasks,
+}: {
+  run: Run
+  follow: () => void
+  onTasks: (tasks: NonNullable<Progress['tasks']>) => void
+}) {
   const [live, set] = useState<Progress>()
   const [now, tick] = useState(Date.now)
   useEffect(() => {
@@ -185,12 +196,19 @@ export function Working({ run, follow }: { run: Run; follow: () => void }) {
     }
   }, [run.id, run.phase])
   useEffect(() => {
+    if (live?.tasks) onTasks(live.tasks)
     if (live) follow()
   }, [live])
   const seconds = Math.floor(Math.max(0, now - run.created) / 1000)
   return (
     <div className="answer streaming">
-      {live?.text && <p className="copy">{live.text}</p>}
+      {live?.text && (
+        <p className="copy">
+          {live.tasks?.length
+            ? live.text.replace(/^\s*\[작업 목록\]\s*\n(?:[-*] \[[ xX>!-]\] [^\n]+(?:\n|$))+/u, '')
+            : live.text}
+        </p>
+      )}
       <div className="working" role="status" aria-live="polite">
         <span className="pulse" />
         <span className="working-label">

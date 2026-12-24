@@ -32,3 +32,22 @@ export function summarizeUsage(state: Pick<View, 'threads' | 'usage'>, by: 'thre
   }
   return [...groups.values()].sort((a, b) => b.total - a.total)
 }
+
+export function providerUsage(state: Pick<View, 'threads' | 'usage' | 'quota'>, now: number) {
+  const groups = new Map<string, ReturnType<typeof summarizeUsage>>()
+  const windows =
+    state.quota?.windows.filter((w) => w.resetAt > now).sort((a, b) => a.minutes - b.minutes) ?? []
+  if (windows.length) groups.set('openai-codex', [])
+  for (const row of summarizeUsage(state, 'model')) {
+    if (!row.total && !row.input && !row.output) continue
+    const id = row.key.includes('/') ? row.key.split('/')[0] : 'unknown'
+    if (!groups.has(id)) groups.set(id, [])
+    groups.get(id)!.push(row)
+  }
+  return Array.from(groups, ([id, models]) => ({
+    id,
+    models,
+    total: models.reduce((sum, m) => sum + m.total, 0),
+    windows: id === 'openai-codex' ? windows : [],
+  }))
+}

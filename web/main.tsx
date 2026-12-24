@@ -1,5 +1,6 @@
 import { openAs, configure, useDevice, currentDevice, matches, binding, keyLabel } from './preferences.ts'
 import { Notifications } from './notifications.tsx'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, Plus, Search, X } from 'lucide-react'
@@ -21,6 +22,8 @@ import './orbit.css'
 import './rooms.css'
 import './rail.css'
 import './preferences.css'
+import './controls.css'
+import { ProviderUsage } from './provider-usage.tsx'
 import { RailLists } from './rail.tsx'
 
 function route() {
@@ -71,10 +74,6 @@ function Sidebar({
   const bottomNav = navItems.filter(
     (a) => a.activity === 'bottom' && (a.id === 'settings' || !device.hidden['nav:' + a.id]),
   )
-  const windows =
-    state.mode === 'pi'
-      ? state.quota?.windows.filter((w) => w.resetAt > Date.now()).sort((a, b) => a.minutes - b.minutes)
-      : undefined
   const modeDot = !connected
     ? 'offline'
     : state.mode === 'offline'
@@ -162,25 +161,8 @@ function Sidebar({
         </div>
         <footer className="sidebar-footer">
           <SidebarUpdatePill />
-          {device.quotaMode !== 'hidden' && !!windows?.length && (
-            <button
-              type="button"
-              className="quota-brief plain"
-              onClick={() => go('settings', 'agent')}
-              title="ChatGPT 계정 한도"
-            >
-              <span>{device.quotaMode === 'left' ? '남은 한도' : '사용한 한도'}</span>
-              {windows.map((w, i) => (
-                <b key={i}>
-                  {w.minutes % 1440 === 0
-                    ? w.minutes / 1440 + '일'
-                    : w.minutes % 60 === 0
-                      ? w.minutes / 60 + '시간'
-                      : w.minutes + '분'}{' '}
-                  {Number((device.quotaMode === 'used' ? w.used : 100 - w.used).toFixed(1))}%
-                </b>
-              ))}
-            </button>
+          {device.quotaMode !== 'hidden' && state.mode !== 'offline' && (
+            <ProviderUsage used={device.quotaMode === 'used'} />
           )}
           <div className="sidebar-toolbar" role="toolbar" aria-label="하단 도구">
             <div className="sidebar-toolbar-left">
@@ -381,9 +363,25 @@ function App() {
     mq.addEventListener('change', resize)
     const changed = () => {
       limit.current = 100
-      navigate(route())
-      warn('')
-      setSheet(null)
+      const next = route()
+      const leaveSettings = document.querySelector('.settings-shell') && next.page !== 'settings'
+      const commit = () => {
+        navigate(next)
+        warn('')
+        setSheet(null)
+      }
+      if (
+        leaveSettings &&
+        document.startViewTransition &&
+        !document.documentElement.classList.contains('less-motion') &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches
+      ) {
+        document.startViewTransition(() =>
+          flushSync(() => {
+            if (route().page === next.page && route().current === next.current) commit()
+          }),
+        )
+      } else commit()
       if (location.hash === '#threads') showThreads()
       else if (mq.matches) setOpen(false)
       void refresh()
@@ -457,6 +455,7 @@ function App() {
         return
       }
       if (e.key === 'Escape' && !sheet) {
+        if (document.querySelector('.provider-panel:popover-open')) return
         if (
           page === 'settings' &&
           !(e.target instanceof Element && e.target.closest('input,textarea,select,[data-record-key]'))

@@ -37,7 +37,7 @@
   grid-template-columns: 248px minmax(0, 1fr);
   min-height: 0;
   container-type: inline-size;
-  animation: settings-enter 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: settings-enter 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 @keyframes settings-enter {
   from {
@@ -155,7 +155,6 @@ aside.settings-nav {
   overscroll-behavior: contain;
   min-height: 0;
   padding: 2px 0 16px;
-  scrollbar-width: thin;
 }
 .category-scroll h3 {
   margin: 16px 10px 5px;

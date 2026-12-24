@@ -14,6 +14,8 @@ function Bots({ title, all, now }: SectionProps) {
     <Pane
       title={title}
       count={bots.length}
+      attention={bots.filter((r) => r.status === '승인 대기').length}
+      working={bots.filter((r) => r.status === '실행 중').length}
       focus={Number(query !== null)}
       buttons={
         <>

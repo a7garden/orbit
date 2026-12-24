@@ -60,38 +60,69 @@ function applyTheme(theme: string | null) {
       : matchMedia('(prefers-color-scheme: dark)').matches
         ? 'dark'
         : 'light'
+  const base = document.documentElement.dataset.theme
+  document.documentElement.dataset.palette = preference('palette:' + base) || 'default'
 }
 applyTheme(preference('theme'))
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(preference('theme')))
 
 export function Appearance() {
   const [theme, set] = useState(preference('theme') || 'system')
+  const [palettes, update] = useState(() => ({
+    light: preference('palette:light') || 'default',
+    dark: preference('palette:dark') || 'default',
+  }))
   return (
-    <div className="appearance">
-      <b>화면 모드</b>
-      <div className="segment" role="group" aria-label="화면 모드">
-        {(
-          [
-            ['system', '시스템', Laptop],
-            ['light', '라이트', Sun],
-            ['dark', '다크', Moon],
-          ] as const
-        ).map(([id, label, Symbol]) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={id === theme}
-            onClick={() => {
-              set(id)
-              applyTheme(id)
-              preference('theme', id)
+    <div className="appearance-settings">
+      <div className="appearance">
+        <b>화면 모드</b>
+        <div className="segment" role="group" aria-label="화면 모드">
+          {(
+            [
+              ['system', '시스템', Laptop],
+              ['light', '라이트', Sun],
+              ['dark', '다크', Moon],
+            ] as const
+          ).map(([id, label, Symbol]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={id === theme}
+              onClick={() => {
+                set(id)
+                applyTheme(id)
+                preference('theme', id)
+              }}
+            >
+              <Symbol />
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {(['light', 'dark'] as const).map((base) => (
+        <label className="palette-option" key={base}>
+          {base === 'light' ? '라이트' : '다크'} 테마
+          <span className="palette-sample" data-theme={base} data-palette={palettes[base]} aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          <select
+            value={palettes[base]}
+            onChange={(e) => {
+              const value = e.target.value
+              preference('palette:' + base, value)
+              update({ ...palettes, [base]: value })
+              applyTheme(theme)
             }}
           >
-            <Symbol />
-            {label}
-          </button>
-        ))}
-      </div>
+            <option value="default">기본</option>
+            <option value="graphite">그래파이트</option>
+            <option value="lagoon">라군</option>
+          </select>
+        </label>
+      ))}
     </div>
   )
 }

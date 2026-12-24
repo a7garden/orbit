@@ -86,7 +86,7 @@ export function UsagePage() {
 
       <Group title="표시 형식">
         <Segmented
-          title="사이드바 계정 한도"
+          title="사이드바 프로바이더 사용량"
           value={d.quotaMode}
           options={[
             ['left', '남은 비율'],

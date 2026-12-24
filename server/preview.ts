@@ -25,7 +25,9 @@ export async function makePreview(onRequest?: (messages: number, tools: number) 
       const text =
         typeof last === 'string' ? last : Array.isArray(last) ? last.map((p) => p.text ?? '').join('') : ''
       const prompt = text.split('[요청]').at(-1) ?? ''
-      if (text.includes('[orbit · Plugin Studio]')) {
+      if (prompt.trim() === '작업 목록 예시') {
+        reply = '[작업 목록]\n- [x] 요청 확인\n- [x] 예시 작성\n- [x] 결과 확인'
+      } else if (text.includes('[orbit · Plugin Studio]')) {
         const base = text.split('Base JSON: ')[1]?.split('\n')[0]
         const pkg = base
           ? JSON.parse(base)
@@ -161,6 +163,36 @@ export async function makePreview(onRequest?: (messages: number, tools: number) 
         icon: 'crew:1',
         role: '공개 자료의 근거를 확인해 보고합니다.',
         project: null,
+      })
+      // Synthetic provider readings are confined to this disposable preview workspace.
+      const at = Date.now()
+      db.recordUsage(
+        ops,
+        {
+          model: 'openai-codex/preview',
+          total: 14500,
+          input: 12500,
+          output: 2000,
+          context: null,
+          capacity: 32000,
+          at,
+        },
+        {
+          at,
+          windows: [
+            { minutes: 300, used: 34, resetAt: at + 6600000 },
+            { minutes: 10080, used: 62, resetAt: at + 172800000 },
+          ],
+        },
+      )
+      db.recordUsage(qa, {
+        model: 'anthropic/preview',
+        total: 8200,
+        input: 7200,
+        output: 1000,
+        context: null,
+        capacity: 32000,
+        at,
       })
       const daily = db.execute({
         type: 'automation.save',

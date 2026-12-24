@@ -301,7 +301,12 @@ export type HostTools = {
   accessibility?: boolean | null
   screen?: boolean | null
 }
-export type Progress = { text: string; tool: string | null; actions: number }
+export type Progress = {
+  text: string
+  tool: string | null
+  actions: number
+  tasks?: import('./tasks.ts').Task[]
+}
 export type FileListView = { entries: { name: string; folder: boolean }[]; truncated: boolean }
 export type View = {
   policy?: HostPolicy

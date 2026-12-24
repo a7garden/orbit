@@ -1,5 +1,6 @@
 // A transient projection of public Pi events. Never forward tool input/output,
 // thinking blocks, raw provider responses or extension UI messages to a client.
+import { readTasks } from '../shared/tasks.ts'
 import type { Progress } from '../shared/model.ts'
 type Event = {
   type: string
@@ -17,12 +18,16 @@ export class LiveTurn {
     this.requestId = requestId
   }
   current() {
-    return { ...this.#snapshot, text: this.#snapshot.text.split(/```orbit-(?:bots|ui)/, 1)[0] }
+    const text = this.#snapshot.text.split(/```orbit-(?:bots|ui)/, 1)[0]
+    const tasks = readTasks(text)
+    return { ...this.#snapshot, text, ...(tasks.length ? { tasks } : {}) }
   }
   accept(event: Event) {
     if (this.#closed) return
     const delta = event.assistantMessageEvent
     if (event.type === 'message_start' && event.message?.role === 'assistant') {
+      const tasks = this.current().tasks
+      if (tasks) this.#snapshot.tasks = tasks
       this.#snapshot.text = ''
       this.#snapshot.tool = null
     } else if (

@@ -30,7 +30,7 @@ import {
   type LayoutAction,
   type Layout,
 } from '../shared/layout.ts'
-import type { View } from '../shared/model.ts'
+import { active, type View } from '../shared/model.ts'
 import { Context, Icon, useOrbit } from './ui.tsx'
 import { ProjectMark } from './marks.tsx'
 import { Body } from './screens.tsx'
@@ -182,7 +182,7 @@ export function WorkspaceProvider({ children, focusSurface }: { children: ReactN
 export function WorkspaceTabs({ label }: { label: string }) {
   const { state, page, current, edit } = useOrbit()
   const {
-    tabs,
+    tabs: windowTabs,
     targets,
     project,
     available,
@@ -191,6 +191,17 @@ export function WorkspaceTabs({ label }: { label: string }) {
     change: apply,
     width,
   } = useContext(WorkspaceContext)!
+  const tabs = layout?.tabs ?? windowTabs
+  const statuses = new Map<string, string>()
+  for (const r of state.latest ?? state.runs) {
+    if (r.phase === 'done') statuses.set(r.thread, '완료')
+    if (r.phase === 'failed' || r.phase === 'uncertain') statuses.set(r.thread, '확인 필요')
+  }
+  for (const r of state.runs) {
+    if (active(r.phase)) statuses.set(r.thread, '실행 중')
+    if (r.phase === 'approval' || r.offers?.some((o) => o.status === 'pending'))
+      statuses.set(r.thread, '확인 필요')
+  }
   const { visible = [], focus = here, axis = 'columns' } = layout ?? {}
   const split = visible.length === 2
   const stacked = axis === 'rows' || width < 690
@@ -270,6 +281,7 @@ export function WorkspaceTabs({ label }: { label: string }) {
             {tabs.map((k) => {
               const t = targets.get(k)!,
                 Symbol = symbols[t.page]
+              const status = t.page === 'thread' && k !== here ? statuses.get(t.id) : undefined
               return (
                 <div
                   key={k}
@@ -310,6 +322,15 @@ export function WorkspaceTabs({ label }: { label: string }) {
                       <Symbol />
                     )}
                     <span className="truncate">{t.label}</span>
+                    {status && (
+                      <span
+                        className="tab-state"
+                        role="img"
+                        aria-label={status}
+                        title={status}
+                        data-status={status}
+                      />
+                    )}
                   </button>
                   <Icon label={t.label + ' 작업 탭 닫기'} onClick={() => change({ type: 'close', key: k })}>
                     <X />

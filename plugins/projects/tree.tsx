@@ -13,6 +13,7 @@ import { Icon, useOrbit, type Page } from '../../web/ui.tsx'
 import { preference } from '../../web/device.tsx'
 import { useDevice } from '../../web/preferences.ts'
 import { ProjectMark } from '../../web/marks.tsx'
+import { windowTargets, projectResume } from '../../shared/layout.ts'
 import { Pane } from '../../web/pane.tsx'
 function NavItem({
   label,
@@ -27,13 +28,34 @@ function NavItem({
   id?: string
   children?: ReactNode
 }) {
-  const { page, current, go } = useOrbit()
+  const { state, page, current, go } = useOrbit()
   const activePage = target === page && id === current
   return (
     <button
       className="nav"
       aria-current={activePage ? 'page' : undefined}
-      onClick={() => go(target, id)}
+      onClick={() => {
+        if (target === 'project' && id) {
+          const targets = windowTargets(state)
+          if (targets.get(page + '/' + current)?.project !== id) {
+            const read = (key: string) => {
+              try {
+                return JSON.parse(preference(key) ?? 'null')
+              } catch {
+                return null
+              }
+            }
+            const dest = projectResume(
+              id,
+              targets,
+              read('tabs:1:' + state.mode),
+              read('workspace:1:' + state.mode + ':' + id),
+            )
+            if (dest) return go(dest.page, dest.id)
+          }
+        }
+        go(target, id)
+      }}
       title={label}
     >
       {icon}
@@ -160,6 +182,7 @@ export function Projects({ title }: { title: string }) {
   const visibleCount = state.projects.filter((p) => !hidden['project:' + p.id]).length
   return (
     <Pane
+      compact
       title={title}
       count={visibleCount}
       buttons={

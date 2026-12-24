@@ -163,6 +163,23 @@ export function ErrorNote() {
 export function Dialog({ title, children }: { title: string; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const { edit, busy } = useOrbit()
+  function dismiss() {
+    const el = ref.current
+    if (!el || busy || el.hasAttribute('data-closing')) return
+    if (el.closest('.less-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return edit(null)
+    el.setAttribute('data-closing', '')
+    const exit = el.animate(
+      [
+        { opacity: 1, transform: 'scale(1)' },
+        { opacity: 0, transform: 'scale(.95)' },
+      ],
+      { duration: 150, easing: 'ease-in', fill: 'forwards' },
+    )
+    exit.onfinish = () => {
+      if (el.isConnected) edit(null)
+    }
+  }
   useEffect(() => {
     const el = ref.current!
     el.showModal()
@@ -177,12 +194,12 @@ export function Dialog({ title, children }: { title: string; children: ReactNode
         // A cancelled file picker also dispatches a bubbling cancel event.
         if (e.target !== e.currentTarget) return
         e.preventDefault()
-        if (!busy) edit(null)
+        dismiss()
       }}
     >
       <header>
         <h2 id="sheet-title">{title}</h2>
-        <Icon label="창 닫기" disabled={busy} onClick={() => edit(null)}>
+        <Icon label="창 닫기" disabled={busy} onClick={dismiss}>
           <X />
         </Icon>
       </header>
@@ -198,7 +215,15 @@ export function Save({ label = '저장', disabled = false }: { label?: string; d
   const { edit, busy } = useOrbit()
   return (
     <footer className="actions">
-      <button type="button" disabled={busy} onClick={() => edit(null)}>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={(e) => {
+          const dialog = e.currentTarget.closest('dialog')
+          if (dialog) dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+          else edit(null)
+        }}
+      >
         취소
       </button>
       <button className="primary" disabled={disabled || busy}>

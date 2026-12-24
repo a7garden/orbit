@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { ChevronRight } from 'lucide-react'
 import { preference } from './device.tsx'
 
@@ -7,35 +8,69 @@ export function Pane({
   count,
   buttons,
   children,
+  compact = false,
+  attention = 0,
+  working = 0,
   focus = 0,
 }: {
   title: string
   count?: number
   buttons: ReactNode
   children: ReactNode
+  compact?: boolean
+  attention?: number
+  working?: number
   focus?: number
 }) {
   const [expanded, set] = useState(() => preference('pane:' + title) !== 'closed')
   useEffect(() => {
     if (focus) set(true)
   }, [focus])
+  const label = title + (expanded ? ' 축소' : ' 펼치기')
   return (
     <section className="rail-pane" aria-label={title} data-expanded={expanded}>
       <div className="pane-heading">
         <button
           type="button"
           className="plain pane-label"
+          aria-label={[
+            label,
+            !expanded && attention && '확인 필요 ' + attention,
+            !expanded && working && '실행 중 ' + working,
+          ]
+            .filter(Boolean)
+            .join(', ')}
+          data-tip={label}
+          data-compact={compact}
           aria-expanded={expanded}
-          onClick={() => {
-            preference('pane:' + title, expanded ? 'closed' : 'open')
-            set(!expanded)
+          onClick={(event) => {
+            if (event.detail) event.currentTarget.blur()
+            const root = event.currentTarget.closest('.rail-lists') as
+              (HTMLElement & { startViewTransition?: (callback: () => void) => unknown }) | null
+            const toggle = () => {
+              preference('pane:' + title, expanded ? 'closed' : 'open')
+              set(!expanded)
+            }
+            if (
+              root?.startViewTransition &&
+              !root.closest('.less-motion') &&
+              !matchMedia('(prefers-reduced-motion: reduce)').matches
+            )
+              root.startViewTransition(() => flushSync(toggle))
+            else toggle()
           }}
         >
-          <ChevronRight />
           <span className="truncate">{title}</span>
-          {!expanded && typeof count === 'number' && count > 0 && (
-            <span className="pane-count">{count}</span>
+          <span className="fold-mark">
+            <ChevronRight />
+          </span>
+          {!expanded && attention > 0 && (
+            <span className="fold-attention" aria-label={'확인 필요 ' + attention}>
+              {attention}
+            </span>
           )}
+          {!expanded && working > 0 && <span className="pulse" aria-label={'실행 중 ' + working} />}
+          {!expanded && typeof count === 'number' && count > 0 && <span className="pane-count">{count}</span>}
         </button>
         <div className="pane-actions">{buttons}</div>
       </div>
