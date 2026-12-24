@@ -37,6 +37,18 @@ CREATE TABLE IF NOT EXISTS project_pages (
   revision TEXT NOT NULL,
   items TEXT NOT NULL DEFAULT '[]'
 ) STRICT;
+CREATE TABLE IF NOT EXISTS extension_values (
+  page TEXT NOT NULL, extension TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL,
+  PRIMARY KEY(page,extension,key)
+) STRICT;
+CREATE TABLE IF NOT EXISTS studio_versions (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, html TEXT NOT NULL,
+  parent TEXT REFERENCES studio_versions(id), draft TEXT REFERENCES projects(id), created INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS studio_views (
+  project TEXT NOT NULL REFERENCES projects(id), target TEXT NOT NULL,
+  release TEXT NOT NULL REFERENCES studio_versions(id), PRIMARY KEY(project,target)
+) STRICT;
 CREATE TABLE IF NOT EXISTS page_trash (
   id TEXT PRIMARY KEY,
   project TEXT NOT NULL REFERENCES projects(id),

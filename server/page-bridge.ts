@@ -1,3 +1,4 @@
+import { design } from '../plugins/studio/contract.ts'
 import { z } from 'zod'
 import type { PageTool } from '../shared/plugins.ts'
 
@@ -21,12 +22,14 @@ const key = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)
 const existing = { id: uuid, revision: uuid }
 const offset = z.int().min(0).optional()
 export const query = z.union([
+  z.strictObject({ source: z.union([uuid, z.literal('home')]) }),
   z.strictObject({ id: uuid.optional(), offset }),
   z.strictObject({ id: uuid, actions: z.literal(true) }),
   z.strictObject({ search: z.string().trim().min(1).max(120), offset }),
   z.strictObject({ app: key, action: key, offset }),
 ])
 export const mutation = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('design'), ...design }),
   z.strictObject({ op: z.literal('board'), app: key, name, columns: z.array(name).min(2).max(6) }),
   z.strictObject({ op: z.literal('create'), app: key, action: key, name }),
   z.strictObject({ op: z.literal('apply'), ...existing, operation: key, input: z.json() }),

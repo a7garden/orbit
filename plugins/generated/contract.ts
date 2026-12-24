@@ -2,5 +2,6 @@
 import { kinds as p0 } from '../coding/contract.ts'
 import { kinds as p1 } from '../boards/contract.ts'
 import { kinds as p2 } from '../records/contract.ts'
-export const schemas = [...p0, ...p1, ...p2] as const
-export const contracts = [...p0.map(schema=>({owner:'coding',schema})), ...p1.map(schema=>({owner:'boards',schema})), ...p2.map(schema=>({owner:'records',schema}))]
+import { kinds as p3 } from '../studio/contract.ts'
+export const schemas = [...p0, ...p1, ...p2, ...p3] as const
+export const contracts = [...p0.map(schema=>({owner:'coding',schema})), ...p1.map(schema=>({owner:'boards',schema})), ...p2.map(schema=>({owner:'records',schema})), ...p3.map(schema=>({owner:'studio',schema}))]

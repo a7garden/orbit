@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" />
+  <style>
+    html {
+      color-scheme: light dark;
+    }
+    body {
+      padding: 2rem;
+      background: Canvas;
+      color: CanvasText;
+      font: 1rem system-ui;
+    }
+    output {
+      display: block;
+      font-size: 3rem;
+      margin-block: 1rem;
+    }
+    button {
+      padding: 0.5rem 1rem;
+    }
+  </style>
+  누적 횟수
+  <output></output>
+  <button>1 추가</button>
+  <script>
+    function render() {
+      document.querySelector('output').value = orbit.items[0]?.count ?? 0
+    }
+    render()
+    addEventListener('orbitchange', render)
+    document.querySelector('button').onclick = () => orbit.apply('increment', { by: 1 })
+  </script>
+</html>

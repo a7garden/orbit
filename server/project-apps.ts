@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { randomUUID, createHash } from 'node:crypto'
+import { Studio } from './canvas-library.ts'
 import { agentView } from './app-views.ts'
 import { guardRemoval, recordLinks } from './record-links.ts'
 import { PluginStore, unpack, permit, type Grants } from './plugin-sdk.ts'
@@ -16,9 +17,11 @@ import { InputError } from './input-error.ts'
 
 export class ProjectApps {
   #db: DatabaseSync
+  readonly studio: Studio
   readonly packages: PluginStore
   constructor(db: DatabaseSync) {
     this.#db = db
+    this.studio = new Studio(db)
     this.packages = new PluginStore(db)
   }
   list(project: string) {
@@ -33,16 +36,41 @@ export class ProjectApps {
     }
     return apps
   }
+  #reserved(id: string) {
+    return (
+      builtins.some((m) => m.id === id) ||
+      !!this.#db
+        .prepare(
+          'SELECT 1 FROM project_pages p WHERE app=? AND NOT EXISTS (SELECT 1 FROM project_apps a WHERE a.project=p.project AND a.id=p.app)',
+        )
+        .get(id)
+    )
+  }
   plugin(c: Extract<Command, { type: `plugin.${string}` }>) {
-    if (c.type === 'plugin.install' && builtins.some((p) => p.id === c.manifest.id))
+    if (c.type === 'plugin.install' && this.#reserved(c.manifest.id))
       throw new InputError('내장 앱과 같은 ID입니다.')
     return this.packages.change(c)
   }
+  canvas(project: string, name: string) {
+    let app = this.list(project).find((a) =>
+      a.actions.some((d) => d.id === 'canvas' && d.kind === 'canvas'),
+    )?.id
+    if (!app) {
+      app = 'canvas-' + randomUUID()
+      this.install(project, {
+        id: app,
+        name: '자유 앱',
+        version: 1,
+        actions: [{ id: 'canvas', name: '빈 캔버스', kind: 'canvas' }],
+      })
+    }
+    return this.change({ type: 'page.create', project, app, action: 'canvas', name })
+  }
   install(project: string, manifest: ProjectApp) {
-    if (manifest.actions.some((a) => a.kind === 'records'))
+    if (manifest.actions.some((a) => a.kind === 'records' || a.kind === 'extension'))
       throw new InputError('플러그인 설치 절차를 사용하세요.')
     if (
-      builtins.some((m) => m.id === manifest.id) ||
+      this.#reserved(manifest.id) ||
       this.#db.prepare('SELECT 1 FROM project_apps WHERE project=? AND id=?').get(project, manifest.id)
     )
       throw new InputError('이미 등록된 앱입니다.')
@@ -83,9 +111,12 @@ export class ProjectApps {
   recover(id: string, revision: string, purge: boolean) {
     const row = this.#db.prepare('SELECT * FROM page_trash WHERE id=? AND revision=?').get(id, revision)
     if (!row) throw new InputError('이미 처리된 항목입니다.')
+    if (purge) this.#db.prepare('DELETE FROM extension_values WHERE page=?').run(id)
+    if (purge) this.#db.prepare('DELETE FROM studio_views WHERE project=? AND target=?').run(row.project!, id)
     if (!purge) {
       const { action } = this.#resolve(String(row.project), String(row.app), String(row.action))
-      if (JSON.stringify(action) !== row.definition)
+      const offline = action.kind === 'extension' && JSON.parse(String(row.definition)).version === 0
+      if (!offline && JSON.stringify(action) !== row.definition)
         throw new InputError('삭제할 때의 앱 버전과 구성이 필요합니다.')
       this.#db
         .prepare(
@@ -113,7 +144,29 @@ export class ProjectApps {
       .prepare('SELECT id,project,app,action,name,revision,items FROM project_pages WHERE id=?')
       .get(id) as unknown as (WorkPage & { items: string }) | undefined
     if (!row) throw new InputError('작업 페이지를 찾을 수 없습니다.')
-    const { action } = this.#resolve(row.project, row.app, row.action)
+    const action = this.list(row.project)
+      .find((app) => app.id === row.app)
+      ?.actions.find((action) => action.id === row.action)
+    if (
+      !action &&
+      row.action === 'main' &&
+      !this.#db.prepare('SELECT 1 FROM project_apps WHERE project=? AND id=?').get(row.project, row.app)
+    ) {
+      // Keep data export and trash available when a trusted extension is not loaded.
+      return {
+        ...row,
+        definition: {
+          id: 'main',
+          kind: 'extension' as const,
+          extension: row.app,
+          name: row.app,
+          version: 0,
+          html: '',
+        },
+        items: state(JSON.parse(row.items)),
+      }
+    }
+    if (!action) throw new InputError('프로젝트 앱 또는 기능을 찾을 수 없습니다.')
     return { ...row, definition: action, items: state(JSON.parse(row.items)) }
   }
   page(id: string): PageContent {
@@ -190,7 +243,7 @@ export class ProjectApps {
       if (!ops || !Object.hasOwn(ops, c.operation)) throw new InputError('지원하지 않는 작업입니다.')
       const op = ops[c.operation]
       if (agent && op.access !== 'edit') throw new InputError('에이전트에 허용되지 않은 작업입니다.')
-      page.items = op.apply(page.items, c.input, page.definition)
+      page.items = op.apply(page.items, c.input, page.definition, { db: this.#db, page: page.id })
       if (page.definition.kind === 'records') recordLinks(this.#db, page, page.definition, page.items, true)
     } else {
       const change = serverHost.get('kind', page.definition.kind).change
@@ -226,6 +279,14 @@ export class ProjectApps {
     if (call.tool === 'orbit_pages') {
       const parsed = query.safeParse(call.args)
       if (!parsed.success) throw new InputError('페이지 id 또는 app과 action을 함께 지정하세요.')
+      if ('source' in parsed.data) {
+        if (parsed.data.source !== 'home') scoped(parsed.data.source)
+        const row = this.#db
+          .prepare('SELECT release FROM studio_views WHERE project=? AND target=?')
+          .get(project, parsed.data.source)
+        if (!row) throw new InputError('연결된 앱이 없습니다.')
+        return JSON.stringify(this.studio.release(String(row.release)))
+      }
       if ('actions' in parsed.data) return JSON.stringify(this.actions(scoped(parsed.data.id), true, grants))
       const { offset = 0 } = parsed.data
       if ('search' in parsed.data)
@@ -241,7 +302,7 @@ export class ProjectApps {
     if (!parsed.success) throw new InputError('작업에 맞는 필드, UUID, 열 번호와 이름을 확인하세요.')
     const args = parsed.data
     if (args.op === 'create' || args.op === 'board') check(args.app, '@metadata')
-    else scoped(args.id, args.op === 'apply' ? args.operation : '@metadata')
+    else if (args.op !== 'design') scoped(args.id, args.op === 'apply' ? args.operation : '@metadata')
     const fingerprint = createHash('sha256')
       .update(JSON.stringify([project, args]))
       .digest('hex')
@@ -252,6 +313,14 @@ export class ProjectApps {
       if (prior.fingerprint !== fingerprint)
         throw new InputError('이미 다른 내용으로 처리한 도구 호출입니다.')
       return String(prior.result)
+    }
+    if (args.op === 'design') {
+      const draft = this.studio.propose(project, args)
+      const result = JSON.stringify({ draft, status: 'pending', review: '프로젝트 앱 → 자유 앱 → 초안' })
+      this.#db
+        .prepare('INSERT INTO page_tool_receipts(run,task,fingerprint,result) VALUES(?,?,?,?)')
+        .run(run, call.task, fingerprint, result)
+      return result
     }
     let id: string, item: string | undefined
     if (args.op === 'board' || args.op === 'create') {

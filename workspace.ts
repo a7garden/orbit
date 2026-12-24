@@ -465,6 +465,16 @@ export class Workspace {
     this.project(project)
     return drafts(this.#db, project, request)
   }
+  hasApp(id: string) {
+    return !!this.#db.prepare('SELECT 1 FROM project_apps WHERE id=?').get(id)
+  }
+  library(project: string) {
+    this.project(project)
+    return this.#apps.studio.library(project)
+  }
+  design(id: string) {
+    return this.#apps.studio.release(id)
+  }
   pluginRelease(project: string, id: string, version: number) {
     this.project(project)
     return this.#apps.packages.release(project, id, version)
@@ -532,6 +542,8 @@ export class Workspace {
             !pageTools(this.pageAccess(project)).includes(call.tool)
           )
             throw new InputError('현재 실행에 작업 페이지 권한이 없습니다.')
+          if (call.tool === 'orbit_update' && (call.args as { op?: unknown } | null)?.op === 'design')
+            this.#save('studio-revision', randomUUID())
           return this.#apps.tool(project, row.id, call, grants, (id, operation, item) =>
             this.#events.page(id, 'bot', operation, Date.now(), item),
           )
@@ -667,6 +679,7 @@ export class Workspace {
       quota: JSON.parse(this.#setting('quota') ?? 'null') ?? undefined,
       earlier,
       ...this.#rules(),
+      studioRevision: this.#setting('studio-revision') ?? undefined,
       pages: this.#apps.pages(),
       trash: this.#apps.trash(),
       homeProject: this.#setting('homeProject'),
@@ -842,6 +855,18 @@ export class Workspace {
             operation: c.enabled.join(',') || 'off',
           })
           return c.project
+        case 'studio.open':
+        case 'studio.publish':
+        case 'studio.dismiss':
+        case 'studio.bind': {
+          this.project(c.project)
+          this.#save('studio-revision', randomUUID())
+          return this.#apps.studio.change(c, (name) => {
+            const id = this.#apps.canvas(c.project, name)
+            this.#events.page(id, 'host', '@create', now)
+            return id
+          })
+        }
         case 'trash.purge':
         case 'trash.restore':
           return this.#apps.recover(c.id, c.revision, c.type === 'trash.purge')

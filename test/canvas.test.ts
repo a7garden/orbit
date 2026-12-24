@@ -1,0 +1,185 @@
+import { strict as assert } from 'node:assert'
+import { test, type TestContext } from 'node:test'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { Workspace } from '../workspace.ts'
+import { command } from '../shared/model.ts'
+import { builtins } from '../server/thing-host.ts'
+import { installExtension } from '../server/extensions.ts'
+import { createAPI } from '../server/api.ts'
+import { Engine } from '../server/engine.ts'
+
+function setup(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), 'orbit-canvas-'))
+  const path = join(root, 'state.sqlite')
+  const db = new Workspace(path)
+  t.after(() => {
+    db.close()
+    rmSync(root, { recursive: true, force: true })
+  })
+  for (const id of ['A', 'B']) {
+    const folder = join(root, id)
+    mkdirSync(folder)
+    db.execute({ type: 'project.add', id, folder, group: null, packs: [] })
+  }
+  const thread = db.execute({ type: 'project.session', project: 'A', name: 'Design' })
+  const session = 'pi:durable:' + crypto.randomUUID()
+  db.bind(thread, session)
+  db.execute({ type: 'message.send', thread, request: crypto.randomUUID(), prompt: 'Build' })
+  const run = db.claim()!
+  db.running(run.id)
+  const bridge = () => db.pageBridge(run, session, () => {})!
+  const access = (access: 'read' | 'edit' | 'off') =>
+    db.execute({ type: 'project.pageAccess', project: 'A', access })
+  return { db, path, root, bridge, access }
+}
+const project = 'A'
+const name = 'Tracker'
+const html = '<button>Start</button>'
+test('frame is isolated and cannot read host data directly', async (t) => {
+  const { db, root } = setup(t)
+  const host = '127.0.0.1:47821'
+  const api = createAPI(new Engine(db, root), host, new EventTarget(), root)
+  assert.equal((await api.request('/api/studio?project=A', { headers: { host } })).status, 403)
+  const response = await api.request('/widget-frame', { headers: { host } })
+  assert.equal(response.status, 200)
+  const policy = response.headers.get('Content-Security-Policy')!
+  assert.match(policy, /sandbox allow-scripts;/)
+  assert.doesNotMatch(policy, /allow-same-origin/)
+  assert.match(policy, /connect-src 'none'/)
+  const access = await api.request('/api/studio?project=A', {
+    headers: { host, origin: 'null', 'X-Orbit-Client': '1' },
+  })
+  assert.equal(access.status, 403)
+})
+test('design proposal needs approval, is private and idempotent, and cannot load a server plugin', (t) => {
+  const { db, bridge, access } = setup(t)
+  const call = {
+    type: 'page-tool',
+    task: 1,
+    tool: 'orbit_update',
+    args: { op: 'design', name, html },
+  } as const
+  access('read')
+  assert.throws(() => bridge().invoke(call), /권한/)
+  access('edit')
+  const editor = bridge()
+  const result = editor.invoke(call)
+  assert.equal(editor.invoke(call), result)
+  assert.equal(db.library(project).drafts.length, 1)
+  assert.deepEqual(db.library('B').drafts, [])
+  const { draft } = JSON.parse(result)
+  assert.throws(() => db.design(draft))
+  assert.throws(() => db.execute({ type: 'studio.publish', project: 'B', draft, name, html }))
+  assert.equal(db.library(project).releases.length, 0)
+  assert.throws(() => editor.invoke({ ...call, task: 2, args: { ...call.args, folder: '/tmp' } }))
+  const release = db.execute({ type: 'studio.publish', project, draft, name, html })
+  assert.equal(db.library(project).drafts.length, 0)
+  const id = db.execute({ type: 'studio.open', project, release, name })
+  const query = { type: 'page-tool', task: 3, tool: 'orbit_pages', args: { source: id } } as const
+  assert.equal(JSON.parse(editor.invoke(query)).html, html)
+  const save = {
+    ...call,
+    task: 4,
+    args: { op: 'apply', id, revision: db.page(id).revision, operation: 'save', input: { count: 42 } },
+  }
+  editor.invoke(save)
+  assert.deepEqual(db.page(id).items, [{ count: 42 }])
+  access('off')
+  assert.throws(() => editor.invoke(query), /권한/)
+  assert.equal(
+    command.safeParse({ type: 'studio.publish', project, name, html: 'a'.repeat(65537) }).success,
+    false,
+  )
+})
+test('reuse, switch, restore, and reopen keep page data separate and reject stale bindings and writes', (t) => {
+  const { db, path } = setup(t)
+  const first = db.execute({ type: 'studio.publish', project, name, html })
+  const second = db.execute({ type: 'studio.publish', project, name, html: html + '!', parent: first })
+  const id = db.execute({ type: 'studio.open', project, release: first, name })
+  const other = db.execute({ type: 'studio.open', project: 'B', release: first, name })
+  const save = {
+    type: 'page.apply',
+    id,
+    revision: db.page(id).revision,
+    operation: 'save',
+    input: { value: [1, 2] },
+  } as const
+  db.execute({ ...save, input: { value: [1, 2] } })
+  assert.throws(() => db.execute({ ...save, input: { value: 3 } }))
+  assert.throws(() =>
+    db.execute({ ...save, revision: db.page(id).revision, input: { value: 'x'.repeat(131072) } }),
+  )
+  const bind = { type: 'studio.bind', project, page: id, previous: first, release: second } as const
+  assert.throws(() => db.execute({ ...bind, page: other }))
+  db.execute(bind)
+  assert.throws(() => db.execute(bind))
+  db.execute({ ...bind, previous: second, release: first })
+  db.execute({ ...bind, page: undefined, previous: null })
+  const reopened = new Workspace(path)
+  try {
+    assert.equal(reopened.library(project).bindings.home, second)
+    assert.equal(reopened.library('B').bindings.home, undefined)
+    assert.equal(reopened.library(project).bindings[id], first)
+    assert.deepEqual(reopened.page(id).items, [{ value: [1, 2] }])
+    assert.deepEqual(reopened.page(other).items, [{}])
+  } finally {
+    reopened.close()
+  }
+})
+test('only explicitly loaded extensions expose server reducers, persistent private values and opt-in actions', async (t) => {
+  const { db, root, access, bridge } = setup(t)
+  const folder = resolve('examples/counter')
+  const load = (path: string) => installExtension(path, builtins, (id) => db.hasApp(id))
+  await assert.rejects(load('examples/counter'))
+  await load(folder)
+  await assert.rejects(load(folder))
+  const app = 'sample-counter'
+  const id = db.execute({ type: 'page.create', project, app, action: 'main', name })
+  const action = db.page(id).definition
+  const host = '127.0.0.1:47821'
+  const api = createAPI(new Engine(db, root), host, new EventTarget(), root)
+  const path = '/api/extensions/' + id + '/remaining'
+  const headers = { host, 'Content-Type': 'application/json', 'X-Orbit-Client': '1' }
+  const call = { method: 'POST', body: '12', headers }
+  assert.equal((await api.request(path, { ...call, headers: { host } })).status, 403)
+  assert.deepEqual(await (await api.request(path, call)).json(), { value: 12 })
+  assert.equal((await api.request(path, { ...call, body: '-1' })).status, 409)
+  assert.throws(() =>
+    db.execute({
+      type: 'app.install',
+      project,
+      manifest: { id: 'spoof', version: 1, name, actions: [action] },
+    }),
+  )
+  access('edit')
+  const editor = bridge()
+  const query = { type: 'page-tool', task: 1, tool: 'orbit_pages', args: { id, actions: true } } as const
+  assert.deepEqual(
+    JSON.parse(editor.invoke(query)).actions.map((a: { operation: string }) => a.operation),
+    ['increment'],
+  )
+  const args = { op: 'apply', id, revision: db.page(id).revision, operation: 'increment', input: { by: 4 } }
+  const edit = { type: 'page-tool', task: 2, tool: 'orbit_update', args } as const
+  assert.throws(() => editor.invoke({ ...edit, args: { ...args, input: { by: 11 } } }))
+  editor.invoke(edit)
+  const revision = db.page(id).revision
+  assert.throws(() =>
+    editor.invoke({ ...edit, task: 3, args: { ...args, operation: 'reset', revision, input: null } }),
+  )
+  db.execute({ type: 'page.apply', id, revision, operation: 'reset', input: null })
+  assert.deepEqual(db.page(id).items, [{ count: 0, peak: 4 }])
+  const index = builtins.findIndex((a) => a.id === app)
+  assert.ok(index >= 0)
+  builtins.splice(index, 1)
+  assert.deepEqual(db.page(id).items, [{ count: 0, peak: 4 }])
+  assert.deepEqual(db.actions(id).actions, [])
+  assert.throws(() =>
+    db.execute({
+      type: 'app.install',
+      project,
+      manifest: { id: app, version: 1, name, actions: [{ id: 'main', name, kind: 'canvas' }] },
+    }),
+  )
+})

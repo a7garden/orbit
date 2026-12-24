@@ -21,6 +21,8 @@ import { searchQuery } from '../shared/preferences.ts'
 import { command, messageSend } from '../shared/model.ts'
 import { imageCount, imageDataLimit } from '../shared/message-images.ts'
 import { InputError } from '../workspace.ts'
+import { requestExtension } from './extensions.ts'
+import { frameDocument, framePolicy } from './widget-frame.ts'
 import type { Engine } from './engine.ts'
 
 export function createAPI(
@@ -72,6 +74,14 @@ export function createAPI(
     c.header('Cache-Control', 'no-store')
     await next()
   })
+  app.get('/widget-frame', (c) => {
+    c.header('Content-Security-Policy', framePolicy)
+    c.header(
+      'Permissions-Policy',
+      'camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-read=(), clipboard-write=()',
+    )
+    return c.html(frameDocument)
+  })
   app.get('/icons/:id', (c) => {
     const image = engine.picture(c.req.param('id'))
     if (!image) return c.notFound()
@@ -85,6 +95,17 @@ export function createAPI(
       return c.json({ error: '로컬 클라이언트만 접속할 수 있습니다.' }, 403)
     await next()
   })
+  app.post('/api/extensions/:id/:method', bodyLimit({ maxSize: 131072 }), async (c) => {
+    if (c.req.header('Content-Type')?.split(';')[0] !== 'application/json')
+      return c.json({ error: 'JSON 요청이 필요합니다.' }, 415)
+    const page = engine.page(c.req.param('id'))
+    const input = await c.req.json().catch(() => undefined)
+    if (input === undefined || !/^[a-z][a-z0-9-]{0,47}$/.test(c.req.param('method')))
+      return c.json({ error: '확장 요청을 확인하세요.' }, 400)
+    return c.json({ value: await requestExtension(page, c.req.param('method'), input) })
+  })
+  app.get('/api/studio', (c) => c.json(engine.library(c.req.query('project') ?? '')))
+  app.get('/api/studio/:id', (c) => c.json(engine.design(c.req.param('id'))))
   app.post('/api/plugins/preview', bodyLimit({ maxSize: 65536 }), async (c) => {
     if (c.req.header('Content-Type')?.split(';')[0] !== 'application/json')
       return c.json({ error: 'JSON 요청이 필요합니다.' }, 415)

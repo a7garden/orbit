@@ -8,7 +8,7 @@ Orbit에서 **앱**은 사용할 수 있는 기능을 등록하고, **작업 페
 
 참조한 배포본은 `@earendil-works/pi-roam@1.11.0`이다. [Apps](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/apps.md)의 App은 전역 UI이며, 프로젝트 같은 장소에서 어느 앱으로 열지 정한다. 장소에 속한 실제 작업물은 Thing이고 View가 이를 표시한다. [Coding](https://github.com/earendil-works/pi/blob/main/apps/roam/plugins/coding/README.md)은 프로젝트 종류와 세션 작업 화면을 등록한다. [Harness](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/harness.md)는 세션 워커에서 Durable을 열고, [Coding tools](https://github.com/earendil-works/pi/blob/main/apps/roam/plugins/tools/README.md)는 위치별 설정에 따라 도구를 제공한다. `pi.coding` 자체가 모델을 구동하는 CLI는 아니다.
 
-Orbit은 이 역할 분리를 참고해 직접 구현했다. `server/project-apps.ts`가 앱과 작업물의 저장·조회, `plugins/work-pages/pages.tsx`가 화면, `server/durable.ts`가 기본 에이전트의 실행과 코딩 도구 등록을 담당한다. Roam 서버·플러그인 바이너리·임의 JS·HTML을 로드하지 않는다. Roam의 전체 앱 전환, 플러그인 저장소, 공동 편집이나 임의 위젯 실행 기능을 제공하는 것은 아니다.
+Orbit은 이 역할 분리를 참고해 직접 구현했다. `server/project-apps.ts`가 앱과 작업물의 저장·조회, `plugins/work-pages/pages.tsx`가 화면, `server/durable.ts`가 기본 에이전트의 실행과 코딩 도구 등록을 담당한다. Roam 서버나 플러그인 바이너리를 사용하지 않는다. [자유 앱](free-apps.md)은 별도의 샌드박스에서 HTML을 실행한다. 프로젝트 홈과 각 페이지에 서로 다른 화면을 지정할 수 있다. 서버 확장은 호스트 시작 시 별도로 지정한다.
 
 ## 앱 등록과 사용
 
@@ -25,7 +25,7 @@ orbit app run Moonlight qa check THREAD_ID '로그인 흐름'
 ```
 
 - 프로젝트마다 앱 ID가 독립적이다. 같은 ID는 덮어쓰지 않는다. `orbit app remove Moonlight qa`는 그 앱을 쓰는 페이지가 없을 때만 가능하다. 기본 앱은 제거할 수 없다.
-- `shared/model.ts`의 `projectApp`이 버전 1의 정본이다. `board`는 열 2~6개와 항목 최대 500개, `threads`는 프로젝트 대화 목록, `runs`는 최근 작업 목록(`limit` 1~100), `prompt`는 명시적으로 보낼 때만 실행되는 대화 지침이다. 앱의 지침은 신뢰할 수 있는지 확인한다. 요청을 보내면 해당 대화의 도구를 쓸 수 있다. 새로운 종류의 화면·동작에는 Orbit 코드 변경이 필요하다.
+- `shared/model.ts`의 `projectApp`이 버전 1의 정본이다. `board`는 열 2~6개와 항목 최대 500개, `threads`는 프로젝트 대화 목록, `runs`는 최근 작업 목록(`limit` 1~100), `prompt`는 명시적으로 보낼 때만 실행되는 대화 지침이다. 앱의 지침은 신뢰할 수 있는지 확인한다. 요청을 보내면 해당 대화의 도구를 쓸 수 있다. 자유 화면은 `studio.publish`로, 서버 동작은 신뢰한 확장으로 추가한다. `canvas`는 JSON 상태를 담는 페이지이고 `extension`은 일반 앱 설치로 등록할 수 없다.
 - `GET /api/apps?project=Moonlight`는 사용 가능한 앱 목록이다. `&app=coding&action=recent`처럼 두 키를 함께 주면 목록 기능을 조회한다. `GET /api/state`의 `pages`는 페이지 목록이고 `GET /api/pages/<UUID>`는 정의와 항목을 돌려준다. 조회로 에이전트를 실행하지 않는다.
 - 기존 `POST /api/commands`에 `app.install`, `app.remove`, `app.run`, `page.create`, `page.rename`, `page.remove`, `page.item`, `page.drop`, `project.tools`를 보낸다. API는 `X-Orbit-Client: 1`, 쓰기는 `Content-Type: application/json`을 요구한다. 수정할 때는 페이지 `id`와 최신 `revision`을 보낸다. `page.item`은 `item` UUID와 `title`, 0부터 시작하는 `column`으로 추가·수정한다. `page.drop`은 `item`으로 삭제한다. 오래된 버전이면 409를 반환하므로 다시 읽고 변경을 확인한다. `app.run`은 동일 프로젝트의 `thread`와 요청별 `request` UUID가 필요하다. 개별 앱 키는 접근 제어 수단이 아니다. 호스트는 기존 단일 사용자 신뢰 경계를 따른다.
 
@@ -57,6 +57,8 @@ orbit thing apply ID REVISION add --json '{"title":"로그인 확인","column":0
 프로젝트 **설정 → 정보와 지침 편집**에서 개별 지침을 저장한다. `project.add`와 `project.edit`의 선택 필드 `instructions`는 최대 12,000자다. 생략하면 유지하고 빈 문자열로 지운다. 전체 → 상위·하위 그룹 → 공유 규칙 다음에 이 프로젝트의 일반 대화와 봇에 적용한다. 원본 폴더나 AGENTS.md를 수정하지 않는다.
 
 ## 봇의 작업 페이지 권한
+
+편집 권한이 있는 봇은 `orbit_update({op:"design",name,html})`으로 [검토용 초안](free-apps.md)을 만들 수 있다. 게시와 화면 전환은 페이지 도구로 할 수 없다.
 
 SDK 앱은 [패키지별 접근 권한](plugin-sdk.md#ai-초안과-권한)으로 프로젝트 권한을 더 좁힐 수 있다.
 
