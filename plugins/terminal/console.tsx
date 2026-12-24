@@ -266,29 +266,60 @@ function ConnectedConsole({
       }
     }
     host.addEventListener('paste', checkPaste, true)
-    const socket = new WebSocket('/api/console/' + id + (agent ? '?agent=' + agent : shell ? '?shell' : ''))
-    socket.binaryType = 'arraybuffer'
+    const url = '/api/console/' + id + (agent ? '?agent=' + agent : shell ? '?shell' : '')
+    const lease = shell || agent ? crypto.randomUUID() : undefined
+    let socket: WebSocket
+    let timer: number | undefined
+    let disconnectedAt = 0
+    let retries = 0
     const resize = () => {
       if (!host.clientWidth || !host.clientHeight) return
       fit.fit()
-      if (socket.readyState === WebSocket.OPEN)
+      if (socket?.readyState === WebSocket.OPEN)
         socket.send(JSON.stringify({ cols: term.cols, rows: term.rows }))
     }
     const observer = new ResizeObserver(resize)
     observer.observe(host)
-    socket.onopen = () => {
-      resize()
-      if (!host.closest('[hidden], .ws-surface:not(.focused)')) term.focus()
+    function connect(resume = false) {
+      const peer = lease
+        ? new WebSocket(url, 'orbit-pty-' + (resume ? 'resume' : 'start') + '-' + lease)
+        : new WebSocket(url)
+      socket = peer
+      peer.binaryType = 'arraybuffer'
+      let opened = false
+      peer.onopen = () => {
+        opened = true
+        say('')
+        resize()
+        if (!resume && !host.closest('[hidden], .ws-surface:not(.focused)')) term.focus()
+      }
+      peer.onmessage = (e) => {
+        retries = 0
+        disconnectedAt = 0
+        term.write(new Uint8Array(e.data))
+      }
+      peer.onclose = (e) => {
+        if (lease && (opened || resume) && e.code === 1006) {
+          disconnectedAt ||= Date.now()
+          if (Date.now() - disconnectedAt < 24000) {
+            say('터미널에 다시 연결하는 중…')
+            timer = window.setTimeout(() => connect(true), Math.min(4000, 500 * 2 ** retries++))
+            return
+          }
+        }
+        say('')
+        end(
+          e.code === 1013
+            ? '호스트의 터미널 연결 수 한도에 도달했습니다.'
+            : resume && e.code !== 1000
+              ? '기존 터미널에 다시 연결하지 못했습니다. 새로 실행하기 전에 작업 상태를 확인하세요.'
+              : agent && e.code !== 1000
+                ? engineNames[agent] + ' 연결이 끊겼습니다. 설치 상태와 프로젝트 권한을 확인하세요.'
+                : '터미널 연결이 종료됐습니다.',
+        )
+      }
     }
-    socket.onmessage = (e) => term.write(new Uint8Array(e.data))
-    socket.onclose = (e) =>
-      end(
-        e.code === 1013
-          ? '호스트의 터미널 연결 수 한도에 도달했습니다.'
-          : agent && e.code !== 1000
-            ? engineNames[agent] + ' 연결이 끊겼습니다. 설치 상태와 프로젝트 권한을 확인하세요.'
-            : '터미널 연결이 종료됐습니다.',
-      )
+    connect()
     term.onData((input) => {
       if (socket.readyState === WebSocket.OPEN) socket.send(new TextEncoder().encode(input))
     })
@@ -298,9 +329,11 @@ function ConnectedConsole({
       terminal.current = null
       search.current = null
       observer.disconnect()
+      window.clearTimeout(timer)
+      socket.onopen = null
       socket.onclose = null
       socket.onmessage = null
-      socket.close()
+      socket.close(1000)
       term.dispose()
     }
   }, [id, epoch, shell, agent])
@@ -417,7 +450,7 @@ function ConnectedConsole({
               set((x) => x + 1)
             }}
           >
-            {agent ? engineNames[agent] + ' 새로 실행' : '터미널 다시 연결'}
+            {agent ? engineNames[agent] + ' 새로 실행' : '새 터미널 열기'}
           </button>
         </div>
       )}

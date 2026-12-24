@@ -13,7 +13,7 @@ import { InputError, type Workspace } from '../workspace.ts'
 import type { Command, Run, View } from '../shared/model.ts'
 import type { AgentRuntime } from './runtime.ts'
 import { cliTitleGuide, sessionTitle, splitTitle, titleProgress } from './session-title.ts'
-import { pruneWorktrees, repoState } from './git.ts'
+import { projectChanges, pruneWorktrees, repoState } from './git.ts'
 
 const unknown =
   '전송 또는 결과를 확인하지 못했습니다. 중복 실행을 막기 위해 재전송하지 않았습니다. Pi 작업 상태를 확인하세요.'
@@ -214,6 +214,9 @@ export class Engine {
   }
   projectRoot(id: string) {
     return this.#db.project(id).folder
+  }
+  changes(id:string) {
+    return projectChanges(this.#db.project(id).folder)
   }
   repo(id: string) {
     return repoState(this.#db.project(id).folder)

@@ -24,13 +24,12 @@ import {
   Activity,
   ChevronLeft,
   ChevronRight,
-  ArrowLeft,
   Info,
   X,
 } from 'lucide-react'
 import { watchEdges } from '../../web/scrollbars.ts'
 import { Icon, useOrbit } from '../../web/ui.tsx'
-import { OrbitBrand } from '../../web/orbit-brand.tsx'
+
 import { useNativeGrip } from '../../web/chrome.tsx'
 import {
   Display,
@@ -359,16 +358,10 @@ export function Settings() {
     <div className={'preferences settings-layout' + (mobileMenu ? ' menu-visible' : '')}>
       <aside className="settings-nav" aria-label="설정 항목">
         <div className="settings-back-bar">
-          <button
-            type="button"
-            className="plain brand-pill settings-back-btn"
-            onClick={exitSettings}
-            aria-label="orbit 이전 화면으로 돌아가기"
-            title="이전 화면으로 돌아가기"
-          >
-            <ArrowLeft aria-hidden="true" />
-            <OrbitBrand />
-          </button>
+          <strong>설정</strong>
+          <Icon label="설정 닫기" onClick={exitSettings}>
+            <X />
+          </Icon>
         </div>
 
         <div className="settings-search-wrap">

@@ -190,6 +190,22 @@ export function WorkPageView({ page }: { page: WorkPage }) {
   )
 }
 
+// Load live project data only after an explicit request in the conversation.
+// Never mount third-party frames or non-record actions inside a message.
+export function InlineRecords({ page }: { page: WorkPage }) {
+  const { state } = useOrbit()
+  const { data, failed } = useData<PageContent>('pages/' + page.id, page.revision, state)
+  if (failed) return <p role="alert">앱을 불러오지 못했습니다. 프로젝트에서 접근 권한을 확인하세요.</p>
+  if (!data || data.id !== page.id) return <p role="status">앱을 불러오는 중…</p>
+  if (data.definition.kind !== 'records' || data.project !== page.project || data.app !== page.app)
+    return <p>이 앱은 작업 탭에서 열어 주세요.</p>
+  return (
+    <div className="inline-records" inert={data.revision !== page.revision}>
+      <PageBody page={data} />
+    </div>
+  )
+}
+
 // Rendering is optional. A new host view is inspectable even before it has a specialized UI.
 function PageBody({ page }: { page: PageContent }) {
   const Renderer = webHost.find('kind', page.definition.kind)

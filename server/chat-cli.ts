@@ -3,6 +3,7 @@ import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:
 import { homedir } from 'node:os'
 import { join, win32, posix } from 'node:path'
 import { ClaudeStream, claudeWireLimit, type ToolEvent } from './claude-stream.ts'
+import { CodexStream, cliFailure } from './codex-stream.ts'
 import { StringDecoder } from 'node:string_decoder'
 import { engines, engineNames, type EngineId } from '../shared/preferences.ts'
 import { InputError } from './input-error.ts'
@@ -75,7 +76,7 @@ export const cliArgs: Record<Cli, string[]> = {
     'stream-json',
     '--include-partial-messages',
   ],
-  codex: ['exec', '--ephemeral', '--skip-git-repo-check', '--color', 'never', '-'],
+  codex: ['exec', '--json', '--ephemeral', '--skip-git-repo-check', '--color', 'never', '-'],
   gemini: ['--prompt', 'Respond to the request on stdin.', '--output-format', 'text'],
   opencode: ['run', 'Respond to the request on stdin.'],
   cursor: ['--print', '--output-format', 'text'],
@@ -102,17 +103,28 @@ export function launchChat(
     env,
     detached: process.platform !== 'win32',
     windowsHide: true,
-    stdio: ['pipe', 'pipe', 'ignore'],
+    stdio: ['pipe', 'pipe', 'pipe'],
   })
   return new Promise<string>((resolve, reject) => {
     let size = 0,
       failed = false
-    const claude = id === 'claude' ? new ClaudeStream(progress, tool) : undefined
+    let diagnostic = ''
+    child.stderr.on('data', (chunk: Buffer) => {
+      diagnostic = (diagnostic + chunk.toString('utf8')).slice(-8192)
+    })
+    const stream =
+      id === 'codex'
+        ? new CodexStream(progress, tool)
+        : id === 'claude'
+          ? new ClaudeStream(progress, tool)
+          : undefined
     let reason: InputError | undefined
     const invalidRecord = (error: unknown) =>
       error instanceof InputError
         ? error
-        : new InputError('Claude Code 스트림 형식을 확인하세요. stream-json 지원 버전이 필요합니다.')
+        : id === 'codex'
+          ? new InputError('Codex 이벤트 형식을 확인하세요. --json 지원 버전이 필요합니다.')
+          : new InputError('Claude Code 스트림 형식을 확인하세요. stream-json 지원 버전이 필요합니다.')
     const output: Buffer[] = []
     const decoder = new StringDecoder('utf8')
     function stop() {
@@ -136,18 +148,18 @@ export function launchChat(
     child.stdout.on('data', (chunk: Buffer) => {
       if (failed) return
       size += chunk.length
-      if (size > (claude ? claudeWireLimit : 2_000_000)) {
+      if (size > (stream ? claudeWireLimit : 2_000_000)) {
         reason = new InputError(
-          claude
-            ? 'Claude Code 이벤트 누계가 64 MB를 넘었습니다.'
+          stream
+            ? engineNames[id] + ' 이벤트 누계가 64 MB를 넘었습니다.'
             : engineNames[id] + ' 출력이 2 MB를 넘었습니다.',
         )
         stop()
       } else {
         const decoded = decoder.write(chunk)
-        if (claude) {
+        if (stream) {
           try {
-            claude.write(decoded)
+            stream.write(decoded)
           } catch (error) {
             reason = invalidRecord(error)
             stop()
@@ -169,14 +181,16 @@ export function launchChat(
       signal.removeEventListener('abort', stop)
       let answer = ''
       try {
-        if (claude && !failed) {
-          claude.write(decoder.end())
-          answer = claude.finish()
+        if (stream && !failed) {
+          stream.write(decoder.end())
+          answer = stream.finish()
         } else answer = Buffer.concat(output).toString('utf8').trim()
       } catch (error) {
         reason = invalidRecord(error)
       }
-      if (reason) reject(reason)
+      const hint = code !== 0 && !signal.aborted && cliFailure(diagnostic)
+      if (hint && !failed) reject(new InputError(engineNames[id] + ': ' + hint))
+      else if (reason) reject(reason)
       else if (code !== 0 || failed || !answer)
         reject(
           new InputError(

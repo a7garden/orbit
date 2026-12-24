@@ -1,6 +1,7 @@
 import { openAs, configure, useDevice, currentDevice, matches, binding, keyLabel } from './preferences.ts'
 import { Notifications } from './notifications.tsx'
-import { flushSync } from 'react-dom'
+import { confirmDelivery } from './delivery.ts'
+
 import { createRoot } from 'react-dom/client'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Plus, Search, X } from 'lucide-react'
@@ -8,7 +9,7 @@ import { windowThreads } from '../shared/session-tabs.ts'
 import type { Command, View } from '../shared/model.ts'
 import { Body, labels } from './screens.tsx'
 import { ACTIVITY_WIDTH, ActivityBar, ActivityList, railPage, type ListMode } from './activity-bar.tsx'
-import { Context, Icon, useOrbit, type Page, type Sheet } from './ui.tsx'
+import { Context, ErrorNote, outside, Icon, useOrbit, type Page, type Sheet } from './ui.tsx'
 import { SidebarUpdatePill, UpdateManager } from './update.tsx'
 import { ProjectWorkspace, WorkspaceProvider } from './workspace.tsx'
 import { Workbench } from './workbench.tsx'
@@ -33,8 +34,8 @@ import { RailLists } from './rail.tsx'
 
 import { newAgentSurface } from '../shared/preferences.ts'
 import type { ToolTab } from '../shared/layout.ts'
-function route() {
-  const [p, key, focus] = location.hash.slice(1).split('/')
+function route(hash: string = location.hash) {
+  const [p, key, focus] = hash.slice(1).split('/')
   try {
     if (Object.hasOwn(labels, p))
       return {
@@ -202,10 +203,123 @@ function Sidebar({
   )
 }
 
+function isUtility(page: Page) {
+  return page === 'settings' || railPage(page)
+}
+
+function UtilityLayer({ active }: { active: ReturnType<typeof route> }) {
+  const orbit = useOrbit()
+  const ref = useRef<HTMLDialogElement>(null)
+  const pressed = useRef(false)
+  const settings = active.page === 'settings'
+  const globalFeed = !!orbit.historyThread && (active.page === 'history' || active.page === 'automation')
+  const [feed, setFeed] = useState<View>()
+  const [failed, fail] = useState(false)
+  const [count, more] = useState(100)
+  const [attempt, retry] = useState(0)
+
+  // Keep the workspace's paginated transcript mounted. Only activity views
+  // launched above a thread need a separate, unfiltered run window.
+  useEffect(() => {
+    if (!globalFeed) return
+    const controller = new AbortController()
+    const signal = controller.signal
+    void fetch('/api/state?limit=' + count, { signal, headers: { 'X-Orbit-Client': '1' } })
+      .then(async (response) => {
+        if (!response.ok) throw Error()
+        const data: View = await response.json()
+        if (!signal.aborted) {
+          setFeed(data)
+          fail(false)
+        }
+      })
+      .catch(() => {
+        if (!signal.aborted) fail(true)
+      })
+    return () => controller.abort()
+  }, [globalFeed, orbit.state, count, attempt])
+
+  useLayoutEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  const close = () => {
+    if (!orbit.busy && !orbit.sheet) orbit.closeSettings?.()
+  }
+  return (
+    <Context.Provider
+      value={{
+        ...orbit,
+        ...active,
+        ...(globalFeed && feed
+          ? {
+              state: { ...orbit.state, runs: feed.runs, earlier: feed.earlier },
+              historyThread: undefined,
+              earlier: () => more((n) => n + 100),
+            }
+          : {}),
+      }}
+    >
+      <dialog
+        ref={ref}
+        className={'utility-layer ' + (settings ? 'settings-shell' : 'activity-shell')}
+        aria-label={labels[active.page]}
+        onCancel={(e) => {
+          e.preventDefault()
+          close()
+        }}
+        onPointerDown={(e) => {
+          pressed.current = outside(e)
+        }}
+        onClick={(e) => {
+          const backdrop = pressed.current
+          pressed.current = false
+          if (backdrop && outside(e)) close()
+        }}
+      >
+        {!settings && (
+          <Icon label={labels[active.page] + ' 닫기'} onClick={close}>
+            <X />
+          </Icon>
+        )}
+        {!orbit.sheet && <ErrorNote />}
+        {globalFeed && failed && (
+          <div role="alert" className="error">
+            기록을 불러오지 못했습니다.
+            <button
+              onClick={() => {
+                fail(false)
+                retry((n) => n + 1)
+              }}
+            >
+              다시 시도
+            </button>
+          </div>
+        )}
+        {globalFeed && !feed ? (
+          !failed && (
+            <div role="status" className="empty">
+              기록을 불러오는 중…
+            </div>
+          )
+        ) : (
+          <Body />
+        )}
+      </dialog>
+      {orbit.sheet && <Forms sheet={orbit.sheet} key={orbit.sheet.kind} />}
+    </Context.Provider>
+  )
+}
+
 function App() {
   const [state, setState] = useState<View & { historyThread?: string }>()
   const device = useDevice()
-  const [{ page, current, focus, tool }, navigate] = useState(route)
+  const [active, navigate] = useState(route)
+  const utility = isUtility(active.page)
+  const workspace = useRef(route(history.state?.returnTo || '#inbox'))
+  if (!utility) workspace.current = active
+  const { page, current, focus, tool } = workspace.current
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
@@ -226,11 +340,7 @@ function App() {
       ? location.hash === '#threads'
       : preference('sidebar') !== 'closed' || location.hash === '#threads',
   )
-  const standalone = railPage(page) && !compact
-  const open = listOpen && !standalone
-  const lastSurface = useRef<{ page: Page; current?: string; tool?: ToolTab }>({ page: 'inbox' })
-  if (!railPage(page) && page !== 'settings' && page !== 'setup')
-    lastSurface.current = { page, current, tool }
+  const open = listOpen
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = Number(preference('sidebarWidth'))
     return saved >= MIN_SIDEBAR_WIDTH && saved <= MAX_SIDEBAR_WIDTH ? saved : DEFAULT_SIDEBAR_WIDTH
@@ -239,16 +349,9 @@ function App() {
   const leftClusterRef = useRef<HTMLDivElement>(null)
   const [collapsedLeftWidth, setCollapsedLeftWidth] = useState(mac ? 158 : 104)
   const [threadFocus, focusThreads] = useState(location.hash === '#threads' ? 1 : 0)
-  const lastWorkspace = useRef<{ page: Page; current?: string; tool?: ToolTab }>({ page: 'inbox' })
-
-  if (page !== 'settings' && page !== 'setup') {
-    lastWorkspace.current = { page, current, tool }
-  }
 
   function selectList(next: ListMode) {
-    if (page === 'settings')
-      go(lastSurface.current.page, lastSurface.current.current, lastSurface.current.tool)
-    else if (next === mode && !standalone) {
+    if (next === mode) {
       toggleSidebar()
       return
     }
@@ -256,11 +359,6 @@ function App() {
     toggleSidebar(true)
   }
   function toggleSidebar(next?: boolean) {
-    if (standalone && next !== false) {
-      const prev = lastSurface.current
-      go(prev.page, prev.current, prev.tool)
-      next = true
-    }
     setOpen((prev) => {
       const value = typeof next === 'boolean' ? next : !prev
       if (!compact) preference('sidebar', value ? 'open' : 'closed')
@@ -294,13 +392,7 @@ function App() {
   function showThreads() {
     setSheet(null)
     setMode('workspaces')
-    if (page === 'settings') {
-      const prev = railPage(lastWorkspace.current.page) ? lastSurface.current : lastWorkspace.current
-      location.hash =
-        prev.page +
-        (prev.current ? '/' + encodeURIComponent(prev.current) : '') +
-        (prev.tool ? '/' + prev.tool : '')
-    }
+    if (utility) closeSettings()
     toggleSidebar(true)
     focusThreads((n) => n + 1)
   }
@@ -310,7 +402,9 @@ function App() {
   const refresh = useCallback(async () => {
     const latest = ++sequence.current
     try {
-      const { page, current, focus } = route()
+      // A utility layer must not replace the active thread's history with the global feed.
+      const target = route()
+      const { page, current, focus } = isUtility(target.page) ? workspace.current : target
       const query = new URLSearchParams({ limit: String(limit.current) })
       if (page === 'thread' && current) query.set('thread', current)
       if (focus) query.set('focus', focus)
@@ -382,29 +476,19 @@ function App() {
     }
     const mq = matchMedia('(max-width: 760px)')
     mq.addEventListener('change', resize)
-    const changed = () => {
-      limit.current = 100
+    const changed = (event: HashChangeEvent) => {
       const next = route()
-      const leaveSettings = document.querySelector('.settings-shell') && next.page !== 'settings'
-      const commit = () => {
-        navigate(next)
-        warn('')
-        setSheet(null)
+      const previous = new URL(event.oldURL).hash
+      const returning = isUtility(route(previous).page)
+      if (isUtility(next.page) && !returning && !history.state?.returnTo) {
+        history.replaceState({ returnTo: previous || '#inbox' }, '')
       }
-      if (
-        leaveSettings &&
-        document.startViewTransition &&
-        !document.documentElement.classList.contains('less-motion') &&
-        !matchMedia('(prefers-reduced-motion: reduce)').matches
-      ) {
-        document.startViewTransition(() =>
-          flushSync(() => {
-            if (route().page === next.page && route().current === next.current) commit()
-          }),
-        )
-      } else commit()
+      if (!returning && !isUtility(next.page)) limit.current = 100
+      navigate(next)
+      warn('')
+      setSheet(null)
       if (location.hash === '#threads') showThreads()
-      else if (mq.matches) setOpen(false)
+      else if (mq.matches && !returning && !isUtility(next.page)) setOpen(false)
       void refresh()
     }
     window.addEventListener('hashchange', changed)
@@ -420,8 +504,18 @@ function App() {
     const keys = (e: KeyboardEvent) => {
       if (route().page === 'setup' || document.querySelector('dialog.orbit-confirm[open]')) return
       // The surface prompt is a modal window but not a sheet, so ask the document as well.
-      if (document.querySelector('dialog[open]') && sheet?.kind !== 'switch') return
-      if (!sheet && matches(e, 'sidebar') && page !== 'settings') {
+      if (document.querySelector('dialog[open]:not(.utility-layer)') && sheet?.kind !== 'switch') return
+      if (utility && !sheet) {
+        if (active.page === 'settings' && (matches(e, 'find') || matches(e, 'search'))) {
+          e.preventDefault()
+          window.dispatchEvent(new Event('orbit-search-settings'))
+        } else if (matches(e, 'settings')) {
+          e.preventDefault()
+          closeSettings()
+        }
+        return
+      }
+      if (!sheet && matches(e, 'sidebar')) {
         e.preventDefault()
         toggleSidebar()
         return
@@ -444,10 +538,7 @@ function App() {
       const find = matches(e, 'find')
       if (!sheet && (find || matches(e, 'search'))) {
         e.preventDefault()
-        if (find && page === 'settings') {
-          window.dispatchEvent(new Event('orbit-search-settings'))
-          return
-        }
+
         edit({ kind: 'search', thread: find && page === 'thread' ? current : undefined })
         return
       }
@@ -475,20 +566,12 @@ function App() {
       }
       if (matches(e, 'settings') && !sheet) {
         e.preventDefault()
-        if (page === 'settings') closeSettings()
-        else location.hash = 'settings'
+        go('settings')
         return
       }
       if (e.key === 'Escape' && !sheet) {
         if (document.querySelector('.provider-panel:popover-open')) return
-        if (
-          page === 'settings' &&
-          !(e.target instanceof Element && e.target.closest('input,textarea,select,[data-record-key]'))
-        ) {
-          e.preventDefault()
-          closeSettings()
-          return
-        }
+
         if (compact && open) toggleSidebar(false)
       }
       if (matches(e, 'switch')) {
@@ -503,7 +586,19 @@ function App() {
     }
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
-  }, [compact, open, sheet, page, current, state?.threads, state?.projects, state?.pages, state?.policy])
+  }, [
+    compact,
+    open,
+    sheet,
+    utility,
+    active.page,
+    page,
+    current,
+    state?.threads,
+    state?.projects,
+    state?.pages,
+    state?.policy,
+  ])
   useEffect(() => {
     if (
       current &&
@@ -574,17 +669,25 @@ function App() {
         go('thread', id)
       })
     } else setSheet(s)
-    if (compact) setOpen(false)
+    if (compact && !utility) setOpen(false)
   }
   function go(target: Page, id?: string, tool?: ToolTab) {
-    edit(null)
     const next = target + (id ? '/' + encodeURIComponent(id) : '') + (tool ? '/' + tool : '')
+    if (isUtility(target)) {
+      setSheet(null)
+      if (utility) {
+        history.replaceState(history.state, '', '#' + next)
+        navigate(route())
+        warn('')
+        return
+      }
+    } else edit(null)
     if (route().page === 'setup') location.replace('#' + next)
     else location.hash = next
   }
   function closeSettings() {
-    const prev = lastWorkspace.current
-    go(prev.page, prev.current, prev.tool)
+    if (history.state?.returnTo) history.back()
+    else location.replace('#inbox')
   }
   function focusSurface(target: 'project' | 'page' | 'thread' | 'inbox', id?: string, tool?: ToolTab) {
     // Focusing a neighboring surface is not a navigation: do not dismiss its just-opened sheet.
@@ -619,7 +722,15 @@ function App() {
       if (command.type === 'session.add' || command.type === 'project.session') drafts.current.add(result.id)
       return result.id as string
     } catch {
-      warn('결과를 확인하지 못했습니다. 다시 보내기 전에 작업 기록을 확인하세요.')
+      if (command.type === 'message.send') {
+        if (await confirmDelivery(command)) {
+          await refresh()
+          return command.request
+        }
+        warn(
+          '전송 여부를 확인하지 못했습니다. 입력한 내용은 그대로 두었습니다. 연결이 복구되면 대화 기록을 확인하세요.',
+        )
+      } else warn('결과를 확인하지 못했습니다. 다시 보내기 전에 작업 기록을 확인하세요.')
       return ''
     } finally {
       sending.current = false
@@ -663,21 +774,11 @@ function App() {
       }}
     >
       <Hints />
-      {(page === 'settings' || page === 'setup') && <ContextMenus />}
+      {page === 'setup' && <ContextMenus />}
       <UpdateManager>
         <Notifications connected={connected} />
         {page === 'setup' ? (
           <Setup connected={connected} />
-        ) : page === 'settings' ? (
-          <div
-            className="app settings-shell"
-            data-shell-card=""
-            style={{ '--activity-width': ACTIVITY_WIDTH + 'px' } as React.CSSProperties}
-          >
-            {!compact && <ActivityBar mode={mode} open={false} select={selectList} />}
-            <Body />
-            {sheet && <Forms sheet={sheet} key={sheet.kind} />}
-          </div>
         ) : (
           <div
             className={'app' + (open ? ' open' : ' collapsed') + (compact ? ' is-compact' : '')}
@@ -745,9 +846,10 @@ function App() {
                 {project ? <ProjectWorkspace /> : <Body />}
               </Workbench>
             </WorkspaceProvider>
-            {sheet && <Forms sheet={sheet} key={sheet.kind} />}
+            {!utility && sheet && <Forms sheet={sheet} key={sheet.kind} />}
           </div>
         )}
+        {utility && <UtilityLayer key={active.page} active={active} />}
       </UpdateManager>
     </Context.Provider>
   )

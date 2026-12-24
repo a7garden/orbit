@@ -63,14 +63,15 @@ export const browserInput = z.discriminatedUnion('action', [
 export type BrowserInput = z.infer<typeof browserInput>
 export type TabInfo = { title: string; url: string }
 export type BrowserState = { tabs: TabInfo[]; current: number; info?: string }
+const control = {
+  role: z.enum(['button', 'link', 'tab', 'checkbox', 'radio']),
+  name: z.string().min(1).max(256),
+}
 export const agentInput = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('open'), url: z.url({ protocol: /^https?$/ }).max(3500) }),
   z.strictObject({ action: z.literal('inspect') }),
-  z.strictObject({
-    action: z.literal('click'),
-    role: z.enum(['button', 'link']),
-    name: z.string().min(1).max(256),
-  }),
+  z.strictObject({ action: z.literal('click'), ...control }),
+  z.strictObject({ action: z.literal('wait'), ...control }),
   z.strictObject({ action: z.literal('scroll'), direction: z.enum(['up', 'down']) }),
 ])
 export type AgentInput = z.infer<typeof agentInput>

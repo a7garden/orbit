@@ -16,6 +16,57 @@ async function git(folder: string, args: string[]) {
   return stdout
 }
 
+export type FileDelta = {
+  path: string
+  area: 'index' | 'worktree' | 'new'
+  added: number | null
+  removed: number | null
+}
+
+// Only file names and counts, never patch content. --relative and the explicit
+// pathspec keep nested projects inside their own directory.
+export async function projectChanges(folder: string) {
+  const diff = (staged: boolean) =>
+    git(folder, [
+      'diff',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--no-renames',
+      '--relative',
+      '--numstat',
+      '-z',
+      ...(staged ? ['--cached'] : []),
+      '--',
+      '.',
+    ])
+  const [index, worktree, untracked] = await Promise.all([
+    diff(true),
+    diff(false),
+    git(folder, ['ls-files', '--others', '--exclude-standard', '-z', '--', '.']),
+  ])
+  const rows: FileDelta[] = []
+  const visible = (name: string) => name && name.split('/').every((part) => part && !part.startsWith('.'))
+  for (const [area, output] of [
+    ['index', index],
+    ['worktree', worktree],
+  ] as const) {
+    for (const record of output.split('\0')) {
+      const [added, removed, ...parts] = record.split('\t')
+      const path = parts.join('\t')
+      if (visible(path))
+        rows.push({
+          area,
+          path,
+          added: added === '-' ? null : Number(added),
+          removed: removed === '-' ? null : Number(removed),
+        })
+    }
+  }
+  for (const path of untracked.split('\0'))
+    if (visible(path)) rows.push({ area: 'new', path, added: null, removed: null })
+  return { rows: rows.slice(0, 500), truncated: rows.length > 500 }
+}
+
 // Null for an ordinary folder or when git is unavailable.
 export async function repoState(folder: string): Promise<RepoState | null> {
   try {

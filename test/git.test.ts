@@ -4,12 +4,32 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pruneWorktrees, repoState } from '../server/git.ts'
+import { projectChanges, pruneWorktrees, repoState } from '../server/git.ts'
 import { Workspace } from '../workspace.ts'
 import { Engine } from '../server/engine.ts'
 import { createAPI } from '../server/api.ts'
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'ignore' })
+
+test('project change list separates staged, working and new files inside a nested project', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'orbit-changes-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const folder = join(root, 'app')
+  mkdirSync(folder)
+  git(root, 'init', '-q')
+  writeFileSync(join(folder, 'example.txt'), 'old\n')
+  git(root, 'add', 'app')
+  writeFileSync(join(folder, 'example.txt'), 'new\n')
+  for (const file of ['private.txt', 'app/.env', 'app/new.txt']) writeFileSync(join(root, file), 'test')
+  assert.deepEqual(await projectChanges(folder), {
+    truncated: false,
+    rows: [
+      { area: 'index', path: 'example.txt', added: 1, removed: 0 },
+      { area: 'worktree', path: 'example.txt', added: 1, removed: 1 },
+      { area: 'new', path: 'new.txt', added: null, removed: null },
+    ],
+  })
+})
 
 test('repo state reports the branch, changed files and stale worktree records', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'orbit-git-'))

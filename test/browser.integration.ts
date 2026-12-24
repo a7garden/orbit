@@ -18,7 +18,7 @@ test(
     const server = createServer((req, res) => {
       res.setHeader('Content-Type', 'text/html')
       res.end(`<title>${req.url === '/next' ? 'Next' : 'Test'}</title><h1>Example</h1>
-      <button onclick="this.textContent='Done'">Start</button><input value="private">`)
+      <button onclick="this.textContent='Done'">Start</button><input value="private"><input type="password" value="secret"><input type="checkbox" aria-label="Show" value="private">`)
     })
     const sockets = new WebSocketServer({ server })
     const id = crypto.randomUUID()
@@ -91,10 +91,14 @@ test(
       labels: [
         { type: 'H1', name: 'Example' },
         { type: 'BUTTON', name: 'Start' },
+        { type: 'checkbox', name: 'Show', selected: false },
       ],
     })
     await browser.agent(id, { action: 'click', role: 'button', name: 'Start' })
     assert.match(JSON.stringify(await inspect()), /Done/)
+    await browser.agent(id, { action: 'wait', role: 'button', name: 'Done' })
+    await browser.agent(id, { action: 'click', role: 'checkbox', name: 'Show' })
+    assert.match(JSON.stringify(await inspect()), /"selected":true/)
     blocked.add(origin)
     await assert.rejects(browser.agent(id, { action: 'open', url: origin + '/next' }))
     await denied()

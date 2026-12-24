@@ -330,9 +330,18 @@ class Space {
       }
     } else if (input.action === 'scroll') {
       await page.mouse.wheel(0, input.direction === 'up' ? -500 : 500)
-    } else if (input.action === 'click') {
+    } else if (input.action === 'click' || input.action === 'wait') {
       // Strict match; never guess among multiple controls.
       const locator = page.getByRole(input.role, { name: input.name, exact: true })
+      if (input.action === 'wait') {
+        try {
+          await locator.waitFor({ state: 'visible', timeout: 3000 })
+        } catch {
+          throw new InputError('3초 안에 일치하는 컨트롤 하나를 찾지 못했습니다.')
+        }
+        check()
+        return { ok: true }
+      }
       if ((await locator.count()) !== 1 || !(await locator.isVisible()))
         throw new InputError('일치하는 컨트롤이 하나가 아닙니다.')
       // Pin this element instead of retrying the selector in a replacement document.
@@ -344,16 +353,38 @@ class Space {
         await element.dispose()
       }
     } else {
-      // Do not include inputs, storage or session state. Only return visible labels.
-      const labels = await page.locator('h1,h2,h3,button,a,[role=button],[role=link]').evaluateAll((nodes) =>
-        nodes
-          .filter((el) => el.getClientRects().length > 0)
-          .slice(0, 100)
-          .map((el) => ({
-            type: el.getAttribute('role') || el.tagName,
-            name: (el.getAttribute('aria-label') || (el as HTMLElement).innerText || '').trim().slice(0, 200),
-          })),
-      )
+      // Read labels, never form values. Native choices without a label are
+      // omitted: guessing from a value could expose personal data.
+      const labels = await page
+        .locator(
+          'h1,h2,h3,button,a,[role=button],[role=link],[role=tab],[role=checkbox],[role=radio],input[type=checkbox],input[type=radio]',
+        )
+        .evaluateAll((nodes) =>
+          nodes
+            .filter(
+              (el) =>
+                el.getClientRects().length > 0 &&
+                getComputedStyle(el).visibility === 'visible' &&
+                !el.closest('[aria-hidden=true], [inert]'),
+            )
+            .slice(0, 100)
+            .flatMap((el) => {
+              if (el instanceof HTMLInputElement && !['checkbox', 'radio'].includes(el.type)) return []
+              const native = el instanceof HTMLInputElement ? el : null
+              const type = el.getAttribute('role') || native?.type || el.tagName
+              const name = (
+                el.getAttribute('aria-label') ||
+                (native ? native.labels?.[0]?.innerText : (el as HTMLElement).innerText) ||
+                ''
+              )
+                .trim()
+                .slice(0, 200)
+              if (!name && native) return []
+              const selected =
+                native?.checked ?? el.getAttribute(type === 'tab' ? 'aria-selected' : 'aria-checked')
+              return [{ type, name, ...(selected === null ? {} : { selected }) }]
+            }),
+        )
       check()
       return { labels }
     }
@@ -448,7 +479,7 @@ export class BrowserManager {
         id +
         ' open <HTTP(S) URL>',
       'open은 현재 대화에서 새 탭을 엽니다. 연결된 페이지에서는 open <URL> 대신 inspect를 사용해 제목과 컨트롤을 확인하세요.',
-      'inspect 대신 scroll up, scroll down, click button <이름>, click link <이름>을 사용할 수 있습니다.',
+      'scroll up, scroll down, click <역할> <이름>, wait <역할> <이름>을 사용할 수 있습니다. 역할은 button, link, tab, checkbox, radio입니다. wait는 3초간 표시를 기다립니다.',
       '전송, 게시, 결제나 계정 변경은 별도의 명시적 승인 없이 하지 마세요.',
     ].join('\n')
   }

@@ -24,6 +24,7 @@ type Slots = {
   app: ProjectApp
   socket: (context: {
     ws: import('ws').WebSocket
+    lease?: import('./terminal-lease.ts').TerminalLease
     id: string
     port: number
     manualOnly: boolean

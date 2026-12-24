@@ -167,7 +167,7 @@ export function ErrorNote() {
 
 // A press on ::backdrop is reported by the dialog itself, as are one on its border and a drag that
 // began inside it. Only a press that starts and ends outside the box dismisses the window.
-function outside(e: MouseEvent<HTMLDialogElement>) {
+export function outside(e: MouseEvent<HTMLDialogElement>) {
   if (e.target !== e.currentTarget) return false
   const box = e.currentTarget.getBoundingClientRect()
   return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom

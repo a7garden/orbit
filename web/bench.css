@@ -965,6 +965,28 @@ aside.dock-shell.is-resizing {
   min-height: 30px;
   font-size: 12px;
 }
+.git-changes {
+  padding: 6px 10px;
+}
+.git-changes h3 {
+  margin: 14px 4px 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.git-changes .file-entry {
+  display: flex;
+  gap: 6px;
+  padding: 2px 0;
+}
+.git-changes .file-entry button.truncate {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.git-changes code {
+  white-space: nowrap;
+  font-size: 11px;
+}
 .folder-panel {
   display: flex;
   flex-direction: column;

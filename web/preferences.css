@@ -27,8 +27,67 @@
 /* =========================================================
    Orca-Inspired Full-Workspace Settings Shell & Card System
    ========================================================= */
-.settings-shell {
+dialog.utility-layer {
+  width: min(1024px, 94vw);
+  max-height: 90dvh;
+  margin: auto;
+  container-type: inline-size;
+}
+dialog.utility-layer .settings-page-head {
+  display: block;
+}
+@container (max-width: 540px) {
+  .settings-group-head:has(button) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+dialog.utility-layer header:not(.settings-topbar) {
+  position: static;
+  padding: 0;
+  background: transparent;
+}
+dialog.utility-layer > .error {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--bg);
+}
+dialog.activity-shell {
+  height: min(740px, 88dvh);
+  overflow: auto;
+}
+dialog.activity-shell > .icon {
+  position: sticky;
+  top: 10px;
+  float: right;
+  margin: 10px 12px 0 0;
+  z-index: 4;
+  background: var(--bg);
+}
+dialog.activity-shell .page {
+  padding: 42px clamp(18px, 5cqw, 58px) 60px;
+}
+dialog.settings-shell {
+  height: min(760px, 90dvh);
+  max-height: none;
+  overflow: hidden;
+  margin: auto;
   background: var(--rail);
+  container-type: inline-size;
+}
+dialog.settings-shell[open] .settings-layout {
+  animation: none;
+}
+dialog.settings-shell .settings-topbar {
+  padding: 0 12px 0 18px;
+}
+@media (max-width: 720px) {
+  dialog.settings-shell {
+    width: calc(100vw - 16px);
+    height: calc(100dvh - 32px);
+    border-radius: 12px;
+  }
 }
 .settings-layout {
   width: 100%;
@@ -61,9 +120,7 @@ aside.settings-nav {
   border-right: 0;
   padding: 6px 10px 8px 12px;
 }
-.native aside.settings-nav {
-  padding-top: 38px;
-}
+
 .settings-back-bar {
   height: 36px;
   flex: none;
@@ -71,9 +128,17 @@ aside.settings-nav {
   align-items: center;
   margin-bottom: 4px;
 }
-.settings-back-btn svg:first-child {
-  width: 15px;
-  height: 15px;
+.settings-back-bar {
+  justify-content: space-between;
+  padding-inline: 8px 2px;
+}
+.settings-back-bar > button {
+  display: none;
+}
+@container (max-width:660px) {
+  .settings-back-bar > button {
+    display: inline-flex;
+  }
 }
 
 .settings-search-wrap {

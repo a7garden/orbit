@@ -339,6 +339,14 @@ dialog:has(.project-settings) {
 .app-answer .hint {
   margin: 8px 0 12px;
 }
+.app-answer .inline-records {
+  margin-top: 12px;
+  max-height: min(60dvh, 560px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--line);
+  padding: 12px 2px 2px;
+}
 .app-answer .record-editor {
   max-width: 100%;
 }

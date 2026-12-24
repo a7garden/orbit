@@ -5,6 +5,7 @@ import { Check, Choice, Group, NavRow, Row, Segmented, Toggle, useHost } from '.
 import { EngineFields } from '../../web/engines.tsx'
 import { useOrbit } from '../../web/ui.tsx'
 import { AgentPreferences, usePi } from '../../web/pi-controls.tsx'
+import { PiAccounts } from './pi-accounts.tsx'
 import { active, codingTools, type CodingTool, type Thread } from '../../shared/model.ts'
 import {
   engines,
@@ -426,7 +427,9 @@ export function PiOptions() {
       : problem
         ? '모델 목록을 읽지 못했습니다.'
         : data
-          ? 'Pi 기본값 · ' + (data.defaultModel || '미지정') + ' · 추론 ' + data.thinking
+          ? !data.models.length
+            ? '사용 가능한 모델이 없습니다. Pi 계정에 로그인하거나 호스트의 제공자 설정을 확인하세요.'
+            : 'Pi 기본값 · ' + (data.defaultModel || '미지정') + ' · 추론 ' + data.thinking
           : '모델 확인 중…'
 
   return (
@@ -449,6 +452,7 @@ export function PiOptions() {
           onClick={() => go('usage')}
         />
       </Group>
+      {state.mode === 'pi' && <PiAccounts reload={reload} />}
       <Scope topic="agent" />
       <AgentPreferences />
     </>

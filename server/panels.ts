@@ -8,6 +8,7 @@ import type { BrowserManager } from './browser.ts'
 import type { Server } from 'node:http'
 import { WebSocketServer } from 'ws'
 import type { Workspace } from '../workspace.ts'
+import { TerminalLease } from './terminal-lease.ts'
 import { serverHost } from './thing-host.ts'
 
 export function attachPanels(
@@ -22,6 +23,7 @@ export function attachPanels(
 ) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 })
   let terminals = 0
+  const leases = new Map<string, TerminalLease>()
   const authority = '127.0.0.1:' + port
   server.on('upgrade', async (req, socket, head) => {
     const parsed = /^\/api\/([a-z][a-z0-9-]*)\/([\da-f-]{36})(\?(?:shell|agent=([a-z]+)))?$/.exec(
@@ -91,23 +93,45 @@ export function attachPanels(
     }
     sockets.handleUpgrade(req, socket, head, (ws) => {
       ws.on('error', () => ws.terminate())
+      // Only after the normal origin, policy, engine, and folder checks. A
+      // resume must never silently spawn a new shell or attach to another tab.
+      const protocol = /^orbit-pty-(start|resume)-([a-f0-9-]{36})$/.exec(ws.protocol)
+      let lease: TerminalLease | undefined
+      if (protocol) {
+        if (!shellFolder || parsed[1] !== 'console') return ws.close(1008)
+        const [, action, key] = protocol
+        const scope = JSON.stringify([id, shellFolder, agentArgv])
+        if (action === 'resume') {
+          if (!leases.get(key)?.attach(scope, ws)) ws.close(1008)
+          return
+        }
+        if (leases.has(key)) return ws.close(1008)
+        if (terminals >= db.policy().terminalLimit) return ws.close(1013, 'terminal limit')
+        lease = new TerminalLease(scope, ws)
+        leases.set(key, lease)
+        lease.once('close', () => leases.delete(key))
+      }
+      const lifetime = lease ?? ws
       if (parsed[1] === 'console') {
         if (terminals >= db.policy().terminalLimit) return ws.close(1013, 'terminal limit')
         terminals++
-        ws.once('close', () => {
+        lifetime.once('close', () => {
           terminals--
         })
       }
       if (deployment) {
         deployment.panels++
-        ws.once('close', () => {
+        lifetime.once('close', () => {
           deployment.panels--
         })
       }
-      void attach({ ws, id, port, manualOnly, browser, shellFolder, agentArgv }).catch(() => ws.close(1011))
+      void attach({ ws, lease, id, port, manualOnly, browser, shellFolder, agentArgv }).catch(() =>
+        lifetime.close(1011),
+      )
     })
   })
   return () => {
+    for (const lease of leases.values()) lease.close(1001)
     for (const ws of sockets.clients) ws.terminate()
     sockets.close()
   }

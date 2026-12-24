@@ -14,6 +14,7 @@ import type { ThingItems } from '../../shared/thing.ts'
 import type { Links } from './values.ts'
 import { definitions, pluginPackage, type PluginPackage } from './contract.ts'
 import { Editor } from './editor.tsx'
+import { InlineRecords } from '../work-pages/pages.tsx'
 
 export function AppAnswer({
   text,
@@ -30,6 +31,7 @@ export function AppAnswer({
   activity?: import('../../shared/model.ts').ToolSummary
   allow: boolean
 }) {
+  const [expanded, expand] = useState<string>()
   const { state, go } = useOrbit()
   const result = useMemo(
     () => (allow ? appProposal(text, thread.project, !!thread.main) : undefined),
@@ -49,7 +51,20 @@ export function AppAnswer({
         <small>{draft.project} · 프로젝트 앱</small>
         <b>{draft.manifest.name}</b>
         {page ? (
-          <button onClick={() => go('page', page.id)}>{page.name} 열기</button>
+          <>
+            <div className="actions">
+              <button
+                aria-expanded={expanded === page.id}
+                onClick={() => expand(expanded === page.id ? undefined : page.id)}
+              >
+                {expanded === page.id ? '앱 접기' : '여기서 사용'}
+              </button>
+              <button className="plain" onClick={() => go('page', page.id)}>
+                작업 탭에서 열기
+              </button>
+            </div>
+            {expanded === page.id && <InlineRecords key={page.id} page={page} />}
+          </>
         ) : (
           <PackagePreview project={draft.project} proposal={draft} />
         )}
@@ -327,7 +342,7 @@ export function PackagePreview({
                 if (id) {
                   installed?.()
                   if (!sample.current) {
-                    go('page', id)
+                    if (!proposal) go('page', id)
                     return
                   }
                   notify(sample.pkg.name + ' 업데이트 완료.')
@@ -337,7 +352,7 @@ export function PackagePreview({
                 }
               }}
             >
-              {project}에 {sample.current ? '업데이트' : '추가하고 열기'}
+              {project}에 {sample.current ? '업데이트' : proposal ? '추가' : '추가하고 열기'}
             </button>
             {sample.pkg.version <= sample.latest && (
               <p role="status">

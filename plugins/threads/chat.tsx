@@ -83,6 +83,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
   const [reading, setReading] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [notice, setNotice] = useState('')
+  const [posting, setPosting] = useState(false)
   const request = useRef(drafts.get(t.id)?.request ?? crypto.randomUUID())
   useLayoutEffect(() => {
     if (draft || files.length || nativeApp)
@@ -342,6 +343,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
         setEncoding(false)
       }
     }
+    setPosting(true)
     const id = await execute({
       type: 'message.send',
       thread: t.id,
@@ -350,7 +352,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
       request: sent,
       images: images.length ? images : undefined,
       nativeApp: nativeApp?.trim(),
-    })
+    }).finally(() => setPosting(false))
     if (id) {
       if (drafts.get(t.id)?.request === sent) {
         drafts.delete(t.id)
@@ -794,9 +796,11 @@ export function Chat({ thread: t }: { thread: Thread }) {
               ))}
             </div>
           )}
-          {(notice || problem || reading || encoding) && (
+          {(posting || notice || problem || reading || encoding) && (
             <div className="composer-notice" role="status">
-              {problem || notice || (encoding ? '이미지 준비 중…' : '파일을 읽는 중…')}
+              {posting
+                ? '전송 확인 중…'
+                : problem || notice || (encoding ? '이미지 준비 중…' : '파일을 읽는 중…')}
               {notice && !problem && (
                 <button className="plain" onClick={() => setNotice('')}>
                   닫기

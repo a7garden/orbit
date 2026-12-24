@@ -21,7 +21,7 @@ export function shellEnvironment(env: NodeJS.ProcessEnv) {
 }
 
 export async function attachConsole(
-  ws: WebSocket,
+  ws: WebSocket | import('../../server/terminal-lease.ts').TerminalLease,
   thread: string,
   port: number,
   shellFolder?: string,

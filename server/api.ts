@@ -16,7 +16,8 @@ import { allowOrigin } from './access.ts'
 import { importedStyles, terminalProfiles } from './terminal-style.ts'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { bodyLimit } from 'hono/body-limit'
-import { streamSSE } from 'hono/streaming'
+import { stream, streamSSE } from 'hono/streaming'
+import { deviceInteraction, loginProvider, piLoginRuntime } from './pi-login.ts'
 import type { BrowserManager } from './browser.ts'
 import { agentInput } from '../shared/browser.ts'
 import { mcpRequest, changeConnector, connectors, inspectConnector } from './connections.ts'
@@ -213,6 +214,67 @@ export function createAPI(
     return c.json({ enabled })
   })
   app.get('/api/terminal/styles', async (c) => c.json(await importedStyles()))
+  // Only built-in Pi device flows on a direct local connection. Never pass
+  // credentials, provider errors or user-supplied redirect URLs to the web app.
+  const localLogin = (headers: Headers, write = false) =>
+    !!shellAccess &&
+    !tailnet &&
+    !cloud &&
+    engine.mode === 'pi' &&
+    allowOrigin(authority, headers, undefined, write)
+  let authenticating = false
+  app.get('/api/pi/accounts', async (c) => {
+    if (!localLogin(c.req.raw.headers)) return c.json({ error: 'local only' }, 403)
+    try {
+      const runtime = await piLoginRuntime()
+      try {
+        return c.json({
+          configured: (await runtime.listCredentials()).map((item) => item.providerId).filter(loginProvider),
+        })
+      } finally {
+        await runtime.dispose()
+      }
+    } catch {
+      return c.json({ error: 'unavailable' }, 503)
+    }
+  })
+  app.post('/api/pi/login/:provider', (c) => {
+    const id = c.req.param('provider')
+    if (
+      !localLogin(c.req.raw.headers, true) ||
+      !loginProvider(id) ||
+      c.req.header('X-Orbit-Confirm') !== 'login-' + id
+    )
+      return c.json({ error: 'local only' }, 403)
+    if (authenticating) return c.json({ error: 'busy' }, 409)
+    authenticating = true
+    c.header('Content-Type', 'application/x-ndjson')
+    return stream(c, async (output) => {
+      const controller = new AbortController()
+      output.onAbort(() => controller.abort())
+      const signal = AbortSignal.any([controller.signal, c.req.raw.signal, AbortSignal.timeout(600000)])
+      try {
+        const runtime = await piLoginRuntime()
+        try {
+          signal.throwIfAborted()
+          await runtime.login(
+            id,
+            'oauth',
+            deviceInteraction(id, signal, (challenge) => {
+              void output.writeln(JSON.stringify(challenge)).catch(() => controller.abort())
+            }),
+          )
+        } finally {
+          await runtime.dispose()
+        }
+        if (!signal.aborted) await output.writeln('{"done":true}')
+      } catch {
+        if (!controller.signal.aborted) await output.writeln('{"failed":true}').catch(() => {})
+      } finally {
+        authenticating = false
+      }
+    })
+  })
   app.get('/api/pi', async (c) => c.json(await engine.catalog(c.req.query('refresh') === '1')))
   app.get('/api/progress/:id', (c) => {
     const stream = engine.progress(c.req.param('id'), c.req.header('X-Orbit-Progress') === 'append')
@@ -234,6 +296,11 @@ export function createAPI(
     return c.json({ branch: null })
   })
   app.get('/api/project-git', async (c) => c.json(await engine.repo(c.req.query('id') ?? '')))
+  app.get('/api/project-changes',async c=>{
+    if(!shellAccess || cloud || tailnet || !allowOrigin(authority,c.req.raw.headers))return c.json({error:'local only'},403)
+    try {return c.json(await engine.changes(c.req.query('id')??''))}
+    catch {return c.json({error:'Git 변경 내역을 읽지 못했습니다.'},400)}
+  })
   app.get('/api/folder', async (c) =>
     c.json(await engine.folder(c.req.query('id') ?? '', c.req.query('path') ?? '')),
   )

@@ -209,7 +209,27 @@ test(
               ]
                 .map((value) => JSON.stringify(value))
                 .join('\n')
-            : id + ' 답변'
+            : id === 'codex'
+              ? [
+                  {
+                    type: 'item.started',
+                    item: { id: 'cmd', type: 'command_execution', command: 'not public' },
+                  },
+                  {
+                    type: 'item.completed',
+                    item: {
+                      id: 'cmd',
+                      type: 'command_execution',
+                      exit_code: 0,
+                      aggregated_output: 'not public',
+                    },
+                  },
+                  { type: 'item.completed', item: { type: 'agent_message', text: 'codex 답변' } },
+                  { type: 'turn.completed' },
+                ]
+                  .map((value) => JSON.stringify(value))
+                  .join('\n')
+              : id + ' 답변'
         writeFileSync(
           join(bin, name),
           `#!/bin/sh\n/bin/cat >/dev/null\nprintf '%s' '${output}'\nprintf "not public" >&2\n`,
@@ -231,8 +251,10 @@ test(
         assert.equal(db.run(request).result, id + ' 답변')
         const last = JSON.parse(data.trim().split('\n').at(-1)!)
         assert.equal(last.text, id + ' 답변')
-        if (id === 'claude') {
-          assert.deepEqual(last.calls, [{ sequence: 1, name: 'Read', state: 'ended' }])
+        if (id === 'claude' || id === 'codex') {
+          assert.deepEqual(last.calls, [
+            { sequence: 1, name: id === 'claude' ? 'Read' : 'shell', state: 'ended' },
+          ])
           const saved = db.view('pi').runs.find((r) => r.id === request)?.activity
           assert.deepEqual(saved, { actions: 1, calls: last.calls })
         }
@@ -270,9 +292,12 @@ test(
       true,
     )
     const host = '127.0.0.1:' + address.port
-    const socket = new WebSocket('ws://' + host + '/api/console/' + thread + '?shell', {
-      origin: 'http://' + host,
-    })
+    const token = crypto.randomUUID()
+    const connect = (action: string, key = token) =>
+      new WebSocket('ws://' + host + '/api/console/' + thread + '?shell', 'orbit-pty-' + action + '-' + key, {
+        origin: 'http://' + host,
+      })
+    const socket = connect('start')
     t.after(() => {
       socket.terminate()
       stop()
@@ -290,6 +315,30 @@ test(
       socket.on('error', reject)
       socket.on('close', () => reject(Error('shell closed before profile was loaded')))
     })
+    // A duplicate client must not take over or spawn another PTY.
+    assert.equal((await once(connect('resume'), 'close'))[0], 1008)
+    const ready = once(socket, 'message')
+    socket.send(Buffer.from('export ORBIT_TEST_CONTINUITY=alive\r'))
+    await ready
+    socket.terminate()
+    await once(socket, 'close')
+    assert.equal((await once(connect('resume', crypto.randomUUID()), 'close'))[0], 1008)
+    const resumed = connect('resume')
+    t.after(() => resumed.terminate())
+    await once(resumed, 'open')
+    const response = new Promise<void>((resolve, reject) => {
+      let output = ''
+      resumed.on('message', (data) => {
+        output += String(data)
+        if (output.includes('still-alive')) resolve()
+      })
+      resumed.on('close', () => reject(Error('PTY did not resume')))
+    })
+    resumed.send(Buffer.from('print "still-$ORBIT_TEST_CONTINUITY"\r'))
+    await response
+    resumed.close(1000)
+    await once(resumed, 'close')
+    assert.equal((await once(connect('resume'), 'close'))[0], 1008)
   },
 )
 

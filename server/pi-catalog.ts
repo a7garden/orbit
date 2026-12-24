@@ -44,7 +44,10 @@ export function catalogFrom(state: {
   return {
     models,
     commands,
-    defaultModel: state?.model ? state.model.provider + '/' + state.model.id : '',
+    defaultModel:
+      state.model && (state.model.provider !== 'unknown' || state.model.id !== 'unknown')
+        ? state.model.provider + '/' + state.model.id
+        : '',
     thinking: String(state?.thinkingLevel ?? '').slice(0, 24),
   }
 }

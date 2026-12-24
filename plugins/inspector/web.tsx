@@ -24,6 +24,8 @@ import { ThreadTools } from '../threads/chat.tsx'
 import { CopyText } from '../../web/reply.tsx'
 import { Phase } from '../activity/operations.tsx'
 import { takeFile } from '../../web/links.tsx'
+import { GitCompare } from 'lucide-react'
+import { Changes } from './changes.tsx'
 import type { WebFacet, Target } from '../../web/host.ts'
 
 import { members, trail } from '../projects/groups.ts'
@@ -338,6 +340,8 @@ function Activity({ thread, project }: Target) {
 }
 
 function Files({ project }: { project: Project }) {
+  const { state } = useOrbit()
+  const [showChanges, toggleChanges] = useState(false)
   const [path, set] = useState<string[]>([])
   const [list, load] = useState<FileListView>()
   const [rev, reload] = useState(0)
@@ -351,6 +355,7 @@ function Files({ project }: { project: Project }) {
     const open = () => {
       const file = takeFile(project.id)
       if (file) {
+        toggleChanges(false)
         set(file.slice(0, -1))
         selectFile(file.at(-1) ?? '')
       }
@@ -386,6 +391,32 @@ function Files({ project }: { project: Project }) {
 
   const q = filter.trim().toLowerCase()
   const entries = q ? list?.entries.filter((e) => e.name.toLowerCase().includes(q)) : list?.entries
+  if (showChanges)
+    return (
+      <div className="folder-panel">
+        <header className="folder-toolbar">
+          <Icon label="파일 목록으로 돌아가기" onClick={() => toggleChanges(false)}>
+            <ChevronLeft />
+          </Icon>
+          <b className="truncate">Git 변경사항</b>
+          <Icon label="변경사항 새로고침" onClick={() => reload((n) => n + 1)}>
+            <RefreshCw />
+          </Icon>
+        </header>
+        <div className="folder-entries">
+          <Changes
+            project={project.id}
+            revision={rev}
+            open={(relative) => {
+              const segments = relative.split('/')
+              selectFile(segments.pop()!)
+              set(segments)
+              toggleChanges(false)
+            }}
+          />
+        </div>
+      </div>
+    )
   const filterVisible = showFilter || !!filter || (list?.entries.length ?? 0) > 12
 
   return (
@@ -417,6 +448,11 @@ function Files({ project }: { project: Project }) {
             </span>
           ))}
         </nav>
+        {(state.tools?.localShell || state.tools?.canEnableShell) && (
+          <Icon label="Git 변경사항" onClick={() => toggleChanges(true)}>
+            <GitCompare />
+          </Icon>
+        )}
         <Icon
           label="파일 필터"
           aria-pressed={showFilter || !!filter}

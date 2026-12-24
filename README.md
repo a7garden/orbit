@@ -23,6 +23,7 @@ Open a project once. Keep its conversations, terminals, browser tabs and boards 
 Point Orbit at a folder you already use. Ask one agent to investigate a bug and another to plan the next release. Each conversation has its own history. Both see the same files: Orbit doesn’t move your project or create a Git worktree for each chat. Coordinate edits when agents work on the same files.
 
 - **Switch between chat and terminal.** The built-in Orbit agent uses the same Pi session in both. External CLIs such as Claude Code and Codex keep their own history.
+- **Keep your place.** Settings, history, automations and usage open over the current workspace. Close the panel to return to the same conversation, terminal or browser tab.
 - **Review work before it runs.** Give a recurring task to a bot, choose whether it needs approval, and review pending requests in the inbox.
 - **Keep the result in the project.** Turn a checklist into a board, reopen a browser tab, or build a small [project app](docs/app-platform.md) from a [working example](examples/tally.orbit.json).
 
@@ -55,6 +56,8 @@ Use **Node.js 26.15.x** and npm. Open [localhost on port 47822](http://127.0.0.1
 | **Local web** | Run `npm start -- --pi` and open [127.0.0.1:47821](http://127.0.0.1:47821/). Use plain `npm start` to manage the workspace without running agents. |
 
 For real conversations, configure [Pi](https://github.com/earendil-works/pi/tree/main/packages/coding-agent) or sign in to a supported CLI on the host. Chrome is optional for browser tabs; [Cua Driver](https://cua.ai/docs/cua-driver) is optional for native app control.
+
+On a local-only Pi host, **Settings → Pi and models** offers device-code sign-in for ChatGPT (Codex) and GitHub Copilot. This changes the host’s shared Pi login, not an external CLI account.
 
 > [!IMPORTANT]
 > Orbit stores its database and sessions under `~/.orbit`. Local storage doesn’t make model requests offline: your chosen provider receives the content needed for each request. The project shell runs with your user permissions, independently of bot approvals. Use trusted folders and keep the local port off the public internet.
