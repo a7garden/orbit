@@ -224,7 +224,7 @@ export function createAPI(
     }
     return c.json({ branch: null })
   })
-  app.get('/api/project-git', (c) => c.json(engine.repo(c.req.query('id') ?? '')))
+  app.get('/api/project-git', async (c) => c.json(await engine.repo(c.req.query('id') ?? '')))
   app.get('/api/folder', async (c) =>
     c.json(await engine.folder(c.req.query('id') ?? '', c.req.query('path') ?? '')),
   )

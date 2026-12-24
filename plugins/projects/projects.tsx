@@ -4,7 +4,7 @@ import { ProjectActivity } from './events.tsx'
 import { ProjectPages, ProjectTools } from '../work-pages/pages.tsx'
 import { PackagePreview } from '../records/preview.tsx'
 import { ProjectMark } from '../../web/marks.tsx'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import {
   ChevronRight,
   Folder,
@@ -119,29 +119,32 @@ function RepoState({ project: p }: { project: Project }) {
     void read()
   }, [p.id, p.folder, phases])
   if (repo === undefined) return null
+  const items: ReactNode[] = []
+  if (repo?.branch) items.push(<b key="branch">{repo.branch}</b>)
+  if (repo) items.push(<span key="changed">변경 {repo.changed}</span>)
+  items.push(<span key="running">실행 중 대화 {running}</span>)
+  if (repo && repo.stale > 0)
+    items.push(
+      <span key="stale">사라진 워크트리 {repo.stale}</span>,
+      <button
+        key="prune"
+        className="plain"
+        disabled={busy}
+        onClick={async () => {
+          if (await execute({ type: 'project.prune', id: p.id })) await read()
+        }}
+      >
+        기록 치우기
+      </button>,
+    )
   return (
     <p className="repo-state">
-      {repo && (
-        <>
-          {repo.branch && <b>{repo.branch}</b>}
-          <span>변경 {repo.changed}</span>
-        </>
-      )}
-      <span>실행 중 대화 {running}</span>
-      {repo && repo.stale > 0 && (
-        <>
-          <span>사라진 워크트리 {repo.stale}</span>
-          <button
-            className="plain"
-            disabled={busy}
-            onClick={async () => {
-              if (await execute({ type: 'project.prune', id: p.id })) await read()
-            }}
-          >
-            기록 치우기
-          </button>
-        </>
-      )}
+      {items.map((item, i) => (
+        <Fragment key={i}>
+          {i > 0 && <i>·</i>}
+          {item}
+        </Fragment>
+      ))}
     </p>
   )
 }
