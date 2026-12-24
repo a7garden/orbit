@@ -8,7 +8,7 @@ import { Dialog, Icon, useOrbit } from './ui.tsx'
 import { useWindowTabs } from './workspace.tsx'
 import { RoomUsage } from './rooms.tsx'
 import type { Thread } from '../shared/model.ts'
-import { modelContext, thinkingName, type PiCatalog } from '../shared/pi.ts'
+import { modelContext, thinkingName, type PiCatalog, type Thinking } from '../shared/pi.ts'
 
 const catalogChange = new EventTarget()
 let cached: PiCatalog | undefined
@@ -49,25 +49,28 @@ export function usePi() {
   return { data, problem, busy, reload: () => void fetchList(true) }
 }
 
-function ThinkingSlider({ thread, current }: { thread: Thread; current: ReturnType<typeof modelContext> }) {
-  const { busy, execute } = useOrbit()
-  const [drag, preview] = useState<number | null>(null)
+function ThinkingSlider({
+  current,
+  change,
+}: {
+  current: ReturnType<typeof modelContext>
+  change: (thinking: Thinking | null) => void
+}) {
+  const { busy } = useOrbit()
   const { levels, level, selected } = current
   if (levels.length < 2) return null
-  const active = level ? levels.indexOf(level) : -1
-  const index = drag ?? active
+  const index = level ? levels.indexOf(level) : -1
   const label = thinkingName[levels[index]] ?? '기본'
-  function save(next: number) {
-    preview(null)
-    const thinking = levels[next] ?? null
-    if (thinking !== selected)
-      void execute({ type: 'model.pick', id: thread.id, model: thread.model ?? null, thinking })
-  }
+  // The thumb travels between its two inset centers, not edge to edge.
+  const fraction = Math.max(0, index) / (levels.length - 1)
   return (
     <div className="model-reasoning">
       <b>{label}</b>
       <div className="reasoning-track">
-        <div aria-hidden="true">
+        <div
+          aria-hidden="true"
+          style={{ backgroundSize: `calc(${fraction * 100}% + ${11 - 22 * fraction}px) 100%` }}
+        >
           {levels.map((value, i) => (
             <i key={value} data-filled={i <= index} />
           ))}
@@ -80,23 +83,13 @@ function ThinkingSlider({ thread, current }: { thread: Thread; current: ReturnTy
           min={0}
           max={levels.length - 1}
           value={Math.max(index, 0)}
-          onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId)
-            preview(index)
-          }}
-          onChange={(e) => {
-            const next = e.currentTarget.valueAsNumber
-            if (drag === null) save(next)
-            else preview(next)
-          }}
-          onPointerUp={(e) => save(e.currentTarget.valueAsNumber)}
-          onPointerCancel={() => preview(null)}
+          onChange={(e) => change(levels[e.currentTarget.valueAsNumber])}
         />
       </div>
       <button
         className="plain"
         disabled={busy || !selected}
-        onClick={() => save(-1)}
+        onClick={() => change(null)}
         aria-label="추론 강도 기본값으로 복원"
       >
         기본
@@ -109,19 +102,28 @@ export function ModelDialog({ thread: initial }: { thread: Thread }) {
   const { data, problem, busy, reload } = usePi()
   const { state, execute, busy: saving } = useOrbit()
   const thread = state.threads.find((t) => t.id === initial.id) ?? initial
-  const current = modelContext(data, forThread(state, thread).model, undefined, thread.thinking)
+  const [draft, setDraft] = useState<Pick<Thread, 'model' | 'thinking'> | null>(null)
+  const { model, thinking } = draft ?? thread
+  const current = modelContext(data, forThread(state, { ...thread, model }).model, undefined, thinking)
   const inherited = forThread(state, { ...thread, model: null }).model
   const [query, set] = useState('')
   const options =
     data?.models.filter((m) => (m.key + ' ' + m.name).toLowerCase().includes(query.trim().toLowerCase())) ??
     []
-  const save = async (model: string | null) => {
+  function choose(next: string | null) {
     const effective = (key?: string | null) => key || inherited || data?.defaultModel
-    const thinking = effective(model) === effective(thread.model) ? thread.thinking : null
-    await execute({ type: 'model.pick', id: thread.id, model, thinking })
+    setDraft({ model: next, thinking: effective(next) === effective(model) ? thinking : null })
+  }
+  async function apply() {
+    if (
+      !draft ||
+      ((model ?? null) === (thread.model ?? null) && (thinking ?? null) === (thread.thinking ?? null))
+    )
+      return true
+    return !!(await execute({ type: 'model.pick', id: thread.id, model: model ?? null, thinking }))
   }
   return (
-    <Dialog title="모델 선택">
+    <Dialog title="모델 선택" beforeClose={apply}>
       <div className="model-filter">
         <Search aria-hidden="true" />
         <input
@@ -137,38 +139,33 @@ export function ModelDialog({ thread: initial }: { thread: Thread }) {
         </Icon>
       </div>
       <div className="model-list">
-        <button
-          className="plain"
-          aria-pressed={!thread.model}
-          disabled={saving}
-          onClick={() => void save(null)}
-        >
+        <button className="plain" aria-pressed={!model} disabled={saving} onClick={() => choose(null)}>
           <div>
             <b>상위 설정 따르기</b>
             <small>{inherited || data?.defaultModel || 'Pi 기본 모델'}</small>
           </div>
-          {!thread.model && <Check />}
+          {!model && <Check />}
         </button>
         {options.map((m) => (
           <button
             key={m.key}
             className="plain"
-            aria-pressed={thread.model === m.key}
+            aria-pressed={model === m.key}
             disabled={saving}
-            onClick={() => void save(m.key)}
+            onClick={() => choose(m.key)}
           >
             <span className="truncate" title={m.key + (m.images ? ' · 이미지 지원' : '')}>
               {m.name}
             </span>
             <small className="truncate">{m.key.split('/')[0]}</small>
-            {thread.model === m.key && <Check />}
+            {model === m.key && <Check />}
           </button>
         ))}
         {!busy && !options.length && (
           <p>{problem ? 'Pi 모델을 가져오지 못했습니다. 새로고침해 주세요.' : '일치하는 모델이 없습니다.'}</p>
         )}
       </div>
-      <ThinkingSlider key={current.key} thread={thread} current={current} />
+      <ThinkingSlider current={current} change={(thinking) => setDraft({ model, thinking })} />
     </Dialog>
   )
 }

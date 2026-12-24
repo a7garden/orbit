@@ -180,11 +180,13 @@ const answers = (el: HTMLElement) =>
 export function Dialog({
   title,
   close,
+  beforeClose,
   unsaved = false,
   children,
 }: {
   title: string
   close?: () => void
+  beforeClose?: () => Promise<boolean>
   unsaved?: boolean
   children: ReactNode
 }) {
@@ -195,11 +197,11 @@ export function Dialog({
   const pressed = useRef(false)
   const timer = useRef<number | undefined>(undefined)
   const [nudge, point] = useState(false)
-  function dismiss() {
+  async function dismiss() {
     const el = ref.current
     if (!el || busy || el.hasAttribute('data-closing')) return
-    if (el.closest('.less-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches)
-      return finish()
+    if (beforeClose && (!(await beforeClose()) || !el.isConnected)) return
+    if (el.closest('.less-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches) return finish()
     el.setAttribute('data-closing', '')
     const exit = el.animate(
       [
