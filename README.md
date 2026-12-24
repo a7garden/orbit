@@ -92,6 +92,12 @@ Connect a folder you already use. Ask one agent to trace a bug and another to re
 
 The built-in agent shares its Pi session between chat and terminal. Claude Code and Codex can resume completed native chat sessions. In a project terminal, you can branch from a copy of the last completed chat without changing the original conversation. The files are still shared.
 
+### While a reply is in progress
+
+**Open chats** groups approvals and questions ahead of running work. Use the controls above the composer to answer, approve, or edit queued text. Sending normally keeps the message in order. On an eligible local Pi Durable run, **Steer now** submits text to that run instead. It does not interrupt an active tool. If delivery is unconfirmed, inspect the run before resending.
+
+In a project chat, type `@` to reference a path without attaching file contents. You can also quote a selection or a change, mark up an image, or add an element selector from a browser you control. These actions edit the draft, not the conversation. Dictation requires on-device recognition for the current language.
+
 ### Review work before it runs
 
 Give a bot a recurring task and require approval. The inbox shows the request, who will run it and where the work will happen. Approve it, reject it or leave it for later. For finer control, the built-in Pi agent can ask before each coding or project-page tool call.
@@ -118,7 +124,7 @@ npm run test:sdk    # Exercise isolated agent sessions with a local model
 
 - **Translations:** See the [localization guide](docs/localization.md) for catalog checks and how to propose a correction.
 - **Bug reports:** [Open an issue](https://github.com/a7garden/orbit/issues) with your OS, Orbit version, launch command and a minimal example. Remove private prompts, paths, credentials and session data.
-- **Detailed guides in Korean:** [User guide](README.ko.md) · [Architecture](docs/architecture.md) · [Host, permissions and backups](docs/host.md) · [Windows](docs/windows.md) · [Plugin SDK](docs/plugin-sdk.md) · [Agent adapters](docs/adapters.md)
+- **Detailed guides in Korean:** [User guide](README.ko.md) · [Architecture](docs/architecture.md) · [Chat UX and terminology](docs/chat-ux.md) · [Host, permissions and backups](docs/host.md) · [Windows](docs/windows.md) · [Plugin SDK](docs/plugin-sdk.md) · [Agent adapters](docs/adapters.md)
 
 ## Design influences
 

@@ -12,7 +12,7 @@ Orbit은 이 역할 분리를 참고해 직접 구현했다. `server/project-app
 
 ## 앱 등록과 사용
 
-입력 필드와 목록을 직접 정의하려면 [프로젝트 플러그인 SDK](plugin-sdk.md)를 사용한다. 아래 `app install` 방식은 기존 기능을 조합하는 앱용이다. SDK 전용 `records`는 패키지 검토와 버전 검사를 거쳐 설치한다.
+입력 필드와 목록을 직접 정의하려면 [데이터 앱 SDK](plugin-sdk.md)를 사용한다. 아래 `app install` 방식은 기존 기능을 조합하는 앱용이다. SDK 전용 `records`는 패키지 검토와 버전 검사를 거쳐 설치한다.
 
 별도 설치 없이 `coding`과 `boards`를 사용할 수 있다. 프로젝트 홈의 **앱 추가**에서 아이콘을 선택하거나 에이전트에게 새 앱을 요청한다. [봇이 제안한 앱](plugin-sdk.md#대화에서-앱-제안-받기)은 대화 안에서 미리 볼 수 있다. 프로젝트 이름 `Moonlight`는 예시다. 소스에서는 `orbit` 대신 `npm run --silent cli --`를 쓴다.
 

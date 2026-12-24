@@ -34,6 +34,10 @@ Mac 웹뷰 / 웹 브라우저                     CLI
 - [사용량](../shared/usage.ts)은 세션별 최신 누적값을 교체한다. Durable은 Pi 모델별 내역, SDK는 메시지와 요약·압축 등 사용량 항목을 집계한다. 전체 토큰에는 캐시가 포함된다. 모델을 식별할 수 없는 항목은 따로 표시하며 내역 자체가 없는 구버전 통계만 마지막 모델로 묶는다.
 - [저장소](../server/storage.ts)는 실행 및 배포와 백업을 조정한다. [호스트 복구](host.md#설정-백업과-복원)와 [정책·데이터 보호 회귀 검사](../test/preferences.test.ts)를 함께 유지한다.
 
+## 대화와 프로젝트 앱
+
+[화면별 기준과 용어](chat-ux.md)에서 대화·실행·세션, 프로젝트 앱·데이터 앱·내장 플러그인을 구분한다. 상태 우선순위는 `shared/sidebar.ts`, 실행 단계는 `shared/model.ts`에서 관리한다. 호스트와 [데이터 앱](plugin-sdk.md) 및 [HTML 앱](app-platform.md#공용-ui)은 `shared/orbit-ui.css`와 `shared/ui.ts`를 공유한다. [추가 지시](host.md#실행-중-추가-지시)는 일반 대기열 명령과 달리 실행 중인 호스트와 워커 양쪽이 동의해야 하는 요청이다.
+
 ## 내장 플러그인
 
 [plugins/](../plugins/) 아래 한 디렉터리가 하나의 신뢰된 내장 플러그인이다. `plugin.json`의 `id`는 디렉터리 이름, `version: 1`은 매니페스트 형식, `order`는 표시 순서, `requires`는 활성화에 필요한 플러그인 ID, `contributes`는 등록할 기능 목록이다. `orbit plugins`와 `GET /api/plugins`는 이 목록을 반환한다.
