@@ -188,7 +188,7 @@ export function Notifications({ connected }: { connected: boolean }) {
   }, [state.runs])
   if (!notice) return null
   return (
-    <div className="orbit-notice" role="status">
+    <div className="orbit-notification-toast" role="status">
       <button className="plain" onClick={() => open(notice)}>
         <Bell />
         {notice.title}

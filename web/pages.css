@@ -702,6 +702,14 @@
 .sdk-table td button.plain:hover {
   text-decoration: underline;
 }
+.record-editor > .orbit-ui {
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+.record-editor > .orbit-status {
+  display: flex;
+  width: fit-content;
+}
 .record-editor form:focus-within {
   border-color: var(--focus);
 }

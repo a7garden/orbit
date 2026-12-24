@@ -1248,7 +1248,7 @@ aside.settings-nav {
     height: 44px;
   }
 }
-.orbit-notice {
+.orbit-notification-toast {
   display: flex;
   align-items: center;
   gap: 10px;
