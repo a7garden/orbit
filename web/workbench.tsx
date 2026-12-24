@@ -11,7 +11,7 @@ import {
   currentDevice,
 } from './preferences.ts'
 import { MessageSquare, Search, Minimize2, Maximize2, X } from 'lucide-react'
-import { ErrorNote, Icon, useOrbit } from './ui.tsx'
+import { ErrorNote, Dialog, Icon, useOrbit } from './ui.tsx'
 import { UpdateNotice } from './update.tsx'
 import { WorkspaceTabs } from './workspace.tsx'
 import { preference } from './device.tsx'
@@ -74,28 +74,17 @@ export function WindowTabs({
 }
 
 function SurfacePrompt({ name, choose }: { name: string; choose: (terminal: boolean) => void }) {
-  const popup = useRef<HTMLDialogElement>(null)
-  useLayoutEffect(() => {
-    const dialog = popup.current!
-    dialog.showModal()
-    return () => dialog.close()
-  }, [])
+  // Dismissing the window is the default choice, as Escape always was.
   return (
-    <dialog
-      ref={popup}
-      aria-labelledby="surface-title"
-      onCancel={(e) => {
-        e.preventDefault()
-        choose(false)
-      }}
-    >
-      <h2 id="surface-title">{name} 열기</h2>
-      <p>어느 쪽을 선택해도 같은 Pi 대화에서 이어집니다.</p>
+    <Dialog title={name + ' 열기'} close={() => choose(false)}>
+      <p className="hint">어느 쪽을 선택해도 같은 Pi 대화에서 이어집니다.</p>
       <div className="actions">
-        <button onClick={() => choose(false)}>채팅으로 열기</button>
+        <button data-first onClick={() => choose(false)}>
+          채팅으로 열기
+        </button>
         <button onClick={() => choose(true)}>터미널로 열기</button>
       </div>
-    </dialog>
+    </Dialog>
   )
 }
 

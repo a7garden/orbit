@@ -8,6 +8,7 @@ const unavailable = (bot: Thread) => (bot.archived ? '보관됨' : bot.paused ? 
 export function RoomForm({ room, initial }: { room?: Thread; initial?: string[] }) {
   const { state, execute, go, edit, busy } = useOrbit()
   const [ids, pick] = useState<string[]>(() => room?.members ?? initial ?? [])
+  const [first] = useState(ids)
   const [name, rename] = useState(room?.name ?? '')
   const [query, search] = useState('')
   const [confirm, ask] = useState(false)
@@ -44,7 +45,7 @@ export function RoomForm({ room, initial }: { room?: Thread; initial?: string[] 
     }
   }
   return (
-    <Dialog title={room ? '단체방 설정' : '새 단체방'}>
+    <Dialog title={room ? '단체방 설정' : '새 단체방'} unsaved={ids.join() !== first.join()}>
       {open.length < 2 && !room ? (
         <div className="room-needed">
           <UsersRound />

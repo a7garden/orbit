@@ -1400,6 +1400,18 @@ dialog header {
   background: var(--bg);
   z-index: 2;
 }
+dialog header .icon {
+  transition:
+    color 0.12s ease,
+    background-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+/* An outside press that would discard typed input points at the control that closes the window. */
+dialog header .icon[data-nudge] {
+  color: var(--ink);
+  background: var(--on);
+  box-shadow: 0 0 0 3px var(--focus-bg);
+}
 .dialog-content {
   padding: 3px 22px 22px;
   display: grid;

@@ -2,7 +2,7 @@ import { forThread, engineNames } from '../shared/preferences.ts'
 import { useDevice, matches } from './preferences.ts'
 import { chatCommands } from '../shared/plugins.ts'
 import { navigationCommands } from './navigation.tsx'
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, ChevronDown, Gauge, RefreshCw, Slash } from 'lucide-react'
 import { Dialog, Icon, useOrbit } from './ui.tsx'
 import { RoomUsage } from './rooms.tsx'
@@ -277,6 +277,7 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
   const pi = state.mode === 'pi' && engine === 'orbit'
   const [index, move] = useState(0)
   const [closed, hide] = useState('')
+  const popup = useRef<HTMLDivElement>(null)
   const slash = draft.startsWith('/') && !/\s/.test(draft) && draft !== closed && !disabled
   useEffect(() => {
     if (disabled || sheet || (draft && draft !== '/')) return
@@ -378,6 +379,16 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
     }
     return false
   }
+  useEffect(() => {
+    if (!slash || !items.length) return
+    // The list belongs to the composer, like the mention list. A press anywhere else puts it away.
+    const outside = (e: PointerEvent) => {
+      if (e.target instanceof Node && popup.current?.closest('.editor')?.contains(e.target)) return
+      hide(draft)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [slash, items.length, draft])
   const active = forThread(state, thread).model || data?.defaultModel
   const label =
     data?.models.find((m) => m.key === active)?.name ||
@@ -396,7 +407,7 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
       return false
     },
     menu: slash && items.length > 0 && (
-      <div className="slash-menu" role="listbox" aria-label="슬래시 명령어">
+      <div className="slash-menu" role="listbox" aria-label="슬래시 명령어" ref={popup}>
         {items.map((c, i) => (
           <button
             id={'slash-choice-' + i}
