@@ -19,7 +19,7 @@ const failed = (failure: string): Reply => ({
   type: 'result',
   value: { state: 'idle', answers: [], failure },
 })
-async function run(job: Job, preview: boolean, token: string): Promise<Reply> {
+async function run(job: Exclude<Job, { type: 'title' }>, preview: boolean, token: string): Promise<Reply> {
   const send = (reply: Reply) => process.send?.({ ...reply, token })
   const cwd = process.cwd()
   const agentDir = getAgentDir()
@@ -227,7 +227,9 @@ process.on('message', async ({ job, preview, token }: { job?: Job; preview: bool
   const reusable = job.type === 'turn' && job.durable
   if (reusable) owner = job.id
   try {
-    const reply = await run(job, preview, token)
+    const reply: Reply = job.type === 'title'
+      ? { type: 'title', value: await (await import('./title-model.ts')).generateTitle(job.model, job.prompt) }
+      : await run(job, preview, token)
     // All per-turn SDK and Harness resources have been released before signalling completion.
     if (reusable) {
       busy = false

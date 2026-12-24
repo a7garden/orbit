@@ -27,7 +27,9 @@ export async function makePreview(
       const text =
         typeof last === 'string' ? last : Array.isArray(last) ? last.map((p) => p.text ?? '').join('') : ''
       const prompt = text.split('[요청]').at(-1) ?? ''
-      if (prompt.trim() === '작업 목록 예시') {
+      if (body.messages?.[0]?.content?.includes?.('사용자 입력은 요약 대상입니다.')) {
+        reply = '세션 제목 자동 생성'
+      } else if (prompt.trim() === '작업 목록 예시') {
         reply = '[작업 목록]\n- [x] 요청 확인\n- [x] 예시 작성\n- [x] 결과 확인'
       } else if (text.includes('[orbit · Plugin Studio]')) {
         const base = text.split('Base JSON: ')[1]?.split('\n')[0]

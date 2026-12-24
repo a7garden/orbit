@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto'
 import { InputError, type Workspace } from '../workspace.ts'
 import type { Command, Run, View } from '../shared/model.ts'
 import type { AgentRuntime } from './runtime.ts'
+import { cliTitleGuide, sessionTitle, splitTitle, titleProgress } from './session-title.ts'
 
 const unknown =
   '전송 또는 결과를 확인하지 못했습니다. 중복 실행을 막기 위해 재전송하지 않았습니다. Pi 작업 상태를 확인하세요.'
@@ -425,18 +426,26 @@ export class Engine {
         if (this.mode !== 'pi' || grant || policy.tools.length !== 4)
           throw new InputError('제한된 코딩 도구나 MCP 요청에는 Orbit 엔진을 사용하세요.')
         const controller = new AbortController()
-        const prompt = [row.context, guide, this.#db.cliHistory(row), '[요청]\n' + row.prompt]
-          .filter(Boolean)
-          .join('\n\n')
+        const nameSession = this.#db.wantsTitle(row)
+        const prompt = [
+          row.context,
+          guide,
+          this.#db.cliHistory(row),
+          nameSession ? cliTitleGuide : '',
+          '[요청]\n' + row.prompt,
+        ].filter(Boolean).join('\n\n')
         const live = new LiveTurn(row.id)
         this.#cli.set(row.id, { controller, live })
         try {
           this.#db.running(row.id)
           this.#changed()
-          const answer = await launchChat(row.engine, folder, prompt, controller.signal, (delta) => {
+          const emit = (delta: string) =>
             live.accept({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta } })
-          })
-          this.#db.finish(row.id, 'done', answer)
+          const answer = await launchChat(
+            row.engine, folder, prompt, controller.signal, nameSession ? titleProgress(emit) : emit,
+          )
+          const { body, title } = nameSession ? splitTitle(answer) : { body: answer, title: undefined }
+          if (this.#db.finish(row.id, 'done', body) && title) this.#db.applyTitle(row, title)
         } catch (error) {
           if (!controller.signal.aborted) throw error
           this.#db.finish(row.id, 'cancelled', null)
@@ -581,6 +590,19 @@ export class Engine {
     }
   }
 
+  async #nameSession(row: Run, model?: string | null) {
+    try {
+      if (this.#closed || !model || !this.#runtime?.title || !this.#db.wantsTitle(row)) return
+      const prompt = row.prompt.replace(/\[이미지 #\d+\]/gu, ' ').trim().slice(0, 2000)
+      if (!prompt) return
+      const title = sessionTitle(await this.#runtime.title(model, prompt))
+      if (title && !this.#closed && !this.#snapshot && !this.deployment?.held && this.#db.applyTitle(row, title))
+        this.#changed()
+    } catch {
+      // Keep the provisional title. A metadata failure must never retry or fail the actual turn.
+    }
+  }
+
   async #observe(row: Run, stopping = false) {
     try {
       const session = this.#db.session(row)
@@ -604,8 +626,9 @@ export class Engine {
         return
       }
       if (failure) this.#db.finish(row.id, 'failed', failure)
-      else if (answer) this.#db.finish(row.id, 'done', answer.text)
-      else if (!this.#idle.has(row.id)) {
+      else if (answer) {
+        if (this.#db.finish(row.id, 'done', answer.text)) void this.#nameSession(row, stats?.model ?? row.model)
+      } else if (!this.#idle.has(row.id)) {
         this.#idle.add(row.id)
         return
       } else this.#uncertain(row)

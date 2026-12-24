@@ -1306,7 +1306,9 @@ export class Workspace {
       this.policy().autoTitle &&
       (this.#setting('untitled:' + threadId) ?? (thread.name === '새 세션' ? '1' : '0')) === '1' &&
       !this.#all('SELECT 1 FROM runs WHERE thread=? LIMIT 1', threadId).length
-    )
+    ) {
+      // Only this first request may replace its provisional label. Manual renames revoke it.
+      this.#save('untitled:' + threadId, 'pending:' + id)
       this.#write(
         'UPDATE threads SET name=? WHERE id=?',
         Array.from(
@@ -1314,6 +1316,7 @@ export class Workspace {
         ).slice(0, 36).join(''),
         threadId,
       )
+    }
     this.#write(
       `INSERT INTO runs (id,thread,automation,title,native_app,prompt,context,created,phase,revision,unread,model,thinking,engine,computer)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -1465,6 +1468,21 @@ export class Workspace {
   }
   running(id: string) {
     this.#write("UPDATE runs SET phase='running' WHERE id=? AND phase='starting'", id)
+  }
+  wantsTitle(row: Run) {
+    return (
+      this.#setting('untitled:' + row.thread) === 'pending:' + row.id &&
+      this.policy().autoTitle &&
+      !this.target(row.thread).archived
+    )
+  }
+  applyTitle(row: Run, title: string) {
+    return this.#transaction(() => {
+      if (!this.wantsTitle(row) || this.run(row.id).phase !== 'done') return false
+      this.#write('UPDATE threads SET name=? WHERE id=?', title, row.thread)
+      this.#save('untitled:' + row.thread, '0')
+      return true
+    })
   }
   finish(
     id: string,

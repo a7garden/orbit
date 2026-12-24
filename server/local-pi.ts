@@ -1,6 +1,6 @@
 import { fork } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { accessSync, constants, mkdirSync, realpathSync, existsSync } from 'node:fs'
+import { accessSync, constants, mkdirSync, mkdtempSync, realpathSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { PiCatalog } from '../shared/pi.ts'
 import { restrictedOptions } from './worker-policy.ts'
@@ -15,6 +15,7 @@ type Status = Awaited<ReturnType<AgentRuntime['read']>>
 type Turn = { live: LiveTurn; status: Status; abort: (pause?: boolean) => void; closed: Promise<void> }
 const idle: Status = { state: 'idle', answers: [] }
 export type Job =
+  | { type: 'title'; model: string; prompt: string }
   | { type: 'catalog' }
   | (TurnOptions & {
       type: 'turn'
@@ -33,6 +34,7 @@ export type Job =
       tools?: import('../shared/model.ts').CodingTool[]
     })
 export type Reply =
+  | { type: 'title'; value: string }
   | PageCall
   | { type: 'catalog'; value: PiCatalog }
   | { type: 'ready' }
@@ -78,6 +80,27 @@ export class LocalPi implements AgentRuntime {
     child.once('close', () => this.#workers.delete(child))
     child.on('error', () => child.kill('SIGKILL'))
     return child
+  }
+  async title(model: string, prompt: string) {
+    if (this.#options.preview && model !== 'offline/orbit-model') return ''
+    const dir = mkdtempSync(join(this.#dir, '.title-'))
+    try {
+      return await new Promise<string>((resolve) => {
+        const child = this.#worker(dir, dir)
+        const timer = setTimeout(() => child.kill('SIGKILL'), 25000)
+        let title = ''
+        child.on('message', (reply: Reply) => {
+          if (reply.type === 'title') title = reply.value
+        })
+        child.once('close', () => {
+          clearTimeout(timer)
+          resolve(title)
+        })
+        child.send({ job: { type: 'title', model, prompt }, preview: !!this.#options.preview })
+      })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   }
   #catalog?: { at: number; value: Promise<PiCatalog> }
   async catalog(refresh = false) {

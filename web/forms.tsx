@@ -364,7 +364,7 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
               />
             </label>
           ) : (
-            <small>첫 메시지로 세션 이름을 정합니다.</small>
+            <small>AI가 첫 메시지를 요약해 세션 이름을 정합니다.</small>
           )}
           <label>
             열기 방식

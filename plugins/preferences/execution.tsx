@@ -370,7 +370,7 @@ export function Sessions() {
         />
         <Toggle
           title="첫 메시지로 세션 이름 짓기"
-          hint="이름을 비워 두면 첫 메시지의 앞부분을 사용합니다. 끄면 ‘새 대화’와 번호로 구분합니다."
+          hint="이름을 비워 두면 AI가 첫 요청을 요약해 제목을 짓습니다. Orbit은 첫 답변 후 같은 모델을 한 번 더 호출합니다."
           value={policy.autoTitle}
           disabled={busy}
           change={(autoTitle) => void save({ autoTitle })}
