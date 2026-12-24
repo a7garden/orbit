@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Plus, Search, X } from 'lucide-react'
+import { windowThreads } from '../shared/session-tabs.ts'
 import type { Command, View } from '../shared/model.ts'
 import { Body, labels } from './screens.tsx'
 import { ACTIVITY_WIDTH, ActivityBar, ActivityList, railPage, type ListMode } from './activity-bar.tsx'
@@ -203,6 +204,14 @@ function App() {
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
+  const drafts = useRef(new Set<string>())
+  function discardDrafts(ids: string[]) {
+    const count = drafts.current.size
+    for (const id of ids) drafts.current.delete(id)
+    if (drafts.current.size === count) return
+    const kept = new Set(drafts.current)
+    setState((prev) => prev && { ...prev, threads: windowThreads(prev, kept) })
+  }
   const [error, warn] = useState('')
   const [connected, connect] = useState(true)
   const [compact, setCompact] = useState(matchMedia('(max-width: 760px)').matches)
@@ -303,8 +312,20 @@ function App() {
       const response = await fetch('/api/state?' + query, { headers: { 'X-Orbit-Client': '1' } })
       if (!response.ok) throw Error()
       const data: View = await response.json()
-      const main = data.threads.find((t) => t.main)
       if (sequence.current === latest) {
+        for (const run of data.latest ?? data.runs) drafts.current.delete(run.thread)
+        const all = data.threads
+        data.threads = windowThreads(data, drafts.current)
+        const main = data.threads.find((t) => t.main)
+        if (
+          page === 'thread' &&
+          current &&
+          !data.threads.some((t) => t.id === current) &&
+          all.some((t) => t.id === current)
+        ) {
+          history.replaceState(null, '', '#inbox')
+          navigate(route())
+        }
         if (
           !location.hash &&
           !data.policy?.onboarded &&
@@ -474,7 +495,12 @@ function App() {
     return () => window.removeEventListener('keydown', keys)
   }, [compact, open, sheet, page, current, state?.threads, state?.projects, state?.pages, state?.policy])
   useEffect(() => {
-    if (current && page === 'thread' && state?.threads.some((t) => t.id === current && !t.archived))
+    if (
+      current &&
+      page === 'thread' &&
+      !drafts.current.has(current) &&
+      state?.threads.some((t) => t.id === current && !t.archived)
+    )
       preference('recentThread', current)
   }, [current, page, state?.threads])
 
@@ -582,6 +608,7 @@ function App() {
         return ''
       }
       await refresh()
+      if (command.type === 'session.add' || command.type === 'project.session') drafts.current.add(result.id)
       return result.id as string
     } catch {
       warn('결과를 확인하지 못했습니다. 다시 보내기 전에 작업 기록을 확인하세요.')
@@ -628,7 +655,7 @@ function App() {
       }}
     >
       <Hints />
-      <ContextMenus />
+      {(page === 'settings' || page === 'setup') && <ContextMenus />}
       <UpdateManager>
         <Notifications connected={connected} />
         {page === 'setup' ? (
@@ -672,7 +699,8 @@ function App() {
                 </button>
               </div>
             )}
-            <WorkspaceProvider key={state.mode} focusSurface={focusSurface}>
+            <WorkspaceProvider key={state.mode} focusSurface={focusSurface} discardDrafts={discardDrafts}>
+              <ContextMenus />
               <Sidebar
                 mode={mode}
                 selectList={selectList}

@@ -244,6 +244,7 @@ export type Thread = {
   model?: string | null
   id: string
   icon?: string | null
+  untitled?: number
   kind: 'staff' | 'project' | 'room'
   members?: string[]
   roomRevision?: string

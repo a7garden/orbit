@@ -8,6 +8,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { Workspace } from '../workspace.ts'
 import { command } from '../shared/model.ts'
+import { windowThreads, sessionTabs } from '../shared/session-tabs.ts'
 import { openingSurface, defaults, forThread } from '../shared/preferences.ts'
 import type { AgentRuntime } from '../server/runtime.ts'
 import { Engine } from '../server/engine.ts'
@@ -54,6 +55,11 @@ test('unnamed chats start immediately; automatic naming respects manual names, r
   send(a, '매주  월요일\n보고')
   send(b, '다른 제목')
   assert.equal(db.target(a).name, '매주 월요일 보고')
+  send(a, '다음 요청')
+  assert.equal(db.target(a).name, '매주 월요일 보고')
+  const photo = add()
+  send(photo, '[이미지 #1]  화면 확인')
+  assert.equal(db.target(photo).name, '화면 확인')
   assert.equal(db.target(b).name, '회의록')
   const personal = db.execute({ type: 'session.add', project: null })
   send(personal, '첫 개인 요청')
@@ -66,6 +72,25 @@ test('unnamed chats start immediately; automatic naming respects manual names, r
   const title = db.target(off).name
   send(off, '이 요청을 제목으로 쓰지 않기')
   assert.equal(db.target(off).name, title)
+})
+test('only this window sees an unsent session; the first send makes it discoverable across windows', (t) => {
+  const { db, send } = setup(t)
+  const id = db.execute({ type: 'session.add', project: null })
+  const visible = (...drafts: string[]) =>
+    windowThreads(db.view('preview', 1), new Set(drafts)).map((thread) => thread.id)
+  assert.ok(visible(id).includes(id))
+  const second = db.execute({ type: 'session.add', project: null })
+  const name = (...open: string[]) =>
+    windowThreads(db.view('preview'), new Set(open)).find((t) => t.id === second)?.name
+  assert.equal(name(id, second), '새 대화 2')
+  assert.equal(name(second), '새 대화')
+  assert.ok(!visible().includes(id))
+  send(id, '첫 요청')
+  send()
+  assert.ok(visible().includes(id))
+  const key = 'thread/' + id
+  const related = [key, key + '/browser', key + '/terminal']
+  assert.deepEqual(sessionTabs(['page/' + id, ...related, key + '2'], id), related)
 })
 test('partial host policy changes persist, validate strictly and cannot reset unrelated values', (t) => {
   const { db, root } = setup(t)

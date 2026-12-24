@@ -653,9 +653,11 @@ export class Workspace {
          FROM threads t JOIN runs r ON r.rowid=(SELECT rowid FROM runs WHERE thread=t.id ORDER BY rowid DESC LIMIT 1)
          WHERE t.archived=0`,
       ),
-      threads: this.#all<Thread>('SELECT ' + threadFields + ' FROM threads ORDER BY main DESC,rowid').map(
-        (t) => ({ ...this.#rooms.describe(t), policy: this.#override('thread', t.id) }),
-      ),
+      threads: this.#all<Thread>(
+        'SELECT ' + threadFields +
+          ", EXISTS(SELECT 1 FROM settings WHERE id='untitled:'||threads.id AND value='1') AS untitled" +
+          ' FROM threads ORDER BY main DESC,rowid',
+      ).map((t) => ({ ...this.#rooms.describe(t), policy: this.#override('thread', t.id) })),
       automations: this.#all<AutomationRow>('SELECT * FROM automations ORDER BY rowid').map(asAutomation),
       runs,
     }
@@ -1250,7 +1252,9 @@ export class Workspace {
     )
       this.#write(
         'UPDATE threads SET name=? WHERE id=?',
-        Array.from(prompt.replace(/\s+/gu, ' ')).slice(0, 36).join(''),
+        Array.from(
+          prompt.replace(/\[이미지 #\d+\]/gu, ' ').replace(/\s+/gu, ' ').trim() || '이미지',
+        ).slice(0, 36).join(''),
         threadId,
       )
     this.#write(

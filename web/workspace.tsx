@@ -42,6 +42,7 @@ import { currentDevice, matches } from './preferences.ts'
 import { engineNames, forThread } from '../shared/preferences.ts'
 import { openMenu, type Action } from './context-menu.tsx'
 import { TabChoices } from './tab-choices.tsx'
+import { sessionTabs } from '../shared/session-tabs.ts'
 import { type View } from '../shared/model.ts'
 import { Context, Icon, useOrbit } from './ui.tsx'
 import { ProjectMark } from './marks.tsx'
@@ -252,6 +253,25 @@ function useWindowWorkspace(focusSurface: Focus) {
     )
     focusSurface('thread', id)
   }
+  async function closeSession(id: string) {
+    const keys = sessionTabs(tabs, id)
+    if (!keys.length) return
+    const from = location.hash
+    if (
+      currentDevice().confirmClose &&
+      keys.some((key) => targets.get(key)?.tool === 'terminal') &&
+      !(await askConfirm('세션과 터미널 탭을 닫을까요? 로컬 셸은 종료되며 에이전트 작업은 계속됩니다.'))
+    ) return
+    if (location.hash !== from) return
+    const kept = tabs.filter((key) => !keys.includes(key))
+    setOrder(kept)
+    if (!keys.includes(here)) return
+    const neighbor = layout?.visible.find((key) => !keys.includes(key))
+    const index = tabs.slice(0, tabs.indexOf(here)).filter((key) => !keys.includes(key)).length
+    const target = targets.get(neighbor ?? kept[Math.min(index, kept.length - 1)])
+    if (target) focusSurface(target.page, target.id, target.tool)
+    else focusSurface('inbox')
+  }
   function dispatch(action: LayoutAction) {
     if (
       action.type === 'close' &&
@@ -275,6 +295,7 @@ function useWindowWorkspace(focusSurface: Focus) {
     here,
     layout,
     change: dispatch,
+    closeSession,
     width,
     measure,
     newSession,
@@ -287,8 +308,19 @@ const WorkspaceContext = createContext<ReturnType<typeof useWindowWorkspace> | n
 export function useWindowTabs() {
   return useContext(WorkspaceContext)!
 }
-export function WorkspaceProvider({ children, focusSurface }: { children: ReactNode; focusSurface: Focus }) {
+export function WorkspaceProvider({ children, focusSurface, discardDrafts }: {
+  children: ReactNode
+  focusSurface: Focus
+  discardDrafts: (ids: string[]) => void
+}) {
   const value = useWindowWorkspace(focusSurface)
+  const previous = useRef<string[]>([])
+  useLayoutEffect(() => {
+    const open = value.tabs.filter((key) => key.startsWith('thread/')).map((key) => key.split('/')[1])
+    const closed = previous.current.filter((id) => !open.includes(id))
+    previous.current = open
+    if (closed.length) discardDrafts(closed)
+  }, [value.tabs, discardDrafts])
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
 }
 

@@ -301,15 +301,19 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
                 : '기존 봇 대화와 분리된 새 Pi 세션을 사용합니다.'}</small>
             </label>
           )}
-          <label>
-            대화 이름 (선택)
-            <input
-              data-first
-              name="name"
-              maxLength={72}
-              placeholder={state.policy?.autoTitle ? '첫 메시지로 이름 짓기' : '새 대화'}
-            />
-          </label>
+          {s.configure || !state.policy?.autoTitle ? (
+            <label>
+              대화 이름 (선택)
+              <input
+                data-first
+                name="name"
+                maxLength={72}
+                placeholder={state.policy?.autoTitle ? '첫 메시지로 이름 짓기' : '새 대화'}
+              />
+            </label>
+          ) : (
+            <small>첫 메시지로 세션 이름을 정합니다.</small>
+          )}
           <label>
             열기 방식
             <Dropdown name="surface" defaultValue={s.surface ?? ''}>
