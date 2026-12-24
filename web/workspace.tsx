@@ -1,4 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   ArrowLeftRight,
   Columns2,
@@ -14,14 +23,16 @@ import {
 import {
   address,
   arrange,
-  destinations,
-  restore,
+  windowTargets,
+  windowLayout,
+  moveTab,
   type Destination,
   type LayoutAction,
   type Layout,
 } from '../shared/layout.ts'
 import type { View } from '../shared/model.ts'
 import { Context, Icon, useOrbit } from './ui.tsx'
+import { ProjectMark } from './marks.tsx'
 import { Body } from './screens.tsx'
 import { preference } from './device.tsx'
 import './workspace.css'
@@ -103,47 +114,104 @@ function Surface({
   )
 }
 
-export function ProjectWorkspace({
-  project,
-  focusSurface,
-}: {
-  project: string
-  focusSurface: (page: Destination['page'], id: string) => void
-}) {
-  const { state, page, current } = useOrbit()
-  const storage = `workspace:1:${state.mode}:${project}`
-  const available = destinations(state, project)
+type Focus = (page: Destination['page'] | 'inbox', id?: string) => void
+function useWindowWorkspace(focusSurface: Focus) {
+  const { state, page, current, go } = useOrbit()
   const here = page + '/' + current
-  const [saved, save] = useState<unknown>(() => load(storage))
+  const targets = useMemo(() => windowTargets(state), [state])
+  const project = targets.get(here)?.project
+  const storage = 'workspace:1:' + state.mode + ':' + project
+  const windowKey = 'tabs:1:' + state.mode
+  const [order, setOrder] = useState<unknown>(() => load(windowKey))
+  const [recent, save] = useState<{ storage: string; value: Layout & { windowTabs: true } }>()
+  const initial = useMemo(() => load(storage), [storage])
+  const saved = recent?.storage === storage ? recent.value : initial
+  const { tabs, local: available, layout } = windowLayout(order, targets, here, saved)
+  const [width, measure] = useState(0)
+  const tabKey = JSON.stringify(tabs)
+  const key = JSON.stringify(layout)
+  useLayoutEffect(() => {
+    if (JSON.stringify(order) !== tabKey) setOrder(tabs)
+    preference(windowKey, tabKey)
+  }, [tabKey, windowKey])
+  useLayoutEffect(() => {
+    if (!layout) return
+    const value = { ...layout, windowTabs: true as const }
+    save({ storage, value })
+    preference(storage, JSON.stringify(value))
+  }, [key, storage])
+  function change(action: LayoutAction) {
+    if (action.type === 'move') {
+      setOrder(moveTab(tabs, action.key, action.before))
+      return
+    }
+    if (action.type === 'open' && !available.has(action.key)) {
+      const target = targets.get(action.key)
+      if (target) go(target.page, target.id)
+      return
+    }
+    if (action.type === 'close') {
+      const kept = tabs.filter((k) => k !== action.key)
+      setOrder(kept)
+      if (!available.has(action.key)) return
+      if (layout?.tabs.length === 1) {
+        const target = targets.get(kept[Math.min(tabs.indexOf(action.key), kept.length - 1)])
+        if (target) focusSurface(target.page, target.id)
+        else focusSurface('inbox')
+        return
+      }
+    }
+    if (!layout) return
+    const next = arrange(layout, action)
+    if (action.type === 'reset') setOrder(tabs.filter((k) => !available.has(k) || k === here))
+    if (action.type === 'split' && action.key && !tabs.includes(action.key)) setOrder([...tabs, action.key])
+    const to = available.get(next.focus)
+    if (!to) return
+    save({ storage, value: { ...next, windowTabs: true } })
+    if (next.focus !== here) focusSurface(to.page, to.id)
+  }
+  return { tabs, targets, project, available, here, layout, change, width, measure }
+}
+
+const WorkspaceContext = createContext<ReturnType<typeof useWindowWorkspace> | null>(null)
+export function WorkspaceProvider({ children, focusSurface }: { children: ReactNode; focusSurface: Focus }) {
+  const value = useWindowWorkspace(focusSurface)
+  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
+}
+
+export function WorkspaceTabs({ label }: { label: string }) {
+  const { state, page, current, edit } = useOrbit()
+  const {
+    tabs,
+    targets,
+    project,
+    available,
+    here,
+    layout,
+    change: apply,
+    width,
+  } = useContext(WorkspaceContext)!
+  const { visible = [], focus = here, axis = 'columns' } = layout ?? {}
+  const split = visible.length === 2
+  const stacked = axis === 'rows' || width < 690
   const [menu, show] = useState<'open' | 'manage'>()
   const [query, search] = useState('')
   const [drag, setDrag] = useState('')
-  const container = useRef<HTMLDivElement>(null)
   const toolbar = useRef<HTMLDivElement>(null)
-  const grid = useRef<HTMLDivElement>(null)
-  const [width, measure] = useState(0)
-  const valid = available.has(here)
-  const layout = restore(saved, available, here)
-  const { tabs, visible, focus, ratio, axis } = layout
-  const split = visible.length === 2
-  const stacked = axis === 'rows' || width < 690
-  const key = JSON.stringify(layout)
+  const conversation = page === 'thread' ? state.threads.find((t) => t.id === current) : undefined
+  useLayoutEffect(() => show(undefined), [here])
+  const activeIndex = tabs.indexOf(here)
   useLayoutEffect(() => {
-    if (!valid) return
-    if (JSON.stringify(saved) !== key) save(layout)
-    preference(storage, key)
-    toolbar.current
-      ?.querySelector('[aria-current=page]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [key, storage, valid])
-  useLayoutEffect(() => {
-    const node = container.current
-    if (!node) return
-    const observe = new ResizeObserver(() => measure(node.clientWidth))
-    observe.observe(node)
-    measure(node.clientWidth)
-    return () => observe.disconnect()
-  }, [valid])
+    const strip = toolbar.current?.querySelector('.ws-tabs')
+    const selected = strip?.querySelector('.selected')
+    if (!strip || !selected) return
+    const reveal = () => selected.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const resize = new ResizeObserver(reveal)
+    resize.observe(strip)
+    resize.observe(selected)
+    reveal()
+    return () => resize.disconnect()
+  }, [here, activeIndex])
   useEffect(() => {
     if (!menu) return
     const close = (e: PointerEvent) => {
@@ -159,17 +227,12 @@ export function ProjectWorkspace({
       document.removeEventListener('keydown', escape)
     }
   }, [menu])
-  if (!valid) return <Body />
   function change(action: LayoutAction) {
-    const next = arrange(layout, action)
-    const to = available.get(next.focus)
-    if (!to) return
     show(undefined)
-    save(next)
-    if (next.focus !== here) focusSurface(to.page, to.id)
+    apply(action)
   }
   const order = tabs.indexOf(focus)
-  const other = tabs.findLast((k) => k !== focus) ?? [...available.keys()].find((k) => k !== focus)
+  const other = layout?.tabs.findLast((k) => k !== focus) ?? [...available.keys()].find((k) => k !== focus)
   function separate(direction: Layout['axis']) {
     if (!other) return
     change({ type: 'split', axis: direction, key: split ? undefined : other })
@@ -179,152 +242,205 @@ export function ProjectWorkspace({
     show(menu === which ? undefined : which)
   }
   return (
-    <div className="ws" ref={container}>
-      <div className="ws-toolbar" ref={toolbar}>
-        <div
-          className="ws-tabs"
-          aria-label="작업 탭"
-          onDragOver={(e) => {
-            if (drag) e.preventDefault()
-          }}
-          onDrop={(e) => {
-            if (drag) {
-              e.preventDefault()
-              change({ type: 'move', key: drag, before: null })
-              setDrag('')
-            }
-          }}
-        >
-          {tabs.map((k) => {
-            const t = available.get(k)!,
-              Symbol = symbols[t.page]
-            return (
-              <div
-                key={k}
-                className={'ws-tab' + (k === here ? ' selected' : visible.includes(k) ? ' visible' : '')}
-                draggable
-                onDragStart={(e) => {
-                  setDrag(k)
-                  e.dataTransfer.effectAllowed = 'move'
-                  e.dataTransfer.setData('text/plain', k)
-                }}
-                onDragEnd={() => setDrag('')}
-                onDrop={(e) => {
-                  if (!drag) return
-                  e.preventDefault()
-                  e.stopPropagation()
-                  const box = e.currentTarget.getBoundingClientRect()
-                  change({
-                    type: 'move',
-                    key: drag,
-                    before: e.clientX < box.left + box.width / 2 ? k : (tabs[tabs.indexOf(k) + 1] ?? null),
-                  })
-                  setDrag('')
-                }}
-              >
-                <button
-                  className="plain"
-                  aria-current={k === here ? 'page' : undefined}
-                  title={t.label}
-                  onClick={() => change({ type: 'open', key: k })}
+    <>
+      {!layout && <b className="window-label truncate">{conversation?.name ?? label}</b>}
+      {!layout && conversation && (
+        <Icon label="새 세션" onClick={() => edit({ kind: 'session' })}>
+          <Plus />
+        </Icon>
+      )}
+      {!layout && tabs.length > 0 && <span className="topbar-sep" aria-hidden />}
+      {tabs.length > 0 && (
+        <div className="ws-toolbar" ref={toolbar}>
+          <div
+            className="ws-tabs"
+            role="navigation"
+            aria-label="작업 탭"
+            onDragOver={(e) => {
+              if (drag) e.preventDefault()
+            }}
+            onDrop={(e) => {
+              if (drag) {
+                e.preventDefault()
+                change({ type: 'move', key: drag, before: null })
+                setDrag('')
+              }
+            }}
+          >
+            {tabs.map((k) => {
+              const t = targets.get(k)!,
+                Symbol = symbols[t.page]
+              return (
+                <div
+                  key={k}
+                  className={'ws-tab' + (k === here ? ' selected' : visible.includes(k) ? ' visible' : '')}
+                  draggable
+                  onDragStart={(e) => {
+                    setDrag(k)
+                    e.dataTransfer.effectAllowed = 'move'
+                    e.dataTransfer.setData('text/plain', k)
+                  }}
+                  onDragEnd={() => setDrag('')}
+                  onDrop={(e) => {
+                    if (!drag) return
+                    e.preventDefault()
+                    e.stopPropagation()
+                    const box = e.currentTarget.getBoundingClientRect()
+                    change({
+                      type: 'move',
+                      key: drag,
+                      before: e.clientX < box.left + box.width / 2 ? k : (tabs[tabs.indexOf(k) + 1] ?? null),
+                    })
+                    setDrag('')
+                  }}
                 >
-                  <Symbol />
-                  <span className="truncate">{t.label}</span>
-                </button>
-                {tabs.length > 1 && (
+                  <button
+                    className="plain"
+                    aria-current={k === here ? 'page' : undefined}
+                    title={t.page === 'project' ? t.label : t.project + ' / ' + t.label}
+                    onClick={() => change({ type: 'open', key: k })}
+                  >
+                    {t.page === 'project' ? (
+                      <ProjectMark project={state.projects.find((p) => p.id === t.id)!} />
+                    ) : (
+                      <Symbol />
+                    )}
+                    <span className="truncate">{t.label}</span>
+                  </button>
                   <Icon label={t.label + ' 작업 탭 닫기'} onClick={() => change({ type: 'close', key: k })}>
                     <X />
                   </Icon>
-                )}
-              </div>
-            )
-          })}
-        </div>
-        <Icon label="작업 탭 열기" aria-expanded={menu === 'open'} onClick={() => open('open')}>
-          <Plus />
-        </Icon>
-        {split ? (
-          <Icon label="분할 해제" onClick={() => change({ type: 'join' })}>
-            <PanelTopClose />
-          </Icon>
-        ) : (
-          <Icon label="작업 영역 분할" disabled={!other} onClick={() => separate('columns')}>
-            {stacked ? <Rows2 /> : <Columns2 />}
-          </Icon>
-        )}
-        <Icon label="작업 영역 관리" aria-expanded={menu === 'manage'} onClick={() => open('manage')}>
-          <Ellipsis />
-        </Icon>
-        {menu === 'open' && (
-          <div className="ws-pop" role="dialog" aria-label="작업 탭 선택">
-            <input
-              type="search"
-              autoFocus
-              value={query}
-              placeholder="프로젝트에서 찾기"
-              aria-label="작업 탭 검색"
-              onChange={(e) => search(e.target.value)}
-            />
-            {[...available.values()]
-              .filter((t) => t.label.toLowerCase().includes(query.trim().toLowerCase()))
-              .map((t) => {
-                const k = address(t),
-                  Symbol = symbols[t.page]
-                return (
-                  <div className="ws-pick" key={k}>
-                    <button className="plain" onClick={() => change({ type: 'open', key: k })}>
-                      <Symbol />
-                      <span className="truncate">{t.label}</span>
+                </div>
+              )
+            })}
+          </div>
+          {layout && (
+            <>
+              <Icon label="작업 탭 열기" aria-expanded={menu === 'open'} onClick={() => open('open')}>
+                <Plus />
+              </Icon>
+              {split ? (
+                <Icon label="분할 해제" onClick={() => change({ type: 'join' })}>
+                  <PanelTopClose />
+                </Icon>
+              ) : (
+                <Icon label="작업 영역 분할" disabled={!other} onClick={() => separate('columns')}>
+                  {stacked ? <Rows2 /> : <Columns2 />}
+                </Icon>
+              )}
+              <Icon label="작업 영역 관리" aria-expanded={menu === 'manage'} onClick={() => open('manage')}>
+                <Ellipsis />
+              </Icon>
+              {menu === 'open' && (
+                <div className="ws-pop" role="dialog" aria-label="작업 탭 선택">
+                  <input
+                    type="search"
+                    autoFocus
+                    value={query}
+                    placeholder={project + '에서 찾기'}
+                    aria-label="작업 탭 검색"
+                    onChange={(e) => search(e.target.value)}
+                  />
+                  <button
+                    className="plain"
+                    onClick={() => {
+                      show(undefined)
+                      edit({ kind: 'session', project })
+                    }}
+                  >
+                    <Plus />새 프로젝트 대화
+                  </button>
+                  {[...available.values()]
+                    .filter((t) => t.label.toLowerCase().includes(query.trim().toLowerCase()))
+                    .map((t) => {
+                      const k = address(t),
+                        Symbol = symbols[t.page]
+                      return (
+                        <div className="ws-pick" key={k}>
+                          <button className="plain" onClick={() => change({ type: 'open', key: k })}>
+                            <Symbol />
+                            <span className="truncate">{t.label}</span>
+                          </button>
+                          {k !== focus && (
+                            <Icon
+                              label={t.label + ' 옆에 열기'}
+                              onClick={() => change({ type: 'split', axis, key: k })}
+                            >
+                              {stacked ? <Rows2 /> : <Columns2 />}
+                            </Icon>
+                          )}
+                        </div>
+                      )
+                    })}
+                </div>
+              )}
+              {menu === 'manage' && (
+                <div className="ws-pop" role="dialog" aria-label="배치 옵션">
+                  <button
+                    className="plain"
+                    disabled={!order}
+                    onClick={() => change({ type: 'move', key: focus, before: tabs[order - 1] })}
+                  >
+                    탭 왼쪽으로 이동
+                  </button>
+                  <button
+                    className="plain"
+                    disabled={order === tabs.length - 1}
+                    onClick={() => change({ type: 'move', key: focus, before: tabs[order + 2] ?? null })}
+                  >
+                    탭 오른쪽으로 이동
+                  </button>
+                  <button
+                    className="plain"
+                    disabled={!other || width < 690}
+                    onClick={() => separate('columns')}
+                  >
+                    <Columns2 />
+                    좌우 분할
+                  </button>
+                  <button className="plain" disabled={!other} onClick={() => separate('rows')}>
+                    <Rows2 />
+                    상하 분할
+                  </button>
+                  {split && (
+                    <button className="plain" onClick={() => change({ type: 'swap' })}>
+                      <ArrowLeftRight />
+                      위치 교환
                     </button>
-                    {k !== focus && (
-                      <Icon
-                        label={t.label + ' 옆에 열기'}
-                        onClick={() => change({ type: 'split', axis, key: k })}
-                      >
-                        {stacked ? <Rows2 /> : <Columns2 />}
-                      </Icon>
-                    )}
-                  </div>
-                )
-              })}
-          </div>
-        )}
-        {menu === 'manage' && (
-          <div className="ws-pop" role="dialog" aria-label="배치 옵션">
-            <button
-              className="plain"
-              disabled={!order}
-              onClick={() => change({ type: 'move', key: focus, before: tabs[order - 1] })}
-            >
-              탭 왼쪽으로 이동
-            </button>
-            <button
-              className="plain"
-              disabled={order === tabs.length - 1}
-              onClick={() => change({ type: 'move', key: focus, before: tabs[order + 2] ?? null })}
-            >
-              탭 오른쪽으로 이동
-            </button>
-            <button className="plain" disabled={!other || width < 690} onClick={() => separate('columns')}>
-              <Columns2 />
-              좌우 분할
-            </button>
-            <button className="plain" disabled={!other} onClick={() => separate('rows')}>
-              <Rows2 />
-              상하 분할
-            </button>
-            {split && (
-              <button className="plain" onClick={() => change({ type: 'swap' })}>
-                <ArrowLeftRight />
-                위치 교환
-              </button>
-            )}
-            <button className="plain" onClick={() => change({ type: 'reset' })}>
-              현재 탭만 남기기
-            </button>
-          </div>
-        )}
-      </div>
+                  )}
+                  <button className="plain" onClick={() => change({ type: 'reset' })}>
+                    이 프로젝트에서 현재 탭만 남기기
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </>
+  )
+}
+
+export function ProjectWorkspace() {
+  const { here, available, layout, change, width, measure } = useContext(WorkspaceContext)!
+  const container = useRef<HTMLDivElement>(null)
+  const grid = useRef<HTMLDivElement>(null)
+  const valid = !!layout
+  useLayoutEffect(() => {
+    const node = container.current
+    if (!node) return
+    const observe = new ResizeObserver(() => measure(node.clientWidth))
+    observe.observe(node)
+    measure(node.clientWidth)
+    return () => observe.disconnect()
+  }, [valid])
+
+  if (!layout) return <Body />
+  const { visible, ratio, axis } = layout
+  const split = visible.length === 2
+  const stacked = axis === 'rows' || width < 690
+  return (
+    <div className="ws" ref={container}>
       <div
         className={'ws-grid' + (split ? ' divided' : '')}
         ref={grid}

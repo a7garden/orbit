@@ -246,8 +246,6 @@ aside {
   flex: none;
 }
 .window-controls,
-.work-tabs,
-.work-tab,
 .project-hero,
 .project-chat,
 .tree-head,
@@ -291,61 +289,6 @@ aside {
   flex: 1;
   min-width: 62px;
   align-self: stretch;
-}
-.work-tabs {
-  gap: 4px;
-  min-width: 0;
-  overflow: auto;
-  scrollbar-width: none;
-}
-.work-tab {
-  border-radius: 8px;
-  flex: none;
-  gap: 2px;
-  padding-right: 4px;
-}
-.work-tab.selected {
-  background: var(--bg);
-  box-shadow: inset 0 0 0 1px var(--edge);
-}
-.work-tab .plain {
-  max-width: 178px;
-  font-size: 12.5px;
-  padding: 5px 6px 5px 10px;
-}
-.work-tab.selected .plain {
-  color: var(--ink);
-}
-.work-tab .plain:hover {
-  background: none;
-}
-.work-tab:has(.plain:hover):not(.selected) {
-  background: var(--hover);
-}
-.work-tab .avatar,
-.work-tab .mark {
-  width: 18px;
-  height: 18px;
-}
-.work-tab .icon {
-  width: 20px;
-  min-width: 20px;
-  height: 22px;
-  min-height: 22px;
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-.work-tab:hover .icon,
-.work-tab:focus-within .icon,
-.work-tab.selected .icon {
-  opacity: 1;
-}
-.work-tab .icon svg {
-  width: 13px;
-  height: 13px;
-}
-.single-title {
-  display: none;
 }
 .nav {
   min-height: 36px;
@@ -1161,20 +1104,11 @@ aside {
   .native .drag-zone {
     min-width: 32px;
   }
-  .work-tabs,
   .topbar-sep {
     display: none;
   }
   .window-controls {
     gap: 0;
-  }
-  .single-title {
-    display: block;
-    min-width: 0;
-    flex: 0 1 auto;
-    font-weight: 600;
-    font-size: 13.5px;
-    padding-inline: 4px;
   }
   .topbar {
     gap: 2px;

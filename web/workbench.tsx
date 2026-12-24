@@ -11,14 +11,13 @@ import {
   currentDevice,
 } from './preferences.ts'
 import { createPortal } from 'react-dom'
-import { MessageSquare, Search, Minimize2, Maximize2, PanelLeft, PanelRight, Plus, X } from 'lucide-react'
+import { MessageSquare, Search, Minimize2, Maximize2, PanelLeft, PanelRight, X } from 'lucide-react'
 import { Icon, useOrbit } from './ui.tsx'
-import { ProjectMark } from './marks.tsx'
+import { WorkspaceTabs } from './workspace.tsx'
 import { preference, mac } from './device.tsx'
 import { webHost, type Target } from './host.ts'
 import { availablePanels, type Panel as Tool } from '../shared/plugins.ts'
 
-type Tab = { page: 'project'; id: string }
 export function WindowTabs({
   label,
   toggle,
@@ -28,9 +27,7 @@ export function WindowTabs({
   toggle: () => void
   controls: (el: HTMLDivElement | null) => void
 }) {
-  const { page, current, state, go, edit, sheet } = useOrbit()
-  const [tabs, update] = useState<Tab[]>([])
-  const strip = useRef<HTMLDivElement>(null)
+  const { sheet } = useOrbit()
   const drag = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
     const node = drag.current
@@ -49,78 +46,12 @@ export function WindowTabs({
       void bridge.postMessage({ grip: [0, 0] }).catch(() => {})
     }
   }, [!!sheet])
-  const inTask = !!current && page === 'project'
-  const conversation = page === 'thread' ? state.threads.find((t) => t.id === current) : undefined
-  const selected = tabs.findIndex((t) => t.page === page && t.id === current)
-  useLayoutEffect(() => {
-    if (!inTask) return
-    if (selected === -1) update((prev) => [...prev.slice(-9), { page, id: current }])
-    else
-      strip.current
-        ?.querySelector('[aria-current=page]')
-        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [page, current, selected])
-  function close(i: number) {
-    const next = tabs.filter((_, j) => i !== j)
-    update(next)
-    if (i === selected) {
-      const target = next[Math.min(i, next.length - 1)]
-      if (target) go(target.page, target.id)
-      else go('inbox')
-    }
-  }
-  const project = page === 'project' ? current : state.threads.find((t) => t.id === current)?.project
   return (
     <header className="topbar">
       <Icon label="사이드바 전환" onClick={toggle}>
         <PanelLeft />
       </Icon>
-      {!inTask && <b className="window-label truncate">{conversation?.name ?? label}</b>}
-      {conversation && (
-        <Icon
-          label={project ? '프로젝트 대화 추가' : '새 세션'}
-          onClick={() => edit({ kind: 'session', project: project ?? undefined })}
-        >
-          <Plus />
-        </Icon>
-      )}
-      {!inTask && tabs.length > 0 && <span className="topbar-sep" aria-hidden />}
-      {(inTask || tabs.length > 0) && (
-        <>
-          <div className="work-tabs" ref={strip}>
-            {tabs.map((tab, i) => {
-              const project = state.projects.find((p) => p.id === tab.id)
-              if (!project) return null
-              const name = project.id
-              return (
-                <div className={'work-tab' + (i === selected ? ' selected' : '')} key={tab.page + tab.id}>
-                  <button
-                    className="plain"
-                    aria-current={i === selected ? 'page' : undefined}
-                    onClick={() => go(tab.page, tab.id)}
-                    title={name}
-                  >
-                    <ProjectMark project={project} />
-                    <span className="truncate">{name}</span>
-                  </button>
-                  <Icon label={name + ' 탭 닫기'} onClick={() => close(i)}>
-                    <X />
-                  </Icon>
-                </div>
-              )
-            })}
-          </div>
-          {inTask && <div className="single-title truncate">{label}</div>}
-          {inTask && (
-            <Icon
-              label={project ? '프로젝트 대화 추가' : '새 세션'}
-              onClick={() => edit({ kind: 'session', project: project ?? undefined })}
-            >
-              <Plus />
-            </Icon>
-          )}
-        </>
-      )}
+      <WorkspaceTabs label={label} />
       <span ref={drag} className="drag-zone" aria-hidden />
       <div className="window-controls" ref={controls} />
     </header>

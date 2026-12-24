@@ -8,7 +8,7 @@ import { Body, labels } from './screens.tsx'
 import { navigation } from './navigation.tsx'
 import { Context, ErrorNote, Icon, useOrbit, type Page, type Sheet } from './ui.tsx'
 import { UpdateNotice } from './update.tsx'
-import { ProjectWorkspace } from './workspace.tsx'
+import { ProjectWorkspace, WorkspaceProvider } from './workspace.tsx'
 import { Workbench, WindowTabs } from './workbench.tsx'
 import { Forms } from './forms.tsx'
 import { Setup } from './setup.tsx'
@@ -350,9 +350,9 @@ function App() {
     if (route().page === 'setup') location.replace('#' + next)
     else location.hash = next
   }
-  function focusSurface(target: 'project' | 'page' | 'thread', id: string) {
+  function focusSurface(target: 'project' | 'page' | 'thread' | 'inbox', id?: string) {
     // Focusing a neighboring surface is not a navigation: do not dismiss its just-opened sheet.
-    history.replaceState(null, '', '#' + target + '/' + encodeURIComponent(id))
+    history.replaceState(null, '', '#' + target + (id ? '/' + encodeURIComponent(id) : ''))
     limit.current = 100
     navigate({ page: target, current: id, focus: undefined })
     warn('')
@@ -429,30 +429,32 @@ function App() {
             <button aria-label="사이드바 닫기" className="veil" onClick={() => toggle(false)} />
           )}
           <main inert={open && compact}>
-            <WindowTabs
-              controls={setControls}
-              label={
-                page === 'settings' || page === 'history'
-                  ? labels[page]
-                  : workPage?.name || current || labels[page]
-              }
-              toggle={() => toggle(!open)}
-            />
-            {!connected && (
-              <div className="error" role="status">
-                서버에 다시 연결하는 중입니다.<button onClick={refresh}>새로고침</button>
-              </div>
-            )}
-            <UpdateNotice />
-            {!sheet && <ErrorNote />}
-            <Workbench
-              controls={controls}
-              key={project ? 'workspace:' + project.id : page === 'settings' ? page : page + '-' + current}
-              thread={thread}
-              project={project}
-            >
-              {project ? <ProjectWorkspace project={project.id} focusSurface={focusSurface} /> : <Body />}
-            </Workbench>
+            <WorkspaceProvider key={state.mode} focusSurface={focusSurface}>
+              <WindowTabs
+                controls={setControls}
+                label={
+                  page === 'settings' || page === 'history'
+                    ? labels[page]
+                    : workPage?.name || current || labels[page]
+                }
+                toggle={() => toggle(!open)}
+              />
+              {!connected && (
+                <div className="error" role="status">
+                  서버에 다시 연결하는 중입니다.<button onClick={refresh}>새로고침</button>
+                </div>
+              )}
+              <UpdateNotice />
+              {!sheet && <ErrorNote />}
+              <Workbench
+                controls={controls}
+                key={project ? 'workspace:' + project.id : page === 'settings' ? page : page + '-' + current}
+                thread={thread}
+                project={project}
+              >
+                {project ? <ProjectWorkspace /> : <Body />}
+              </Workbench>
+            </WorkspaceProvider>
           </main>
           {sheet && <Forms sheet={sheet} key={sheet.kind} />}
         </div>

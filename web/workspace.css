@@ -22,32 +22,50 @@
 }
 .ws-toolbar {
   position: relative;
-  flex: none;
-  border-bottom: 1px solid var(--edge);
-  padding: 0 9px;
+  flex: 0 1 auto;
   gap: 2px;
-  background: var(--surface);
 }
 .ws-toolbar > .icon {
   flex: none;
 }
 .ws-tabs {
-  flex: 1;
   overflow-x: auto;
   scrollbar-width: none;
-  padding-top: 2px;
-  gap: 1px;
+  gap: 4px;
+  overscroll-behavior-x: contain;
 }
 .ws-tab {
   flex: none;
-  max-width: 210px;
-  border-bottom: 2px solid transparent;
-  padding: 3px 3px 3px 7px;
+  max-width: min(228px, 100%);
+  padding: 0 4px;
+  border-radius: 8px;
   gap: 0;
 }
-.ws-tab.selected {
-  border-color: var(--primary);
+.ws-tab .mark {
+  width: 18px;
+  height: 18px;
+  flex: none;
 }
+.ws-tab:hover,
+.ws-tab.visible {
+  background: var(--hover);
+}
+.ws-tab.selected {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.topbar {
+  position: relative;
+  z-index: 4;
+}
+.ws-tab .plain:hover {
+  background: none;
+}
+.topbar .window-label {
+  max-width: 38%;
+  flex-shrink: 0;
+}
+
 .ws-tab .plain,
 .ws-pop .plain {
   font-size: 12.5px;
@@ -67,6 +85,8 @@
 }
 .ws-tab .icon {
   height: 21px;
+  min-width: 21px;
+  min-height: 21px;
   width: 21px;
   flex: none;
   opacity: 0;
@@ -86,8 +106,8 @@
 }
 .ws-pop {
   position: absolute;
-  right: 8px;
-  top: calc(100% + 4px);
+  right: 0;
+  top: calc(100% + 6px);
   z-index: 15;
   display: flex;
   flex-direction: column;
@@ -99,8 +119,7 @@
   border-radius: 9px;
   max-height: min(54vh, 410px);
   overflow: auto;
-  min-width: min(225px, calc(100% - 16px));
-  max-width: min(340px, calc(100% - 16px));
+  width: min(308px, calc(100% + 32px));
 }
 .ws-pop .plain {
   padding: 9px 10px;
@@ -161,12 +180,28 @@
     font-size: 20px;
   }
 }
+@media (max-width: 760px) {
+  .ws-toolbar {
+    position: static;
+  }
+  .ws-pop {
+    right: 8px;
+    top: 100%;
+    width: min(308px, calc(100% - 16px));
+  }
+  .ws-toolbar > .icon {
+    min-width: 28px;
+    width: 28px;
+  }
+  .topbar .window-label {
+    max-width: 30%;
+  }
+}
 @media (pointer: coarse) {
   .ws-tab .icon {
     opacity: 1;
-  }
-  .ws-tab {
-    padding-block: 6px;
+    min-width: 26px;
+    min-height: 28px;
   }
   .ws-toolbar .icon {
     min-width: 30px;
