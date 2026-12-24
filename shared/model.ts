@@ -112,6 +112,8 @@ export const command = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('studio.generate'),
     adapt: z.boolean().optional(),
+    verify: z.boolean().optional(),
+    repair: z.uuid().optional(),
     screen: z.boolean().optional(),
     parent: z.uuid().optional(),
     request: id,
@@ -326,6 +328,7 @@ export type Layer = { label: string; instructions: string }
 export type HostTools = {
   platform?: string
   localShell?: boolean
+  canEnableShell?: boolean
   engines?: EngineId[]
   geist?: EngineId[]
   cua: string | null

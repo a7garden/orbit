@@ -1,3 +1,5 @@
+import { codingTools } from '../shared/plugin-host.ts'
+import { executable } from './chat-cli.ts'
 import { homedir } from 'node:os'
 import { allowOrigin } from './access.ts'
 import type { Tailnet } from './access.ts'
@@ -16,13 +18,15 @@ export function attachPanels(
   tailnet?: Tailnet,
   deployment?: import('./deployment.ts').Deployment,
   cloud?: CloudAccess,
-  localShell: boolean | (() => boolean) = false,
+  localShell: boolean | ((agent: boolean) => boolean) = false,
 ) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 })
   let terminals = 0
   const authority = '127.0.0.1:' + port
   server.on('upgrade', async (req, socket, head) => {
-    const parsed = /^\/api\/([a-z][a-z0-9-]*)\/([\da-f-]{36})(\?shell)?$/.exec(req.url ?? '')
+    const parsed = /^\/api\/([a-z][a-z0-9-]*)\/([\da-f-]{36})(\?(?:shell|agent=([a-z]+)))?$/.exec(
+      req.url ?? '',
+    )
     if (
       !parsed ||
       !(await authorizedOrigin(authority, req.headers, tailnet, cloud, true)) ||
@@ -39,22 +43,41 @@ export function attachPanels(
     const id = parsed[2]
     let manualOnly = false
     let shellFolder: string | undefined
+    let agentArgv: string[] | undefined
     try {
       const target = db.target(id)
       manualOnly = target.kind === 'room'
       if (parsed[3]) {
+        const policy = db.effective(target)
+        const requestedEngine = parsed[4]
         if (
           parsed[1] !== 'console' ||
-          !(typeof localShell === 'function' ? localShell() : localShell) ||
+          !(typeof localShell === 'function' ? localShell(!!requestedEngine) : localShell) ||
           tailnet ||
           cloud ||
           manualOnly ||
           req.socket.remoteAddress !== '127.0.0.1' ||
           !allowOrigin(authority, req.headers, undefined, true) ||
-          !db.effective(target).tools.includes('bash')
+          !policy.tools.includes('bash')
         ) {
           socket.destroy()
           return
+        }
+        if (requestedEngine) {
+          const { engine } = policy
+          if (
+            engine === 'orbit' ||
+            engine !== requestedEngine ||
+            policy.tools.length !== codingTools.length
+          ) {
+            socket.destroy()
+            return
+          }
+          agentArgv = executable(engine)
+          if (!agentArgv) {
+            socket.destroy()
+            return
+          }
         }
         shellFolder = target.project ? db.workdir(target, homedir()) : homedir()
       }
@@ -81,7 +104,7 @@ export function attachPanels(
           deployment.panels--
         })
       }
-      void attach({ ws, id, port, manualOnly, browser, shellFolder }).catch(() => ws.close(1011))
+      void attach({ ws, id, port, manualOnly, browser, shellFolder, agentArgv }).catch(() => ws.close(1011))
     })
   })
   return () => {

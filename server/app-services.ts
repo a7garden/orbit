@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import {
   capabilities,
+  cdn,
   installation,
   type Capabilities,
   type Installation,
@@ -14,7 +15,7 @@ import { InputError } from './input-error.ts'
 
 const worker = fileURLToPath(new URL('./plugin-vm.ts', import.meta.url))
 const output = z.strictObject({ value: z.json(), store: z.record(z.string(), z.json()) })
-function execute(body: string, data: unknown) {
+export function runMethod(body: string, data: unknown) {
   const input = JSON.stringify({ body, data })
   if (Buffer.byteLength(input) > 1024 * 1024) throw new InputError('서버 작업 입력이 너무 큽니다.')
   const result = spawnSync(process.execPath, [worker], {
@@ -50,7 +51,8 @@ export class AppServices {
     return row ? capabilities.parse(JSON.parse(String(row.spec))) : {}
   }
   save(id: string, d: Capabilities) {
-    const spec = capabilities.parse({ origins: d.origins, methods: d.methods })
+    const origins = d.dependencies?.length ? [...new Set([...(d.origins ?? []), cdn])] : d.origins
+    const spec = capabilities.parse({ origins, methods: d.methods, dependencies: d.dependencies })
     if (spec.origins?.length || spec.methods?.length)
       this.#db.prepare('INSERT INTO studio_features VALUES(?,?)').run(id, JSON.stringify(spec))
   }
@@ -105,10 +107,19 @@ export class AppServices {
   setup(project: string, target: string): Installation | undefined {
     const row = this.#db
       .prepare(
-        'SELECT spec FROM studio_plans JOIN studio_views USING(project,release) WHERE project=? AND page=target AND target=?',
+        `SELECT plan.spec, plan.release=active.release AS exact FROM studio_plans plan
+         JOIN studio_views active ON active.project=plan.project AND active.target=plan.page
+         JOIN studio_catalog original ON original.release=plan.release
+         JOIN studio_catalog current ON current.release=active.release
+         WHERE plan.project=? AND plan.page=? AND original.app=current.app AND original.action=current.action`,
       )
       .get(project, target)
-    if (row) return installation.parse(JSON.parse(String(row.spec)))
+    if (row) {
+      const spec = installation.parse(JSON.parse(String(row.spec)))
+      // Configuration survives a compatible upgrade; never mask its new code with old HTML.
+      if (!row.exact) delete spec.html
+      return spec
+    }
   }
   plans(project: string) {
     return this.#db
@@ -178,7 +189,7 @@ export class AppServices {
                 .get(page.project, page.id)?.value ?? '{}',
             ),
           )
-    const { value, store } = execute(method.body, {
+    const { value, store } = runMethod(method.body, {
       input,
       items: page.items,
       state,

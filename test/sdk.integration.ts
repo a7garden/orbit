@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { once, EventEmitter } from 'node:events'
@@ -265,6 +265,68 @@ test(
       assert.deepEqual(db.library('Moonlight', id).setup?.settings, { unit: '건' })
       assert.deepEqual(db.library('Moonlight', id).network, [])
       assert.deepEqual(seen, [0, 0, 0, 0])
+    } finally {
+      await engine.close()
+      db.close()
+      await runtime.close()
+      preview.close()
+    }
+  },
+)
+
+test(
+  'verified generation catches a real button error and requests only one isolated repair',
+  {
+    timeout: 45000,
+    skip: !['/Applications/Google Chrome.app', '/opt/google/chrome/chrome', '/usr/bin/google-chrome'].some(
+      (file) => existsSync(file),
+    ),
+  },
+  async () => {
+    const seen: number[] = []
+    const preview = await makePreview((_, tools) => {
+      seen.push(tools)
+    })
+    const db = new Workspace(join(preview.dir, 'check.sqlite'))
+    const runtime = new LocalPi(join(preview.dir, 'sessions'), { preview: preview.env })
+    const events = new EventEmitter()
+    const project = 'Moonlight'
+    const engine = new Engine(
+      db,
+      join(preview.dir, 'staff'),
+      runtime,
+      () => {
+        const checks = Object.values(db.library(project).checks)
+        if (
+          (checks.length === 2 && checks.every((c) => c.report)) ||
+          checks.some((c) => c.report?.status === 'unavailable')
+        )
+          events.emit('checked')
+      },
+      true,
+    )
+    try {
+      preview.seed(db)
+      engine.start()
+      const thread = db.view('preview').threads.find((t) => t.project === project)!.id
+      const done = once(events, 'checked', { signal: AbortSignal.timeout(35000) })
+      await engine.execute({
+        type: 'studio.generate',
+        thread,
+        project,
+        screen: true,
+        verify: true,
+        prompt: '[test:repair]',
+        request: crypto.randomUUID(),
+      })
+      await done
+      const { checks, drafts } = db.library(project)
+      assert.equal(drafts.length, 2, JSON.stringify(checks))
+      assert.match(checks[drafts[1].id].report!.errors.join(' '), /missingHandler/)
+      assert.ok(checks[drafts[1].id].repair)
+      assert.equal(checks[drafts[0].id].report!.status, 'passed')
+      assert.equal(checks[drafts[0].id].report!.controls, 3)
+      assert.deepEqual(seen, [0, 0])
     } finally {
       await engine.close()
       db.close()

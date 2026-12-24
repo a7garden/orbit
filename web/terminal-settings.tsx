@@ -22,6 +22,14 @@ export function savedTerminal() {
 export const fontStack = (font: string) =>
   '"' + font + '", "Symbols Nerd Font Mono", ui-monospace, Menlo, Consolas, monospace'
 
+export async function setShellAccess(mode: 'on' | 'off') {
+  const r = await fetch('/api/terminal/shell/' + mode, {
+    method: 'POST',
+    headers: { 'X-Orbit-Client': '1', 'X-Orbit-Confirm': 'shell-' + mode },
+  })
+  if (!r.ok || (await r.json()).enabled !== (mode === 'on')) throw Error()
+}
+
 export function TerminalImports({ preview }: { preview?: (s: TerminalPreview) => void }) {
   const [data, set] = useState<TerminalImport>()
   const [status, say] = useState('')
@@ -73,27 +81,23 @@ export function TerminalImports({ preview }: { preview?: (s: TerminalPreview) =>
         : '이 기기에 저장할 수 없습니다.',
     )
   }
-  async function toggle(shell: TerminalImport['shell']) {
+  async function toggle(shell: TerminalImport['shell'], disable = active) {
     wait(true)
     try {
       if (
-        !active &&
+        !disable &&
         !(await askConfirm(
           '새 터미널에서 이 컴퓨터의 셸을 사용할까요? 프로젝트의 시작 훅과 셸 프로필이 실행될 수 있습니다. 입력한 명령은 봇 승인 없이 실행됩니다.',
         ))
       )
         return
-      const mode = active ? 'off' : 'on'
+      const mode = disable ? 'off' : 'on'
       if (shell !== 'flag') {
-        const r = await fetch('/api/terminal/shell/' + mode, {
-          method: 'POST',
-          headers: { 'X-Orbit-Client': '1', 'X-Orbit-Confirm': 'shell-' + mode },
-        })
-        if (!r.ok) throw Error()
+        await setShellAccess(mode)
         set((prev) => prev && { ...prev, shell: mode })
       }
-      if (!configure({ shellDefault: !active })) throw Error()
-      say(active ? '새 터미널에서 대화를 엽니다.' : '새 터미널에서 셸 프로필을 불러옵니다.')
+      if (!configure({ shellDefault: !disable })) throw Error()
+      say(disable ? '대화 터미널을 열면 Orbit 대화로 시작합니다.' : '새 터미널에서 셸 프로필을 불러옵니다.')
     } catch {
       say('셸 설정을 저장하지 못했습니다.')
     } finally {
@@ -132,10 +136,24 @@ export function TerminalImports({ preview }: { preview?: (s: TerminalPreview) =>
         <div>
           <span>
             로컬 셸{data.prompt ? ' · ' + data.prompt : ''}
-            <small>{active ? '대화 도구의 기본 터미널' : '터미널에서 이 컴퓨터의 셸 프로필 사용'}</small>
+            <small>
+              {active
+                ? '대화 터미널에서도 셸을 엽니다.'
+                : data.shell === 'off'
+                  ? '프로젝트 폴더에서 명령을 실행합니다.'
+                  : '프로젝트 터미널에서 셸을 사용할 수 있습니다.'}
+            </small>
           </span>
           <button type="button" disabled={busy} className="btn-sm" onClick={() => void toggle(data.shell)}>
-            {active ? '사용 중지' : '사용하기'}
+            {active ? '사용 중지' : data.shell === 'off' ? '사용하기' : '대화에도 사용'}
+          </button>
+        </div>
+      )}
+      {!active && data.shell === 'on' && (
+        <div>
+          <span>이 호스트의 로컬 셸 권한</span>
+          <button type="button" disabled={busy} className="btn-sm" onClick={() => void toggle('on', true)}>
+            사용 중지
           </button>
         </div>
       )}

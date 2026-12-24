@@ -1,6 +1,6 @@
 import { askConfirm } from './confirm.ts'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { openingSurface } from '../shared/preferences.ts'
+import { forThread, openingSurface } from '../shared/preferences.ts'
 import {
   binding,
   keyLabel,
@@ -297,8 +297,9 @@ export function Workbench({
         id === 'terminal' &&
         thread &&
         currentDevice().confirmClose &&
-        state.runs.some((r) => r.thread === thread.id && ['running', 'starting', 'queued'].includes(r.phase))
-      ) || await askConfirm('터미널 연결을 닫을까요? 실행 중인 작업은 계속됩니다.')
+        ((thread.kind !== 'room' && forThread(state, thread).engine !== 'orbit') ||
+          state.runs.some((r) => r.thread === thread.id && ['running', 'starting', 'queued'].includes(r.phase)))
+      ) || await askConfirm('터미널 연결을 닫을까요? 로컬 셸과 CLI는 종료됩니다. Orbit 채팅 작업은 계속됩니다.')
     )
   }
 

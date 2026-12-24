@@ -264,6 +264,86 @@ test(
   },
 )
 
+test(
+  'interactive CLI uses only the selected local program in its project PTY',
+  {
+    skip: process.platform !== 'darwin',
+    timeout: 15000,
+  },
+  async (t) => {
+    const { home, db, thread } = fixture(t)
+    const oldHome = process.env.HOME
+    process.env.HOME = home
+    t.after(() => {
+      if (oldHome === undefined) delete process.env.HOME
+      else process.env.HOME = oldHome
+    })
+    const bin = join(home, '.local/bin')
+    mkdirSync(bin, { recursive: true })
+    const server = createServer().listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const address = server.address()
+    assert.ok(address && typeof address !== 'string')
+    let enabled = true
+    const stop = attachPanels(
+      server,
+      db,
+      address.port,
+      {} as BrowserManager,
+      undefined,
+      undefined,
+      undefined,
+      (agent) => agent && enabled,
+    )
+    t.after(() => {
+      stop()
+      server.close()
+    })
+    const host = '127.0.0.1:' + address.port
+    function connect(id: string, engine: string, origin = 'http://' + host) {
+      const ws = new WebSocket('ws://' + host + '/api/console/' + id + '?agent=' + engine, { origin })
+      t.after(() => ws.terminate())
+      return ws
+    }
+    for (const engine of ['claude', 'codex', 'pi'] as const) {
+      writeFileSync(
+        join(bin, engine),
+        `#!/bin/sh
+test -t 0 && test -t 1 || exit 1
+printf 'ready:%s:%s:%s\\n' "$0" "$#" "$PWD"
+read -r line
+printf 'reply:%s\\n' "$line"
+`,
+        { mode: 0o700 },
+      )
+      const id = db.execute({ type: 'project.session', project: 'Demo', engine })
+      const ws = connect(id, engine)
+      let output = ''
+      ws.on('message', (data) => {
+        output += String(data)
+      })
+      await once(ws, 'open')
+      ws.send(Buffer.from('hello\r'))
+      const [code] = await once(ws, 'close')
+      assert.equal(code, 1000)
+      assert.ok(output.includes('ready:' + join(bin, engine) + ':0:' + home), output)
+      assert.ok(output.includes('reply:hello'), output)
+    }
+    const id = db.execute({ type: 'project.session', project: 'Demo', engine: 'claude' })
+    await Promise.all([
+      connect(thread, 'claude'),
+      connect(id, 'codex'),
+      connect(id, 'claude&args=other'),
+      connect(id, 'claude', 'https://example.org'),
+    ].map((ws) => assert.rejects(once(ws, 'open'), /hang up|reset/i)))
+    enabled = false
+    await assert.rejects(once(connect(id, 'claude'), 'open'), /hang up|reset/i)
+    enabled = true
+    db.execute({ type: 'project.tools', project: 'Demo', enabled: ['read', 'bash'] })
+    await assert.rejects(once(connect(id, 'claude'), 'open'), /hang up|reset/i)
+  },
+)
+
 test('a shell socket is denied by default and cannot bypass project tool restrictions', async (t) => {
   const { thread, db } = fixture(t)
   for (const enabled of [false, true]) {

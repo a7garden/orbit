@@ -9,7 +9,9 @@ import {
   resolvePolicy,
   type EngineId,
 } from '../shared/preferences.ts'
-import { openAs, requestShellTab } from './preferences.ts'
+import { openAs, requestShellTab, requestTerminal } from './preferences.ts'
+import { askConfirm } from './confirm.ts'
+import { setShellAccess } from './terminal-settings.tsx'
 import { useOrbit } from './ui.tsx'
 
 // Provider SVGs: @lobehub/icons-static-svg 1.107.0 (public/agents/LICENSE).
@@ -58,7 +60,13 @@ export function TabChoices({
     ? forThread(state, current)
     : resolvePolicy(state.policy ?? defaults, owner?.policy, undefined, owner?.codingTools)
   const allowed = policy.tools.includes('bash')
-  const local = location.hostname === '127.0.0.1' && state.tools?.localShell
+  const blocked = !allowed
+    ? '셸 차단됨'
+    : state.mode === 'preview'
+      ? '미리보기 불가'
+      : location.hostname !== '127.0.0.1' || !(state.tools?.localShell || state.tools?.canEnableShell)
+        ? '로컬 전용'
+        : ''
   const installed = engines.options.filter(
     (id) =>
       (id === 'orbit' || (state.mode === 'pi' && state.tools?.engines?.includes(id))) &&
@@ -68,11 +76,31 @@ export function TabChoices({
   async function create(choice: EngineId | 'shell' | 'browser') {
     if (busy) return
     close()
-    if (choice === 'shell' && !local) {
-      go('settings', 'terminal')
-      return
-    }
     const from = location.hash
+    if (choice === 'shell' && !state.tools?.localShell) {
+      if (
+        blocked ||
+        !(await askConfirm(
+          '이 컴퓨터에서 로컬 셸을 허용하고 프로젝트 폴더에서 열까요? 셸 프로필과 프로젝트 시작 훅이 실행될 수 있고, 입력한 명령은 봇 승인 없이 실행됩니다. 이 호스트의 허용은 설정 → 터미널 → 로컬 셸에서 끌 때까지 유지됩니다.',
+          '허용하고 열기',
+        ))
+      )
+        return
+      try {
+        await setShellAccess('on')
+      } catch {
+        if (
+          location.hash === from &&
+          (await askConfirm(
+            '로컬 셸을 허용하지 못했습니다. 이 컴퓨터에서 Orbit에 직접 연결했는지 확인하세요. 설정에서 로컬 셸 권한을 확인할까요?',
+            '터미널 설정 열기',
+          ))
+        )
+          go('settings', 'terminal')
+        return
+      }
+      if (location.hash !== from) return
+    }
     if (choice === 'shell' || choice === 'browser') {
       const id = current?.id ?? (await execute({ type: 'project.session', project }))
       if (!id || location.hash !== from) return
@@ -82,8 +110,10 @@ export function TabChoices({
     }
     const id = await execute({ type: 'project.session', project, engine: choice })
     if (!id || location.hash !== from) return
-    if (surface(choice) === 'terminal') go('thread', id, 'terminal')
-    else {
+    if (surface(choice) === 'terminal') {
+      requestTerminal(id, true)
+      go('thread', id, 'terminal')
+    } else {
       openAs(id, 'chat')
       go('thread', id)
     }
@@ -95,7 +125,9 @@ export function TabChoices({
         <button key={id} disabled={busy} className="plain" onClick={() => void create(id)}>
           <AgentMark engine={id} />
           {engineNames[id]}
-          <small>{surface(id) === 'terminal' ? '터미널' : '채팅'}</small>
+          <small>
+            {surface(id) === 'terminal' ? (id === 'orbit' ? '대화 터미널' : '터미널') : '채팅'}
+          </small>
         </button>
       ))}
       {matches('새 프로젝트 대화 이름과 열기 방식 지정') && (
@@ -112,9 +144,10 @@ export function TabChoices({
       )}
       <div className="ws-tools">
         {matches('터미널 terminal shell 셸') && (
-          <button className="plain" disabled={busy || !allowed} onClick={() => void create('shell')}>
+          <button className="plain" disabled={busy || !!blocked} onClick={() => void create('shell')}>
             <TerminalSquare />
-            터미널{!allowed ? <small>셸 차단됨</small> : !local ? <small>설정 필요</small> : null}
+            터미널
+            {blocked ? <small>{blocked}</small> : !state.tools?.localShell ? <small>셸 허용…</small> : null}
           </button>
         )}
         {matches('브라우저 browser') && (

@@ -28,6 +28,7 @@ type Slots = {
     port: number
     manualOnly: boolean
     shellFolder?: string
+    agentArgv?: string[]
     browser: import('./browser.ts').BrowserManager
   }) => Promise<void>
 }
