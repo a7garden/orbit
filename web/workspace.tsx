@@ -263,7 +263,7 @@ function useWindowWorkspace(focusSurface: Focus) {
     if (
       currentDevice().confirmClose &&
       keys.some((key) => ['shell', 'terminal'].includes(targets.get(key)?.tool ?? '')) &&
-      !(await askConfirm('세션과 터미널 탭을 닫을까요? 로컬 셸은 종료되며 에이전트 작업은 계속됩니다.'))
+      !(await askConfirm('세션과 터미널 탭을 닫을까요? 로컬 셸과 CLI는 종료됩니다. Orbit 채팅 작업은 계속됩니다.'))
     ) return
     if (location.hash !== from) return
     const kept = tabs.filter((key) => !keys.includes(key))
@@ -283,7 +283,7 @@ function useWindowWorkspace(focusSurface: Focus) {
     ) {
       const key = action.key
       const from = location.hash
-      void askConfirm('터미널 탭을 닫을까요? 로컬 셸은 종료되며 에이전트 작업은 계속됩니다.').then((ok) => {
+      void askConfirm('터미널 탭을 닫을까요? 로컬 셸과 CLI는 종료됩니다. Orbit 채팅 작업은 계속됩니다.').then((ok) => {
         if (ok && location.hash === from) change({ type: 'close', key })
       })
       return

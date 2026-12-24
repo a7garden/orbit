@@ -9,7 +9,7 @@ import {
   resolvePolicy,
   type EngineId,
 } from '../shared/preferences.ts'
-import { openAs, requestShellTab } from './preferences.ts'
+import { openAs, requestShellTab, requestTerminal } from './preferences.ts'
 import { askConfirm } from './confirm.ts'
 import { setShellAccess } from './terminal-settings.tsx'
 import { useOrbit } from './ui.tsx'
@@ -110,8 +110,10 @@ export function TabChoices({
     }
     const id = await execute({ type: 'project.session', project, engine: choice })
     if (!id || location.hash !== from) return
-    if (surface(choice) === 'terminal') go('thread', id, 'terminal')
-    else {
+    if (surface(choice) === 'terminal') {
+      requestTerminal(id, true)
+      go('thread', id, 'terminal')
+    } else {
       openAs(id, 'chat')
       go('thread', id)
     }
@@ -123,7 +125,9 @@ export function TabChoices({
         <button key={id} disabled={busy} className="plain" onClick={() => void create(id)}>
           <AgentMark engine={id} />
           {engineNames[id]}
-          <small>{surface(id) === 'terminal' ? '터미널' : '채팅'}</small>
+          <small>
+            {surface(id) === 'terminal' ? (id === 'orbit' ? '대화 터미널' : '터미널') : '채팅'}
+          </small>
         </button>
       ))}
       {matches('새 프로젝트 대화 이름과 열기 방식 지정') && (

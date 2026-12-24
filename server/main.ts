@@ -172,7 +172,7 @@ const closePanels = attachPanels(
   tailnet,
   deployment,
   cloud,
-  () => !!engine.tools?.localShell,
+  (agent) => !!engine.tools?.localShell && (!agent || engine.mode === 'pi'),
 )
 server.on('error', () => {
   console.error('서버 포트를 열 수 없습니다.')

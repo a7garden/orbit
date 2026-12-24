@@ -1,5 +1,6 @@
 import { useOrbit } from '../../web/ui.tsx'
-import { forThread } from '../../shared/preferences.ts'
+import { codingTools } from '../../shared/plugin-host.ts'
+import { engineNames, forThread, type EngineId } from '../../shared/preferences.ts'
 import { askConfirm } from '../../web/confirm.ts'
 import { useEffect, useRef, useState } from 'react'
 import { Copy, Power, Search } from 'lucide-react'
@@ -10,13 +11,70 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 
-import { currentDevice } from '../../web/preferences.ts'
+import { currentDevice, consumeAgent, wantsAgent } from '../../web/preferences.ts'
 import { consumeShell, wantsShell, requestedShellTab, clearShellTab } from '../../web/preferences.ts'
 import { savedTerminal, fontStack } from '../../web/terminal-settings.tsx'
 type Props = { id: string; close?: () => void }
 export default function Console(props: Props) {
-  const { tool } = useOrbit()
-  return tool === 'shell' ? <ShellTab {...props} /> : <ConnectedConsole {...props} />
+  const { tool, state } = useOrbit()
+  if (tool === 'shell') return <ShellTab {...props} />
+  const thread = state.threads.find((t) => t.id === props.id)
+  if (!thread) return null
+  const policy = forThread(state, thread)
+  if (thread.kind === 'room' || policy.engine === 'orbit') return <ConnectedConsole {...props} />
+  return (
+    <AgentTab
+      key={props.id + policy.engine}
+      {...props}
+      engine={policy.engine}
+      allowed={policy.tools.length === codingTools.length}
+    />
+  )
+}
+
+function AgentTab({
+  engine,
+  allowed,
+  ...props
+}: Props & { engine: Exclude<EngineId, 'orbit'>; allowed: boolean }) {
+  const { state, go } = useOrbit()
+  const { id } = props
+  const name = engineNames[engine]
+  const blocked = !allowed
+    ? '코딩 도구가 제한된 대화에서는 외부 CLI를 실행할 수 없습니다.'
+    : location.hostname !== '127.0.0.1' ||
+        state.mode !== 'pi' ||
+        !(state.tools?.localShell || state.tools?.canEnableShell)
+      ? 'CLI를 실행하려면 이 컴퓨터의 Pi 호스트에 직접 연결하세요.'
+      : !state.tools?.localShell
+        ? '로컬 셸이 꺼져 있습니다.'
+        : !state.tools.engines?.includes(engine)
+          ? name + ' 실행 파일을 찾지 못했습니다.'
+          : ''
+  const [active, start] = useState(() => wantsAgent(id))
+  useEffect(() => {
+    if (blocked) start(false)
+    function open() {
+      if (!wantsAgent(id)) return
+      consumeAgent(id)
+      consumeShell(id)
+      start(!blocked)
+    }
+    open()
+    window.addEventListener('orbit-terminal-open', open)
+    return () => window.removeEventListener('orbit-terminal-open', open)
+  }, [id, blocked])
+  if (blocked || !active)
+    return (
+      <div className="empty">
+        <p>{blocked || 'CLI는 Orbit 채팅과 별도 세션으로 시작합니다.'}</p>
+        {!blocked && <button onClick={() => start(true)}>{name} 실행</button>}
+        {allowed && !state.tools?.localShell && state.tools?.canEnableShell && (
+          <button onClick={() => go('settings', 'terminal')}>로컬 셸 설정</button>
+        )}
+      </div>
+    )
+  return <ConnectedConsole {...props} agent={engine} />
 }
 function ShellTab({ id, close }: Props) {
   const { state, go } = useOrbit()
@@ -49,12 +107,18 @@ function ShellTab({ id, close }: Props) {
     )
   return <ConnectedConsole id={id} close={close} shellOnly />
 }
-function ConnectedConsole({ id, close, shellOnly = false }: Props & { shellOnly?: boolean }) {
+function ConnectedConsole({
+  id,
+  close,
+  shellOnly = false,
+  agent,
+}: Props & { shellOnly?: boolean; agent?: EngineId }) {
   const element = useRef<HTMLDivElement>(null)
   const { state } = useOrbit()
   const thread = state.threads.find((t) => t.id === id)
   const enabled =
     !shellOnly &&
+    !agent &&
     !!(
       state.tools?.localShell &&
       location.hostname === '127.0.0.1' &&
@@ -67,14 +131,16 @@ function ConnectedConsole({ id, close, shellOnly = false }: Props & { shellOnly?
   )
   useEffect(() => {
     function open() {
-      if (shellOnly || !wantsShell(id)) return
+      if (shellOnly || agent) return
+      consumeAgent(id)
+      if (!wantsShell(id)) return
       consumeShell(id)
       if (enabled) selectShell(id)
     }
     open()
     window.addEventListener('orbit-terminal-open', open)
     return () => window.removeEventListener('orbit-terminal-open', open)
-  }, [id, enabled])
+  }, [id, enabled, shellOnly, agent])
   const shell = shellOnly || (enabled && local === id)
   const [closed, end] = useState('')
   const [note, say] = useState('')
@@ -200,7 +266,7 @@ function ConnectedConsole({ id, close, shellOnly = false }: Props & { shellOnly?
       }
     }
     host.addEventListener('paste', checkPaste, true)
-    const socket = new WebSocket('/api/console/' + id + (shell ? '?shell' : ''))
+    const socket = new WebSocket('/api/console/' + id + (agent ? '?agent=' + agent : shell ? '?shell' : ''))
     socket.binaryType = 'arraybuffer'
     const resize = () => {
       if (!host.clientWidth || !host.clientHeight) return
@@ -216,7 +282,13 @@ function ConnectedConsole({ id, close, shellOnly = false }: Props & { shellOnly?
     }
     socket.onmessage = (e) => term.write(new Uint8Array(e.data))
     socket.onclose = (e) =>
-      end(e.code === 1013 ? '호스트의 터미널 연결 수 한도에 도달했습니다.' : '터미널 연결이 종료됐습니다.')
+      end(
+        e.code === 1013
+          ? '호스트의 터미널 연결 수 한도에 도달했습니다.'
+          : agent && e.code !== 1000
+            ? engineNames[agent] + ' 연결이 끊겼습니다. 설치 상태와 프로젝트 권한을 확인하세요.'
+            : '터미널 연결이 종료됐습니다.',
+      )
     term.onData((input) => {
       if (socket.readyState === WebSocket.OPEN) socket.send(new TextEncoder().encode(input))
     })
@@ -231,11 +303,12 @@ function ConnectedConsole({ id, close, shellOnly = false }: Props & { shellOnly?
       socket.close()
       term.dispose()
     }
-  }, [id, epoch, shell])
+  }, [id, epoch, shell, agent])
   return (
     <div className="console-view">
       <header className="console-toolbar">
         <div className="console-actions">
+          {agent && <span>{engineNames[agent]} · 채팅과 별도 세션</span>}
           {enabled && (
             <button
               type="button"
@@ -283,7 +356,7 @@ function ConnectedConsole({ id, close, shellOnly = false }: Props & { shellOnly?
             }}
           >
             <Copy />
-            <span>세션 ID</span>
+            <span>{agent ? 'Orbit 세션 ID' : '세션 ID'}</span>
           </button>
         </div>
         {close && (
@@ -344,7 +417,7 @@ function ConnectedConsole({ id, close, shellOnly = false }: Props & { shellOnly?
               set((x) => x + 1)
             }}
           >
-            터미널 다시 연결
+            {agent ? engineNames[agent] + ' 새로 실행' : '터미널 다시 연결'}
           </button>
         </div>
       )}

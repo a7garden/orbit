@@ -35,7 +35,7 @@ export function agentPrograms(id: Cli | 'geist', home: string, windows: boolean,
     programs.push([process.execPath, join(env.APPDATA, 'npm/node_modules', entry)])
   return programs
 }
-function executable(id: Cli | 'geist') {
+export function executable(id: Cli | 'geist') {
   for (const argv of agentPrograms(id, homedir(), process.platform === 'win32', process.env)) {
     try {
       const file = argv.at(-1)!
