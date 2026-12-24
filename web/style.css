@@ -1108,9 +1108,49 @@ main {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
-.screen > .line {
-  justify-content: center;
-  height: 100%;
+.screen img:not([src]) {
+  visibility: hidden;
+}
+.browser-panel[data-frozen] .screen > :not(.browser-progress) {
+  pointer-events: none;
+}
+.browser-panel[data-frozen] .tabs button:disabled {
+  opacity: 1;
+}
+.browser-progress {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: min(390px, calc(100% - 20px));
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--rail);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow-sm);
+}
+.browser-progress span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.browser-progress button {
+  flex-shrink: 0;
+}
+.browser-progress:has(+ img:not([src])) {
+  top: 50%;
+  left: 50%;
+  right: auto;
+  width: max-content;
+  transform: translate(-50%, -50%);
+}
+.browser-progress[role='status']:not(:has(span)) {
   color: var(--muted);
 }
 @container (max-width:740px) {

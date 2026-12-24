@@ -6,9 +6,10 @@ function panel(t: TestContext) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const original = globalThis.WebSocket
   const sockets: Socket[] = []
-  const notices: { message: string; retrying: boolean }[] = []
+  const notices: { message: string; retrying: boolean; clear: boolean }[] = []
   const sent: string[] = []
   let ready = 0
+  let frames = 0
   class Socket {
     static OPEN = 1
     readyState = 1
@@ -37,14 +38,22 @@ function panel(t: TestContext) {
   const stop = connectBrowser(
     'thread',
     () => ready++,
-    () => {},
-    (message, retrying) => notices.push({ message, retrying }),
+    () => frames++,
+    (message, retrying, clear) => notices.push({ message, retrying, clear }),
   )
   t.after(() => {
     stop()
     globalThis.WebSocket = original
   })
-  return { sockets, notices, sent, stop, ready: () => ready, tick: (ms: number) => t.mock.timers.tick(ms) }
+  return {
+    sockets,
+    notices,
+    sent,
+    stop,
+    frames: () => frames,
+    ready: () => ready,
+    tick: (ms: number) => t.mock.timers.tick(ms),
+  }
 }
 
 test('static pages stay connected; missing pong retries and panel cleanup cancels retries', (t) => {
@@ -89,10 +98,52 @@ test('no first frame triggers retry; rapid drops exhaust the retry budget', (t) 
   assert.equal(p.sockets.length, 8)
 })
 
+test('keep the last frame until a verified replacement, clear it if another window took over', (t) => {
+  const p = panel(t)
+  const first = p.sockets[0]
+  first.frame()
+  assert.equal(p.frames(), 0)
+  first.state()
+  assert.equal(p.frames(), 1)
+  first.drop()
+  assert.equal(p.notices[0].clear, false)
+  p.tick(500)
+  const next = p.sockets[1]
+  next.frame()
+  assert.equal(p.frames(), 1)
+  next.drop(1008, 'occupied')
+  assert.equal(p.notices[1].clear, true)
+  assert.equal(p.notices[1].retrying, false)
+  p.tick(60000)
+  assert.equal(p.sockets.length, 2)
+})
+
+test('tab metadata cannot mask a stalled image stream', (t) => {
+  const p = panel(t)
+  const socket = p.sockets[0]
+  socket.state()
+  socket.frame()
+  p.tick(19000)
+  socket.state()
+  p.tick(1000)
+  assert.deepEqual(p.sent, ['ping'])
+  socket.state()
+  p.tick(15000)
+  assert.equal(socket.readyState, 3)
+})
+
+test('slow reconnects stop before the host discards idle tabs', (t) => {
+  const p = panel(t)
+  p.sockets[0].drop()
+  for (const ms of [500, 30000, 1000, 30000, 2000, 26500]) p.tick(ms)
+  assert.equal(p.notices.at(-1)?.retrying, false)
+  assert.equal(p.sockets.length, 4)
+})
+
 for (const [code, reason, expected] of [
   [1008, 'occupied', /다른 창/],
   [1011, 'launch', /Chrome/],
-  [1000, '', /종료/],
+  [1000, '', /닫혔/],
 ] as const) {
   test(`no automatic takeover or relaunch after ${code}`, (t) => {
     const p = panel(t)

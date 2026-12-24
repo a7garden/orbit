@@ -5,7 +5,7 @@ export default {
   panel: {
     browser: {
       icon: Globe,
-      render: ({ thread, close }) => thread && <Browser thread={thread.id} close={close} />,
+      render: ({ thread, close }) => thread && <Browser key={thread.id} thread={thread.id} close={close} />,
     },
   },
 } satisfies WebFacet
