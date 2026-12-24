@@ -8,7 +8,10 @@ interface Speech {
   processLocally: boolean
   lang: string
   onstart: () => void
-  onresult: (event: { results: ArrayLike<{ 0: { transcript: string }; isFinal: boolean }> }) => void
+  onresult: (event: {
+    resultIndex: number
+    results: ArrayLike<{ 0: { transcript: string }; isFinal: boolean }>
+  }) => void
   onerror: (event: { error: string }) => void
   onend: () => void
   start(): void
@@ -79,7 +82,9 @@ export function Dictation(props: { append: (value: string) => void; notice: (val
       }
       speech.onresult = (event) => {
         if (pending.current !== speech) return
+        // Final results are retained across events; only append the changed suffix.
         const value = Array.from(event.results)
+          .slice(event.resultIndex)
           .filter((r) => r.isFinal)
           .map((r) => r[0].transcript)
           .join(' ')

@@ -162,6 +162,36 @@
   margin: 3px 0;
   white-space: pre-wrap;
 }
+.send-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-inline-start: auto;
+  min-width: 0;
+}
+.editor-tools .send-actions .send.labeled {
+  width: auto;
+  padding-inline: 12px 8px;
+  border-radius: 18px;
+  font-size: 12px;
+  font-weight: 550;
+  gap: 4px;
+}
+.send.labeled span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.send-actions .send.labeled svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.editor-tools .send-actions:has(.send) .stop-btn:not(:hover) {
+  background: var(--on);
+  color: var(--ink);
+}
 .editor-tools .steer-now.plain,
 .queued-message .steer-now.plain {
   color: var(--ink);
@@ -171,6 +201,24 @@
   min-height: 26px;
   padding: 3px 7px;
   background: var(--on);
+}
+.editor-tools .send-actions .steer-now {
+  min-height: var(--composer-button);
+  border-radius: 18px;
+  padding-inline: 11px;
+}
+@container chat (width < 520px) {
+  .send-actions:has(.steer-now) {
+    flex-basis: 100%;
+    padding-top: 4px;
+    gap: 8px;
+  }
+  .send-actions:has(.steer-now) .stop-btn {
+    margin-inline-end: auto;
+  }
+  .editor-tools .send-actions:has(.steer-now) {
+    --composer-button: 36px;
+  }
 }
 .run-bar time {
   color: var(--muted);

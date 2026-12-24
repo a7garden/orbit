@@ -200,7 +200,7 @@ export function Editor({
                   {b.text}
                 </Notice>
               ) : (
-                <Status key={i} tone={b.tone}>
+                <Status key={i} tone={b.tone} live>
                   {b.text}
                 </Status>
               )

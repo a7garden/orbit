@@ -1,5 +1,6 @@
 import type { Run, Steering } from '../../shared/model.ts'
-import { Status } from '../../web/kit.tsx'
+import { Fragment } from 'react'
+import { Disclosure, Status } from '../../web/kit.tsx'
 
 export async function direct(input: Steering, notice: (message: string) => void) {
   try {
@@ -21,20 +22,29 @@ export async function direct(input: Steering, notice: (message: string) => void)
 
 export function Directions({ run, recover }: { run: Run; recover?: (text: string) => void }) {
   return run.directions?.map((d) => (
-    <div className="direction orbit-enter" key={d.request}>
-      {d.status === 'accepted' ? (
-        <Status tone="info">추가 지시 접수</Status>
-      ) : d.status === 'refused' ? (
-        <Status tone="danger">미전달</Status>
-      ) : (
-        <Status tone="warning">전달 확인 필요</Status>
+    <Fragment key={d.request}>
+      {d.priorReply && (
+        <Disclosure label="추가 지시 전 답변">
+          <p className="copy">{d.priorReply}</p>
+        </Disclosure>
       )}
-      <p className="copy">{d.prompt}</p>
-      {d.status === 'refused' && recover && (
-        <button type="button" className="plain" onClick={() => recover(d.prompt)}>
-          초안으로 가져오기
-        </button>
-      )}
-    </div>
+      <div className="direction orbit-enter">
+        {d.status === 'accepted' ? (
+          <Status tone="info">추가 지시 접수</Status>
+        ) : d.status === 'unanswered' ? (
+          <Status tone="warning">답변 없이 종료</Status>
+        ) : d.status === 'refused' ? (
+          <Status tone="danger">미전달</Status>
+        ) : (
+          <Status tone="warning">전달 확인 필요</Status>
+        )}
+        <p className="copy">{d.prompt}</p>
+        {d.status === 'refused' && recover && (
+          <button type="button" className="plain" onClick={() => recover(d.prompt)}>
+            초안으로 가져오기
+          </button>
+        )}
+      </div>
+    </Fragment>
   ))
 }

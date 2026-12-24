@@ -94,9 +94,9 @@ The built-in agent shares its Pi session between chat and terminal. Claude Code 
 
 ### While a reply is in progress
 
-**Open chats** groups approvals and questions ahead of running work. Use the controls above the composer to answer, approve, or edit queued text. Sending normally keeps the message in order. On an eligible local Pi Durable run, **Steer now** submits text to that run instead. It does not interrupt an active tool. If delivery is unconfirmed, inspect the run before resending.
+**Open chats** groups approvals and questions ahead of running work. Use the controls above the composer to answer, approve, or edit queued text. Sending normally keeps the message in order. On an eligible local Pi Durable run, **Steer now** submits text to that run instead. It does not interrupt an active tool. If the first reply finished before the instruction took effect, expand **Reply before the instruction** to read it. If delivery is unconfirmed, inspect the run before resending.
 
-In a project chat, type `@` to reference a path without attaching file contents. You can also quote a selection or a change, mark up an image, or add an element selector from a browser you control. These actions edit the draft, not the conversation. Dictation requires on-device recognition for the current language.
+In a project chat, type `@` to reference a path without attaching file contents. Select a suggestion with Tab or Enter, or press Esc to keep the literal text. You can also quote a selection or a change, mark up an image, or add an element selector from a browser you control. These actions edit the draft, not the conversation. Dictation requires on-device recognition for the current language.
 
 ### Review work before it runs
 

@@ -26,7 +26,11 @@ test(
     const ui = orbit.ui
     const warning = ui.notice('<b>pending</b>', 'warning')
     if (warning.querySelector('b')) throw Error('parsed a text label')
-    document.body.append(warning,ui.status('Ready','success'),ui.progress('Reviews',1,2),
+    const status = ui.status('Ready','success')
+    const meter = ui.progress('Reviews',1,2)
+    if (![status,warning].every(el => el.getAttribute('role') === 'status') ||
+        meter.querySelector('progress').getAttribute('aria-valuetext') !== '1 / 2') throw Error('missing semantics')
+    document.body.append(warning,status,meter,
       ui.disclosure('Check',ui.button('Review',()=>{
         document.querySelector('output').textContent = document.querySelector('progress').value + ' reviewed'
       })))
@@ -101,7 +105,11 @@ test(
       ['setTimeout(()=>missingFunction(),500)', 'missingFunction'],
     ]) {
       const report = await checkApp(app('<button onclick="' + action + '">저장</button>'))
-      assert.equal(report.status, 'failed', action + ': ' + JSON.stringify({controls:report.controls,errors:report.errors}))
+      assert.equal(
+        report.status,
+        'failed',
+        action + ': ' + JSON.stringify({ controls: report.controls, errors: report.errors }),
+      )
       assert.match(report.errors.join(' '), new RegExp(error), JSON.stringify(report.errors))
     }
   },

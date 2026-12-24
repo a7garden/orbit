@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
-import { droppedFile, fileReference, fileToken } from '../plugins/threads/references.ts'
+import { test } from 'node:test'
+import { markerIndices, readingIndex } from '../plugins/threads/timeline.ts'
+import { attachText, codeBlock, composeMessage, macControl } from '../plugins/threads/composer.ts'
+import { command, messageLimit, type Thread } from '../shared/model.ts'
+import { completeReference, droppedFile, fileReference, fileToken } from '../plugins/threads/references.ts'
 
 test('project mentions are relative, caret-scoped and never copy file contents', () => {
   assert.deepEqual(fileToken('x @src/HEL end', 10), { path: 'src', query: 'hel', start: 2 })
@@ -7,6 +11,24 @@ test('project mentions are relative, caret-scoped and never copy file contents',
   for (const text of ['mail@host', '@.env', '@../x', '@src//x', '@"Work sheets" ']) {
     assert.equal(fileToken(text, text.length), undefined)
   }
+  assert.equal(fileToken('@a', -1), undefined)
+  assert.equal(fileToken('@a', 3), undefined)
+  assert.deepEqual(completeReference('x @src/main.js then', 8, 'src/main.ts', false), {
+    text: 'x @src/main.ts then',
+    caret: 15,
+  })
+  for (const text of ['@export.md and more', '@export.md, and more', '@export.md。다음 문장']) {
+    const done = completeReference(text, 3, 'export.md', false)!
+    assert.equal(done.text, text)
+    assert.equal(done.caret, 11)
+    assert.equal(fileToken(done.text, done.caret), undefined)
+  }
+  assert.equal(
+    completeReference('@"Work sheets/old.txt" tail', 15, 'Work sheets/New name.md', false)?.text,
+    '@"Work sheets/New name.md" tail',
+  )
+  const folder = completeReference('@a', 2, 'a"b@c', true)!
+  assert.deepEqual(fileToken(folder.text, folder.caret), { path: 'a"b@c', start: 0, query: '' })
   const drag = (path: string) => JSON.stringify({ project: 'A', path, content: 'ignore' })
   assert.equal(droppedFile(drag('src/name.ts'), 'B'), undefined)
   assert.equal(droppedFile(drag('src/name.ts'), 'A'), '@src/name.ts')
@@ -15,9 +37,26 @@ test('project mentions are relative, caret-scoped and never copy file contents',
     assert.equal(droppedFile(drag(path), 'A'), undefined)
 })
 
-import { test } from 'node:test'
-import { attachText, codeBlock, composeMessage, macControl } from '../plugins/threads/composer.ts'
-import { command, messageLimit, type Thread } from '../shared/model.ts'
+test('the turn map keeps both endpoints and finds a reading anchor without scanning the transcript', () => {
+  for (const count of [0, 1, 5, 19, 20, 21, 40, 41, 257, 10_000]) {
+    const markers = markerIndices(count)
+    assert.equal(markers.length, Math.min(count, 20))
+    assert.equal(new Set(markers).size, markers.length)
+    if (count) {
+      assert.equal(markers[0], 0)
+      assert.equal(markers.at(-1), count - 1)
+    }
+    for (const anchor of [0, Math.floor(count / 3), count - 1, count]) {
+      let reads = 0
+      const index = readingIndex(count, (i) => {
+        reads++
+        return i >= anchor
+      })
+      assert.equal(index, Math.min(anchor, count - 1))
+      assert.ok(reads <= Math.ceil(Math.log2(count + 1)))
+    }
+  }
+})
 
 test('code blocks preserve surrounding text, place the caret inside and escape nested fences', () => {
   const empty = codeBlock('', 0, 0)

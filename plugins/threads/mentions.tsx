@@ -2,7 +2,7 @@ import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { File, Folder } from 'lucide-react'
 import type { FileListView } from '../../shared/model.ts'
 import { useResource } from '../../web/resource.ts'
-import { fileReference, fileToken } from './references.ts'
+import { completeReference, fileToken } from './references.ts'
 
 export function useFiles(
   project: string | null | undefined,
@@ -24,7 +24,12 @@ export function useFiles(
   const choices =
     token && visible
       ? (response?.data?.entries ?? [])
-          .filter((item) => item.name.toLowerCase().includes(token.query))
+          .filter((item) => !/[\\\x00-\x1f]/.test(item.name) && item.name.toLowerCase().includes(token.query))
+          .sort(
+            (a, b) =>
+              Number(b.name.toLowerCase().startsWith(token.query)) -
+              Number(a.name.toLowerCase().startsWith(token.query)),
+          )
           .slice(0, 10)
       : []
   const active = Math.min(index, choices.length - 1)
@@ -33,10 +38,10 @@ export function useFiles(
     if (!token || !choices[i]) return
     const item = choices[i]
     const path = [token.path, item.name].filter(Boolean).join('/')
-    const value = item.folder ? (/\s/.test(path) ? '@"' : '@') + path + '/' : fileReference(path) + ' '
-    const start = draft.slice(0, token.start) + value
-    insert(start + draft.slice(cursor), start.length)
-    point(start.length)
+    const value = completeReference(draft, cursor, path, item.folder)
+    if (!value) return
+    insert(value.text, value.caret)
+    point(value.caret)
     highlight(0)
   }
   function keydown(e: KeyboardEvent) {
@@ -47,13 +52,19 @@ export function useFiles(
       highlight(i)
       list.current?.children[i]?.scrollIntoView({ block: 'nearest' })
     } else if (choices.length && (e.key === 'Tab' || e.key === 'Enter')) choose(active)
-    else if (e.key !== 'Enter' || response) return false
+    else if (e.key === 'Enter') {
+      // Never turn a failed or empty lookup into an unintended send.
+      if (response) dismiss(draft)
+    } else return false
     e.preventDefault()
     e.stopPropagation()
     return true
   }
   return {
     keydown,
+    blur(target: EventTarget | null) {
+      if (!(target instanceof Node && list.current?.contains(target))) point(-1)
+    },
     move(field: HTMLTextAreaElement) {
       point(field.selectionStart === field.selectionEnd ? field.selectionStart : -1)
       dismiss('')
@@ -66,6 +77,7 @@ export function useFiles(
             key={item.name}
             className="plain"
             role="option"
+            tabIndex={-1}
             type="button"
             id={id + '-' + i}
             aria-selected={i === active}
@@ -77,11 +89,13 @@ export function useFiles(
           </button>
         ))}
         {!choices.length && (
-          <small>
+          <small role="status">
             {response?.failed
               ? '폴더를 읽을 수 없습니다.'
               : response
-                ? '일치하는 경로가 없습니다.'
+                ? response.data?.truncated
+                  ? '표시한 500개 항목에 일치하는 경로가 없습니다.'
+                  : '일치하는 경로가 없습니다.'
                 : '불러오는 중…'}
           </small>
         )}

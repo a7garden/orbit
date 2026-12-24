@@ -8,6 +8,8 @@ type Mark = { x: number; y: number; endX: number; endY: number }
 function paint(canvas: HTMLCanvasElement, image: HTMLImageElement, marks: Mark[]) {
   const context = canvas.getContext('2d')
   if (!context) return
+  // Repaint from the original even when the attachment has transparent pixels.
+  context.clearRect(0, 0, canvas.width, canvas.height)
   context.drawImage(image, 0, 0, canvas.width, canvas.height)
   const width = Math.max(2, Math.min(canvas.width, canvas.height) / 180)
   for (const mark of marks) {

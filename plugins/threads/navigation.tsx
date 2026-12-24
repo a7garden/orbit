@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { markerIndices, readingIndex } from './timeline.ts'
 import { Quote } from 'lucide-react'
 import { type Run, phaseLabels } from '../../shared/model.ts'
 import { useDevice } from '../../web/preferences.ts'
@@ -56,29 +57,32 @@ export function TurnMap({
   scroll: Transcript
   jump: (row: HTMLElement) => void
 }) {
-  const [current, change] = useState('')
+  const [current, change] = useState(0)
   const [visible, show] = useState(false)
   useEffect(() => {
     const view = scroll.current
-    if (!view || rows.length < 5) return
+    const messages = view?.querySelector<HTMLElement>(':scope > .messages')
+    if (!view || !messages || rows.length < 5) return
     let frame = 0
     const measure = () => {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
-        const map = turns(view)
-        show(view.scrollHeight > view.clientHeight * 1.35)
+        const children = messages.children
+        const available = view.clientHeight > 0 && view.scrollHeight > view.clientHeight * 1.35
+        show(available)
+        if (!available) return
         if (view.scrollHeight - view.scrollTop - view.clientHeight < 6) {
-          change(map.at(-1)?.dataset.turn ?? '')
+          change(children.length - 1)
           return
         }
         // Use the reading edge: a jump aligns the chosen request at the top.
         const line = view.getBoundingClientRect().top + Math.min(48, view.clientHeight * 0.1)
-        change(map.find((row) => row.getBoundingClientRect().bottom > line)?.dataset.turn ?? '')
+        change(readingIndex(children.length, (i) => children[i].getBoundingClientRect().bottom > line))
       })
     }
     const resize = new ResizeObserver(measure)
     resize.observe(view)
-    if (view.lastElementChild) resize.observe(view.lastElementChild)
+    resize.observe(messages)
     view.addEventListener('scroll', measure)
     return () => {
       view.removeEventListener('scroll', measure)
@@ -87,15 +91,32 @@ export function TurnMap({
     }
   }, [rows.length, scroll])
   if (!visible || rows.length < 5) return null
-  const step = Math.ceil(rows.length / 20)
-  const index = Math.max(
-    0,
-    rows.findIndex((row) => row.id === current),
-  )
+  const markers = markerIndices(rows.length)
+  const active = markers.findLast((i) => i <= current) ?? 0
   return (
-    <nav className="turn-map" aria-label="메시지 위치">
-      {rows.map((row, i) => {
-        if (i % step && i !== rows.length - 1) return null
+    <nav
+      className="turn-map"
+      aria-label="메시지 위치"
+      onKeyDown={(e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !(e.target instanceof HTMLButtonElement))
+          return
+        const next =
+          e.key === 'Home'
+            ? e.currentTarget.firstElementChild
+            : e.key === 'End'
+              ? e.currentTarget.lastElementChild
+              : e.key === 'ArrowUp'
+                ? e.target.previousElementSibling
+                : e.key === 'ArrowDown'
+                  ? e.target.nextElementSibling
+                  : undefined
+        if (next === undefined) return
+        e.preventDefault()
+        if (next instanceof HTMLButtonElement) next.focus({ preventScroll: true })
+      }}
+    >
+      {markers.map((i) => {
+        const row = rows[i]
         const label =
           interpolate('{number}번째 요청', { number: String(i + 1) }) +
           ' · ' +
@@ -107,14 +128,11 @@ export function TurnMap({
             className="plain"
             aria-label={label}
             title={label + ' · ' + phaseLabels[row.phase]}
-            aria-current={
-              (index === rows.length - 1 ? i === index : i === Math.floor(index / step) * step)
-                ? 'location'
-                : undefined
-            }
+            tabIndex={i === active ? 0 : -1}
+            aria-current={i === active ? 'location' : undefined}
             onClick={() => {
-              const element = turns(scroll.current!).find((turn) => turn.dataset.turn === row.id)
-              if (element) jump(element)
+              const element = scroll.current?.querySelector(':scope > .messages')?.children[i]
+              if (element instanceof HTMLElement && element.dataset.turn === row.id) jump(element)
             }}
           />
         )

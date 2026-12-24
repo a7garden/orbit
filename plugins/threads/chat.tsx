@@ -184,6 +184,11 @@ export function Chat({ thread: t }: { thread: Thread }) {
     rows.at(-1)?.finished,
   )?.data?.branch
   const mentions = useFiles(browseProject, draft, (text, caret) => {
+    // An exact completion changes the selection, not the draft or its request ID.
+    if (text === draft) {
+      input.current?.setSelectionRange(caret, caret)
+      return
+    }
     caretAfterInsert.current = caret
     replace(text)
   })
@@ -197,7 +202,11 @@ export function Chat({ thread: t }: { thread: Thread }) {
     return () => window.removeEventListener('orbit-reference', receive)
   }, [disabled, passive, t.id, draft, files, photos])
   const imageProblem = photos.length && controls.imageProblem
+  const reserved =
+    hasMessage &&
+    messages.some((r) => r.directions?.some((d) => d.request === request.current && d.status !== 'refused'))
   const problem =
+    (reserved && '이 초안은 이미 추가 지시로 기록됐습니다. 실행 기록을 확인하세요.') ||
     imageProblem ||
     (nativeMissing
       ? '앱을 조작할 수 없습니다. 대상 앱을 다시 선택하거나 요청을 해제하세요.'
@@ -411,7 +420,8 @@ export function Chat({ thread: t }: { thread: Thread }) {
     !room &&
     !allowed.approve &&
     !questions.length
-  const directDraft = canSteer && !nativeApp && !files.length && !photos.length && !draft.startsWith('/')
+  const directDraft =
+    canSteer && !reserved && !nativeApp && !files.length && !photos.length && !draft.startsWith('/')
   async function send(steer = false) {
     if (blocked || (steer && !directDraft)) return
     if (controls.submit()) return
@@ -1058,6 +1068,18 @@ export function Chat({ thread: t }: { thread: Thread }) {
               {posting
                 ? '전송 확인 중…'
                 : problem || notice || (encoding ? '이미지 준비 중…' : '파일을 읽는 중…')}
+              {reserved && !posting && (
+                <button
+                  type="button"
+                  className="plain"
+                  onClick={() => {
+                    setNotice('')
+                    replace('')
+                  }}
+                >
+                  초안 비우기
+                </button>
+              )}
               {notice && !problem && (
                 <button className="plain" onClick={() => setNotice('')}>
                   닫기
@@ -1082,6 +1104,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
               aria-controls={mentions.controls}
               aria-activedescendant={mentions.active}
               onSelect={(e) => mentions.move(e.currentTarget)}
+              onBlur={(e) => mentions.blur(e.relatedTarget)}
               autoFocus={requestedSurface(t.id) === 'chat'}
               rows={1}
               spellCheck={device.spell}
@@ -1199,48 +1222,48 @@ export function Chat({ thread: t }: { thread: Thread }) {
               )}
             </div>
 
-            {!disabled && hasMessage && (files.length > 0 || action !== '보내기') && (
-              <span className="composer-hint">
-                {files.length > 0 && prompt.length.toLocaleString() + ' / 12,000'}
-                {action !== '보내기' && ' ' + action}
-              </span>
+            {!disabled && hasMessage && files.length > 0 && (
+              <span className="composer-hint">{prompt.length.toLocaleString()} / 12,000</span>
             )}
             {!disabled && <div className="composer-models">{controls.controls}</div>}
             {!disabled && !passive && !posting && !encoding && !reading && (
               <Dictation append={appendReference} notice={setNotice} />
             )}
-            {hasMessage && directDraft && (
-              <button
-                type="button"
-                className="plain steer-now"
-                disabled={blocked}
-                title="대기열에 넣지 않고 현재 실행에 전달합니다."
-                onClick={() => void send(true)}
-              >
-                지금 지시
-              </button>
-            )}
-            {stopId && (
-              <Icon
-                label={stopping === stopId ? '중단 중…' : round ? '이번 질문의 답변 중단' : '실행 중단'}
-                className="icon stop-btn"
-                aria-busy={stopping === stopId}
-                disabled={busy || !!stopping}
-                onClick={() => void stop()}
-              >
-                {stopping === stopId ? <LoaderCircle className="spin" /> : <Square />}
-              </Icon>
-            )}
-            {(!stopId || hasMessage) && (
-              <Icon
-                label={action + ' (' + sendKey + ')'}
-                className="icon primary send"
-                disabled={blocked || !!audience.error}
-                onClick={() => void send()}
-              >
-                <ArrowUp />
-              </Icon>
-            )}
+            <div className="send-actions">
+              {stopId && (
+                <Icon
+                  label={stopping === stopId ? '중단 중…' : round ? '이번 질문의 답변 중단' : '실행 중단'}
+                  className="icon stop-btn"
+                  aria-busy={stopping === stopId}
+                  disabled={busy || !!stopping}
+                  onClick={() => void stop()}
+                >
+                  {stopping === stopId ? <LoaderCircle className="spin" /> : <Square />}
+                </Icon>
+              )}
+              {hasMessage && directDraft && (
+                <button
+                  type="button"
+                  className="plain steer-now"
+                  disabled={blocked}
+                  title="대기열에 넣지 않고 현재 실행에 전달합니다."
+                  onClick={() => void send(true)}
+                >
+                  지금 지시
+                </button>
+              )}
+              {(!stopId || hasMessage) && (
+                <Icon
+                  label={action + ' (' + sendKey + ')'}
+                  className={'icon primary send' + (hasMessage && action !== '보내기' ? ' labeled' : '')}
+                  disabled={blocked || !!audience.error}
+                  onClick={() => void send()}
+                >
+                  {hasMessage && action !== '보내기' && <span>{action}</span>}
+                  <ArrowUp />
+                </Icon>
+              )}
+            </div>
           </div>
         </div>
         {state.mode === 'preview' && <small>미리보기 · 로컬 테스트 모델</small>}

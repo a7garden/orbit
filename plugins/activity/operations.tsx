@@ -13,8 +13,10 @@ import {
 } from 'lucide-react'
 import { active, pending, phaseLabels, formatKST, type Run } from '../../shared/model.ts'
 import { botLabel, botRole } from '../../web/builtin-labels.ts'
+import { transcriptExcerpt } from '../../shared/transcript.ts'
 import { Reply } from '../../web/reply.tsx'
 import { OfferCard } from '../bots/team.tsx'
+import { Directions } from '../threads/steering.tsx'
 import { RunImages } from '../../web/message-images.tsx'
 import { Avatar, Dialog, Empty, Icon, Review, Time, useOrbit } from '../../web/ui.tsx'
 
@@ -55,6 +57,7 @@ export function RunDetail({ id }: { id: string }) {
       </div>
       <RunImages run={r} />
       <p className="copy">{r.prompt}</p>
+      {r.directions?.length ? <Directions run={r} /> : null}
       {r.phase === 'approval' ? (
         <Review run={r} />
       ) : (
@@ -89,7 +92,7 @@ export function RunDetail({ id }: { id: string }) {
   )
 }
 
-function RunRow({ run, quickRead }: { run: Run; quickRead?: boolean }) {
+function RunRow({ run, quickRead, excerpt }: { run: Run; quickRead?: boolean; excerpt?: string }) {
   const { state, edit, execute, busy } = useOrbit()
   const owner = state.threads.find((t) => t.id === run.thread)!
   return (
@@ -99,7 +102,7 @@ function RunRow({ run, quickRead }: { run: Run; quickRead?: boolean }) {
         <span className="row-text">
           <b>{run.title ?? run.prompt}</b>
           <small>
-            {owner.name} · {run.result || run.prompt}
+            {owner.name} · {excerpt || run.result || run.prompt}
           </small>
         </span>
         <Phase run={run} />
@@ -164,7 +167,7 @@ export function Operations({ history = false }: { history?: boolean }) {
       failed: runs.filter((r) => ['failed', 'uncertain'].includes(r.phase)).length,
     }
     const q = query.trim().toLowerCase()
-    const rows = runs.filter((r) => {
+    const rows = runs.flatMap((r) => {
       const matchFilter =
         filter === 'all' ||
         (filter === 'open'
@@ -172,15 +175,18 @@ export function Operations({ history = false }: { history?: boolean }) {
           : filter === 'automation'
             ? !!r.automation
             : ['failed', 'uncertain'].includes(r.phase))
-      if (!matchFilter) return false
-      if (!q) return true
-      const owner = state.threads.find((t) => t.id === r.thread)?.name ?? ''
-      return (
-        owner.toLowerCase().includes(q) ||
-        (r.title?.toLowerCase().includes(q) ?? false) ||
-        r.prompt.toLowerCase().includes(q) ||
-        (r.result?.toLowerCase().includes(q) ?? false)
+      if (!matchFilter) return []
+      const excerpt = q ? transcriptExcerpt(q, [r.result, r.prompt, r.title], r.directions) : undefined
+      if (
+        q &&
+        !excerpt &&
+        !state.threads
+          .find((t) => t.id === r.thread)
+          ?.name.toLowerCase()
+          .includes(q)
       )
+        return []
+      return [{ run: r, excerpt }]
     })
     return (
       <article className="page">
@@ -209,7 +215,7 @@ export function Operations({ history = false }: { history?: boolean }) {
           </div>
         </div>
         {rows.length ? (
-          rows.map((r) => <RunRow run={r} key={r.id} />)
+          rows.map(({ run, excerpt }) => <RunRow run={run} key={run.id} excerpt={excerpt} />)
         ) : (
           <Empty icon={<History />} title={q ? '일치하는 기록이 없습니다' : '표시할 작업이 없습니다'}>
             {q && (

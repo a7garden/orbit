@@ -33,7 +33,7 @@ Orbit에서는 같은 프로젝트의 대화가 폴더를 공유하지만, 대�
 | 8 | `chat/ComposerPendingApprovalActions.tsx` | 승인 전에 대상과 실행 범위를 검토한다. 일반 텍스트 요청은 거절한 뒤 빈 초안에서 수정할 수 있다. 기존 승인으로 실행하지 않는다. |
 | 9 | `chat/ComposerPendingUserInputPanel.tsx` | 확장 질문과 도구별 확인은 현재 호스트의 질문 ID로만 답한다. 새 채팅 메시지로 대신하지 않는다. |
 | 10 | `chat/QueuedRunsControl.tsx`, `chat/queuedMessageEdit.ts` | 기존 대기열의 편집 보류·수정·삭제를 유지한다. 순서와 버전을 다시 확인하고 첫 일반 메시지만 지금 지시로 옮긴다. |
-| 11 | `chat/ComposerPrimaryActions.tsx`, `chat/ComposerHeldSendBanner.tsx` | 호스트와 워커가 지원할 때만 지금 지시를 제공한다. 확인 응답이 없으면 자동 재전송하지 않는다. 도구를 강제로 취소하지 않는다. |
+| 11 | `chat/ComposerPrimaryActions.tsx`, `chat/ComposerHeldSendBanner.tsx` | 호스트와 워커가 지원할 때만 지금 지시를 제공한다. 확인 응답이 없어도 같은 초안을 중복 실행하지 않는다. 지시 전에 끝난 답변은 별도로 펼치고 검색한다. 도구를 강제로 취소하지 않는다. |
 | 12 | `chat/BackgroundWorkDetails.tsx` | 승인 대기 시간 대신 실행을 시작한 시각부터 경과 시간을 센다. 완료 표시는 잠시 후 접고 실패 기록은 남긴다. |
 | 13 | `chat/TimelineWorkGroupRows.logic.ts` | 도구와 테스트는 보고된 횟수와 결과를 먼저 요약하고 세부 내역을 펼친다. 실행하지 않은 검사는 성공으로 세지 않는다. |
 | 14 | `chat/ProviderStatusBanner.tsx`, `ConnectionStatusDot.tsx` | 실패한 일반 요청은 텍스트 초안으로 다시 시작한다. 결과가 불확실하면 실행 기록부터 확인한다. 기존 브라우저 재연결은 끊긴 동안 입력을 재생하지 않는다. |
@@ -41,8 +41,8 @@ Orbit에서는 같은 프로젝트의 대화가 폴더를 공유하지만, 대�
 | 16 | `chat/ModelPickerContent.tsx`, `chat/ModelPickerSidebar.tsx` | 즐겨찾기와 최근 모델은 기기별로 관리한다. 실제 목록에 없는 모델을 새로 만들어 보여 주지 않는다. |
 | 17 | `chat/ComposerModelEffort.tsx` | 넓은 화면은 모델 옆에 추론 단계를 표시하고 좁은 화면은 슬라이더를 유지한다. 선택한 모델의 지원 단계만 제공한다. |
 | 18 | `usage/`, `ComposerContextPermissions.tsx` | 오른쪽 정보에 호스트·Git 브랜치·변경 파일 수·컨텍스트·계정 한도를 가용한 범위에서 표시한다. 누적 사용량과 현재 남은 용량은 다르다. |
-| 19 | `files/fileTreeDragMention.ts` | 프로젝트 경로를 끌거나 `@`로 검색한다. 공백은 따옴표로 감싼다. 다른 프로젝트의 드롭과 상위 경로를 거부한다. 단체방의 봇 지정은 그대로다. |
-| 20 | `chat/TimelineMinimap.tsx` | 긴 기록에서 요청 위치와 현재 구간을 표시하고 버튼으로 이동한다. 짧은 대화에는 지도를 표시하지 않는다. |
+| 19 | `files/fileTreeDragMention.ts` | 프로젝트 경로를 끌거나 `@`로 검색한다. 공백은 따옴표로 감싼다. 후보가 없으면 Enter로 전송하지 않고 Esc로 목록을 닫을 수 있다. 다른 프로젝트의 드롭과 상위 경로를 거부한다. 단체방의 봇 지정은 그대로다. |
+| 20 | `chat/TimelineMinimap.tsx` | 긴 기록에서 처음과 끝을 포함해 최대 20개 지점을 표시한다. Tab으로 현재 구간에 들어가 ↑·↓ 또는 Home·End로 지점을 고르고 Enter로 이동한다. 짧은 대화에는 지도를 표시하지 않는다. |
 | 21 | `chat/useTimelinePositionRestore.ts`, `chat/useTimelineFollow.ts` | 같은 창에서 읽던 요청과 화면 내 위치를 기억한다. 명시한 검색 결과와 항상 따라가기 설정이 우선한다. |
 | 22 | `chat/AssistantSelectionToolbar.tsx`, `chat/ComposerPendingTerminalContexts.tsx` | 선택한 답변을 인용하거나 터미널 내용을 초안에 추가한다. 보내기 전에 검토할 수 있다. |
 | 23 | `DiffPanel.tsx`, `diffs/DiffCommentAnnotation.tsx` | 실행별 변경과 현재 프로젝트 변경을 구분한다. 경로와 선택한 줄은 인용문으로만 추가한다. PR에 댓글을 쓰거나 자동으로 파일을 되돌리지 않는다. |

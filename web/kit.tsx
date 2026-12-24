@@ -5,13 +5,20 @@ export function Status({
   children,
   tone = 'neutral',
   busy = false,
+  live = false,
 }: {
   children: ReactNode
   tone?: Tone
   busy?: boolean
+  live?: boolean
 }) {
   return (
-    <span className="orbit-ui orbit-status" data-tone={tone} data-busy={busy || undefined}>
+    <span
+      className="orbit-ui orbit-status"
+      role={live ? 'status' : undefined}
+      data-tone={tone}
+      data-busy={busy || undefined}
+    >
       {children}
     </span>
   )
