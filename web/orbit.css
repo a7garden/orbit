@@ -188,7 +188,7 @@
 .model-list button,
 .choice-row.plain {
   width: 100%;
-  padding: 10px 11px;
+  padding: 6px 10px;
   text-align: left;
   justify-content: flex-start;
   color: var(--ink);
@@ -507,9 +507,9 @@ progress::-webkit-progress-value {
   pointer-events: none;
 }
 .folder-search input {
-  padding: 5px 8px 5px 28px;
+  padding: 4px 8px 4px 28px;
   font-size: 12.5px;
-  min-height: 29px;
+  min-height: var(--control-height);
   background: var(--rail);
   border-color: var(--line);
 }

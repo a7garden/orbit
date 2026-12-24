@@ -70,7 +70,6 @@ const browser = new BrowserManager(join(root, 'spaces'), (id, url) => {
     return false
   }
 })
-events.addEventListener('change', () => browser.recheck())
 const engine = new Engine(
   db,
   join(root, 'staff'),

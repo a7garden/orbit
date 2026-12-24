@@ -1,16 +1,19 @@
 import { z } from 'zod'
 
-export function address(value: string, engine: 'google' | 'naver' | 'duckduckgo') {
+export const searchEngines = {
+  google: { label: 'Google', url: 'https://www.google.com/search?q=' },
+  naver: { label: '네이버', url: 'https://search.naver.com/search.naver?query=' },
+  duckduckgo: { label: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' },
+  bing: { label: 'Bing', url: 'https://www.bing.com/search?q=' },
+  brave: { label: 'Brave Search', url: 'https://search.brave.com/search?q=' },
+}
+export const searchEngine = z.enum(Object.keys(searchEngines) as (keyof typeof searchEngines)[])
+export function address(value: string, engine: keyof typeof searchEngines) {
   const input = value.trim()
   if (/^https?:\/\//i.test(input)) return input
   if (/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(input)) return 'http://' + input
   if (/^[^\s/:]+\.[^\s/:]+(?::\d+)?(?:\/|$)/u.test(input)) return 'https://' + input
-  const search = {
-    google: 'https://www.google.com/search?q=',
-    naver: 'https://search.naver.com/search.naver?query=',
-    duckduckgo: 'https://duckduckgo.com/?q=',
-  }
-  return search[engine] + encodeURIComponent(input)
+  return searchEngines[engine].url + encodeURIComponent(input)
 }
 const position = { x: z.number().min(0).max(1), y: z.number().min(0).max(1) }
 export const browserInput = z.discriminatedUnion('action', [
@@ -22,7 +25,7 @@ export const browserInput = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('find'), query: z.string().min(1).max(180), previous: z.boolean() }),
   z.strictObject({ action: z.literal('background'), url: z.string().max(4096) }),
   z.strictObject({ action: z.literal('navigate'), url: z.string().max(4096) }),
-  z.strictObject({ action: z.enum(['back', 'forward', 'reload', 'new', 'release', 'take']) }),
+  z.strictObject({ action: z.enum(['back', 'forward', 'reload', 'new']) }),
   z.strictObject({ action: z.enum(['switch', 'close']), index: z.int().min(0).max(16) }),
   z.strictObject({ action: z.literal('click'), ...position }),
   z.strictObject({
@@ -55,7 +58,7 @@ export const browserInput = z.discriminatedUnion('action', [
 ])
 export type BrowserInput = z.infer<typeof browserInput>
 export type TabInfo = { title: string; url: string }
-export type BrowserState = { tabs: TabInfo[]; current: number; agent: boolean; info?: string }
+export type BrowserState = { tabs: TabInfo[]; current: number; info?: string }
 export const agentInput = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('inspect') }),
   z.strictObject({

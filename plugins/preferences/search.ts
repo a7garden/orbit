@@ -87,13 +87,13 @@ const fields: Record<string, string[]> = {
     'Mac 앱 제어',
     '코딩 도구',
     '실행 전 승인 요청',
-    '브라우저 제어 요청',
+    '브라우저 제어',
     '작업 페이지 도구 사용',
   ],
   automation: ['모든 자동화 실행 전 승인'],
   browser: [
     '시작 페이지',
-    '검색 엔진',
+    '기본 검색 엔진',
     '답변의 웹 링크',
     'Orbit 링크를 백그라운드 탭에서 열기',
     '기본 확대 비율',
@@ -139,6 +139,7 @@ const fields: Record<string, string[]> = {
   about: ['업데이트 및 버전 관리', '업데이트 후 앱 다시 열기', '현재 실행 모드', '시작 안내'],
 }
 const aliases: Record<string, string> = {
+  '기본 검색 엔진': '브라우저 구글 Google 네이버 Naver DuckDuckGo 덕덕고 Bing 빙 Brave 주소창 검색엔진',
   '기존 세션 다시 열기': '매번 선택 마지막 사용 방식 채팅 터미널',
   '작업 중 Mac 자동 잠자기 방지': '절전 caffeinate',
   '기록 줄 수': '스크롤백 scrollback',

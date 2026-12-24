@@ -593,13 +593,14 @@ button.orbit-picker {
   align-items: center;
   justify-content: space-between;
   text-align: left;
-  gap: 12px;
-  padding: 5px 9px;
-  min-height: 30px;
+  gap: 10px;
+  padding: var(--control-padding);
+  min-height: var(--control-height);
+  line-height: 1.35;
   background-image: none;
   flex-shrink: 1;
   font-size: 13px;
-  border-radius: 7px;
+  border-radius: 6px;
 }
 button.orbit-picker > svg {
   flex: none;
@@ -644,8 +645,8 @@ button.orbit-picker[aria-invalid='true'] {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 5px 8px;
-  min-height: 29px;
+  padding: 4px 8px;
+  min-height: var(--control-height);
   cursor: pointer;
   border-radius: 6px;
   font-size: 12.5px;

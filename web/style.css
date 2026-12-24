@@ -28,6 +28,8 @@
   --shadow-lg: 0 22px 64px rgba(0, 0, 0, 0.56);
 }
 :root {
+  --control-height: 28px;
+  --control-padding: 4px 9px;
   color-scheme: light;
   --bg: #ffffff;
   --surface: #f7f8fa;
@@ -100,11 +102,11 @@ button {
   flex-shrink: 0;
   border: 1px solid var(--edge);
   background: var(--bg);
-  min-height: 29px;
+  min-height: var(--control-height);
   font-size: 12.5px;
   font-weight: 540;
   line-height: 1.4;
-  padding: 4px 10px;
+  padding: var(--control-padding);
   border-radius: 6px;
   transition:
     background 0.14s ease,
@@ -143,13 +145,13 @@ button.primary:hover:not(:disabled) {
 }
 .plain {
   color: var(--muted);
-  padding: 6px 8px;
+  padding: 4px 8px;
 }
 .icon {
-  min-width: 29px;
-  width: 29px;
-  height: 29px;
-  min-height: 29px;
+  min-width: var(--control-height);
+  width: var(--control-height);
+  height: var(--control-height);
+  min-height: var(--control-height);
   padding: 0;
   color: var(--muted);
   border-radius: 6px;
@@ -709,9 +711,9 @@ main {
   pointer-events: none;
 }
 .filter-search input {
-  padding: 6px 10px 6px 31px;
+  padding: 4px 9px 4px 30px;
   font-size: 13px;
-  min-height: 32px;
+  min-height: var(--control-height);
 }
 .run-row,
 .link-row {
@@ -983,8 +985,7 @@ main {
 .tabs,
 .tabs-inner,
 .tabs-inner > div,
-.address,
-.browser-footer {
+.address {
   display: flex;
   align-items: center;
 }
@@ -1004,7 +1005,8 @@ main {
 }
 .tabs-inner button {
   max-width: 148px;
-  min-height: 30px;
+  min-height: var(--control-height);
+  padding-block: 3px;
   font-size: 12px;
 }
 .tabs .selected,
@@ -1020,14 +1022,14 @@ main {
 .address {
   gap: 3px;
   background: var(--bg);
-  padding: 7px;
+  padding: 4px 6px;
   border-bottom: 1px solid var(--line);
 }
 .address input {
   border: 0;
   background: var(--rail);
   font-size: 13px;
-  padding: 6px 10px;
+  padding: var(--control-padding);
 }
 .screen {
   position: relative;
@@ -1062,7 +1064,7 @@ main {
   align-items: center;
   gap: 8px;
   width: min(100%, 480px);
-  padding: 6px 8px 6px 16px;
+  padding: 3px 5px 3px 13px;
   border: 1px solid var(--edge);
   border-radius: 28px;
   background: var(--surface);
@@ -1106,28 +1108,10 @@ main {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
-.screen.hands-off img {
-  pointer-events: none;
-}
 .screen > .line {
   justify-content: center;
   height: 100%;
   color: var(--muted);
-}
-.browser-footer {
-  padding: 7px 12px;
-  gap: 8px;
-  border-top: 1px solid var(--line);
-  font-size: 12px;
-  color: var(--muted);
-  flex-wrap: wrap;
-}
-.browser-footer span {
-  flex: 1 1 150px;
-}
-.browser-footer button {
-  font-size: 12px;
-  min-height: 30px;
 }
 @container (max-width:740px) {
   .split > .browser-panel {
@@ -1501,7 +1485,7 @@ dialog header .icon[data-nudge] {
 form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 17px;
+  gap: 13px;
 }
 form footer {
   margin-top: 4px;
@@ -1525,7 +1509,7 @@ legend {
 label {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
 }
 fieldset {
   border: 0;
@@ -1541,9 +1525,10 @@ textarea,
 .orbit-picker {
   min-width: 0;
   border: 1px solid var(--edge);
-  border-radius: 8px;
-  padding: 8px 10px;
-  font-size: 14px;
+  border-radius: 6px;
+  padding: var(--control-padding);
+  font-size: 13px;
+  line-height: 1.35;
   font-weight: 410;
   color: var(--ink);
   background: var(--bg);
@@ -1559,8 +1544,22 @@ textarea::placeholder {
   color: var(--muted);
   opacity: 0.85;
 }
+/* Never constrain checkboxes, range sliders, custom colour pickers or multiline editors. */
+input:where(
+  :not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='hidden'])
+) {
+  height: var(--control-height);
+}
 textarea {
+  padding: 8px 10px;
+  font-size: 14px;
+  line-height: 1.55;
   resize: vertical;
+}
+@media (pointer: coarse) {
+  :root {
+    --control-height: 40px;
+  }
 }
 input[type='checkbox'] {
   width: 15px;
@@ -1823,11 +1822,13 @@ input[type='checkbox'] {
   dialog header {
     padding: 16px 17px;
   }
-  input,
-  textarea,
-  .orbit-picker,
-  .editor textarea {
-    font-size: 16px;
+  @media (pointer: coarse) {
+    input,
+    textarea,
+    .orbit-picker,
+    .editor textarea {
+      font-size: 16px;
+    }
   }
   .controls {
     flex-wrap: wrap;

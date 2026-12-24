@@ -122,7 +122,7 @@
   width: min(308px, calc(100% + 32px));
 }
 .ws-pop .plain {
-  padding: 9px 10px;
+  padding: 5px 9px;
   flex-shrink: 0;
 }
 .ws-pop .plain:hover:not(:disabled) {

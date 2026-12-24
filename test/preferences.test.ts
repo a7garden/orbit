@@ -15,7 +15,7 @@ import { createAPI } from '../server/api.ts'
 import { alertFor, duringQuietHours } from '../shared/alerts.ts'
 import { Storage, makeSnapshot, restoreSnapshot } from '../server/storage.ts'
 import { changeConnector, connectors, inspectConnector } from '../server/connections.ts'
-import { address } from '../shared/browser.ts'
+import { address, searchEngine } from '../shared/browser.ts'
 import { terminalCopy } from '../shared/terminal-style.ts'
 import { modelUsage } from '../server/pi-catalog.ts'
 import { backupCommand } from '../server/snapshot-cli.ts'
@@ -748,6 +748,14 @@ test('terminal copy strips only a shared indentation, without changing source by
   assert.equal(terminalCopy('  one\n\ttwo', true), '  one\n\ttwo')
 })
 test('browser search uses the selected service; usage groups by project and attributes each session once', (t) => {
+  assert.equal(searchEngine.safeParse('unknown').success, false)
+  assert.equal(
+    address('한 글', searchEngine.parse('bing')),
+    'https://www.bing.com/search?q=%ED%95%9C%20%EA%B8%80',
+  )
+  assert.equal(address('a & b', searchEngine.parse('brave')), 'https://search.brave.com/search?q=a%20%26%20b')
+  assert.equal(address('hello', 'naver'), 'https://search.naver.com/search.naver?query=hello')
+  assert.equal(address('hello', 'google'), 'https://www.google.com/search?q=hello')
   assert.equal(address('localhost:3000', 'naver'), 'http://localhost:3000')
   assert.equal(address('example.com', 'google'), 'https://example.com')
   assert.equal(address('hello there', 'duckduckgo'), 'https://duckduckgo.com/?q=hello%20there')

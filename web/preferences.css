@@ -101,7 +101,7 @@ aside.settings-nav {
   flex-direction: row;
   align-items: center;
   gap: 7px;
-  height: 33px;
+  height: var(--control-height);
   padding: 0 8px 0 10px;
   background: color-mix(in srgb, var(--bg) 68%, var(--rail));
   border: 1px solid var(--line);
@@ -454,9 +454,9 @@ aside.settings-nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
-  padding: 12px 0;
-  min-height: 48px;
+  gap: 16px;
+  padding: 7px 0;
+  min-height: 40px;
   min-width: 0;
   font-size: 13px;
 }
@@ -501,8 +501,8 @@ aside.settings-nav {
 .settings-nav-row.plain {
   width: calc(100% + 36px);
   margin-inline: -18px;
-  padding: 12px 18px;
-  min-height: 50px;
+  padding: 7px 18px;
+  min-height: 42px;
   border-radius: 0;
   justify-content: flex-start;
   align-items: center;
@@ -545,11 +545,11 @@ aside.settings-nav {
 .btn-sm,
 .settings-inner .option-control button:not(.keycap-btn):not(.cmd-chip):not(.orbit-picker),
 .settings-group-action button {
-  min-height: 29px;
-  height: 29px;
-  padding: 0 11px;
+  min-height: var(--control-height);
+  height: auto;
+  padding: 3px 10px;
   font-size: 12.5px;
-  border-radius: 7px;
+  border-radius: 6px;
   gap: 6px;
 }
 .btn-sm svg,
@@ -570,9 +570,9 @@ aside.settings-nav {
   width: auto;
   min-width: 132px;
   max-width: 260px;
-  height: 30px;
-  min-height: 30px;
-  padding: 0 9px 0 10px;
+  height: var(--control-height);
+  min-height: var(--control-height);
+  padding: 0 9px;
   font-size: 12.75px;
   font-weight: 490;
   border-radius: 7px;
@@ -674,9 +674,9 @@ aside.settings-nav {
 }
 .option-inline input,
 .compact-input {
-  height: 30px;
-  min-height: 30px;
-  padding: 4px 10px;
+  height: var(--control-height);
+  min-height: var(--control-height);
+  padding: var(--control-padding);
   font-size: 12.75px;
 }
 .compact-input {
@@ -684,7 +684,7 @@ aside.settings-nav {
 }
 .time-pair input[type='time'] {
   width: auto;
-  height: 30px;
+  height: var(--control-height);
   padding: 3px 8px;
   font-size: 12.5px;
 }

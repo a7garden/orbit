@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { z } from 'zod'
+import { searchEngine } from '../shared/browser.ts'
 import type { Surface } from '../shared/preferences.ts'
 
 export const commands = {
@@ -83,7 +84,7 @@ const preferenceSchema = z.object({
     .max(50)
     .default([]),
   home: z.union([z.literal(''), http]).default(''),
-  engine: z.enum(['google', 'duckduckgo', 'naver']).default('google'),
+  engine: searchEngine.default('google'),
   backgroundLink: z.boolean().default(false),
   links: z.enum(['external', 'orbit', 'ask']).default('external'),
   browserZoom: z.number().min(0.5).max(2).default(1),

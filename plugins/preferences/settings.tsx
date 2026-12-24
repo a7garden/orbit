@@ -159,7 +159,7 @@ const items = [
     '브라우저',
     Globe,
     BrowserOptions,
-    'Chrome 시작 홈페이지 검색 엔진 링크 백그라운드 확대 권한 제어 사이트 차단 쿠키 삭제 프로필',
+    'Chrome 시작 홈페이지 기본 검색 엔진 Google 구글 네이버 Naver DuckDuckGo Bing Brave 주소창 링크 백그라운드 확대 권한 제어 사이트 차단 쿠키 삭제 프로필',
     '격리된 내장 Chrome 프로필의 기본 동작과 사이트별 봇 제어 차단을 관리합니다.',
   ],
   [

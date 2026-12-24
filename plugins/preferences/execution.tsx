@@ -158,7 +158,7 @@ export function Scope({ topic }: { topic: Topic }) {
           {(
             [
               ['native', 'Mac 앱 제어 요청'],
-              ['browser', '브라우저 제어 요청'],
+              ['browser', '브라우저 제어'],
               ['pages', '작업 페이지 도구 사용'],
             ] as const
           )
@@ -172,7 +172,9 @@ export function Scope({ topic }: { topic: Topic }) {
                     ? '상위 프로젝트 설정에서 차단되었습니다.'
                     : k === 'pages'
                       ? '프로젝트의 작업 페이지 허용 범위 안에서만 사용합니다.'
-                      : '실제 제어 시점에는 별도로 허용해야 합니다.'
+                      : k === 'browser'
+                        ? '연결된 브라우저의 현재 페이지에서 봇이 별도 승인 없이 내용을 확인하고 클릭하거나 스크롤할 수 있습니다.'
+                        : '실제 제어 시점에는 별도로 허용해야 합니다.'
                 }
                 disabled={busy || parent?.[k] === false}
                 value={parent?.[k] !== false && local?.[k] !== false}

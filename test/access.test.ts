@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { allowOrigin, tailnetFrom } from '../server/access.ts'
 import { terminalText } from '../server/console.ts'
 import { webURL } from '../server/browser.ts'
-import { agentInput } from '../shared/browser.ts'
+import { agentInput, browserInput } from '../shared/browser.ts'
 import { permissions } from '../server/tools.ts'
 
 test('Mac access distinguishes missing grants from unknown status and requires both booleans', () => {
@@ -42,6 +42,8 @@ test('PTY display removes control escapes; browser tools expose only scoped acti
   assert.equal(webURL('http://127.0.0.1:9000'), 'http://127.0.0.1:9000/')
   assert.throws(() => webURL('file:///test'))
   assert.throws(() => webURL('javascript:void(0)'))
+  for (const action of ['release', 'take']) assert.equal(browserInput.safeParse({ action }).success, false)
+  assert.equal(agentInput.safeParse({ action: 'type', text: 'hello' }).success, false)
   assert.equal(agentInput.safeParse({ action: 'navigate', url: 'https://example.org' }).success, false)
   assert.equal(agentInput.safeParse({ action: 'click', role: 'button', name: 'Test' }).success, true)
 })

@@ -154,18 +154,18 @@
 .setup-body footer .primary {
   margin-left: auto;
   min-width: 94px;
-  min-height: 33px;
+  min-height: var(--control-height);
   font-size: 13px;
-  padding: 5px 13px;
+  padding: 4px 12px;
   gap: 8px;
 }
 .setup-body footer button {
-  min-height: 33px;
+  min-height: var(--control-height);
 }
 .engine-fields {
   display: grid;
-  gap: 8px;
-  margin-block: 18px;
+  gap: 7px;
+  margin-block: 8px;
   min-width: 0;
 }
 .engine-fields label {
@@ -330,8 +330,7 @@
 }
 #first-task input,
 #first-task textarea {
-  font-size: 14px;
-  padding: 10px 12px;
+  padding-inline: 10px;
 }
 .folder-group {
   display: grid;

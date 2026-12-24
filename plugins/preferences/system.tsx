@@ -9,6 +9,7 @@ import { Check, Choice, CopyCommand, Group, NavRow, Range, Row, useHost } from '
 import { UpdateManagementCard, type HostConnectionsInfo } from './updates.tsx'
 import type { Storage } from '../../server/storage.ts'
 import { PackagePreview } from '../records/preview.tsx'
+import { searchEngines } from '../../shared/browser.ts'
 import type { Project } from '../../shared/model.ts'
 
 type Info = Awaited<ReturnType<Storage['info']>>
@@ -38,6 +39,13 @@ export function BrowserOptions() {
         title="내장 브라우저 기본값"
         description="대화마다 격리된 Chrome 프로필을 사용합니다. 작은 패널은 최소 화면 폭에 맞춰 자동 배율로 표시됩니다."
       >
+        <Choice
+          title="기본 검색 엔진"
+          hint="이 기기의 주소창과 새 탭 검색에 사용합니다."
+          value={device.engine}
+          options={Object.entries(searchEngines).map(([id, engine]) => [id, engine.label])}
+          change={(engine) => configure({ engine: engine as Device['engine'] })}
+        />
         <form
           className="inline-row-form"
           onSubmit={(e) => {
@@ -52,7 +60,7 @@ export function BrowserOptions() {
         >
           <Row
             title="시작 페이지"
-            hint={note || '새 브라우저를 처음 연결할 때 엽니다. 비워 두면 빈 화면에서 시작합니다.'}
+            hint={note || '새 브라우저를 처음 연결할 때 엽니다. 비워 두면 새 탭 검색 화면이 열립니다.'}
           >
             <div className="option-inline">
               <input
@@ -67,16 +75,6 @@ export function BrowserOptions() {
             </div>
           </Row>
         </form>
-        <Choice
-          title="검색 엔진"
-          value={device.engine}
-          options={[
-            ['google', 'Google'],
-            ['naver', '네이버'],
-            ['duckduckgo', 'DuckDuckGo'],
-          ]}
-          change={(engine) => configure({ engine: engine as Device['engine'] })}
-        />
         <Choice
           title="답변의 웹 링크"
           value={device.links}

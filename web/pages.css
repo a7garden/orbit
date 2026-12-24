@@ -225,7 +225,7 @@
 .record-controls .orbit-picker {
   width: auto;
   max-width: 100%;
-  min-height: 32px;
+  min-height: var(--control-height);
   font-size: 13px;
 }
 .record-controls input {
