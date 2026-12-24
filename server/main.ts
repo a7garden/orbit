@@ -105,6 +105,7 @@ const shellAccess =
           else rmSync(shellFile, { force: true })
         },
       }
+engine.tools.canEnableShell = !!shellAccess && !shellAccess.forced
 engine.tools.localShell = !!shellAccess && (shellAccess.forced || existsSync(shellFile))
 const api = createAPI(
   engine,

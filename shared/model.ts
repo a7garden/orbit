@@ -320,6 +320,7 @@ export type Layer = { label: string; instructions: string }
 export type HostTools = {
   platform?: string
   localShell?: boolean
+  canEnableShell?: boolean
   engines?: EngineId[]
   geist?: EngineId[]
   cua: string | null

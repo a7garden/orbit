@@ -1,5 +1,5 @@
 // One modal at a time. Backdrop, Escape and navigation always cancel.
-export function askConfirm(message: string): Promise<boolean> {
+export function askConfirm(message: string, accept = '확인'): Promise<boolean> {
   if (document.querySelector('dialog.orbit-confirm')) return Promise.resolve(false)
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog')
@@ -16,7 +16,7 @@ export function askConfirm(message: string): Promise<boolean> {
     const ok = document.createElement('button')
     ok.type = 'button'
     ok.className = 'primary'
-    ok.textContent = '확인'
+    ok.textContent = accept
     actions.append(cancel, ok)
     dialog.append(question, actions)
     document.body.append(dialog)

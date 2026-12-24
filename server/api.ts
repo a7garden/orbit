@@ -216,7 +216,11 @@ export function createAPI(
   )
   app.post('/api/tools/refresh', async (c) => {
     const refreshed = await tools()
-    engine.tools = { ...refreshed, localShell: engine.tools?.localShell }
+    engine.tools = {
+      ...refreshed,
+      localShell: engine.tools?.localShell,
+      canEnableShell: engine.tools?.canEnableShell,
+    }
     events.dispatchEvent(new Event('change'))
     return c.json(engine.tools)
   })
