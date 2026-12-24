@@ -5,6 +5,7 @@ import { Icon, useOrbit } from '../../web/ui.tsx'
 import { address, searchEngines } from '../../shared/browser.ts'
 import { useDevice } from '../../web/preferences.ts'
 import { openMenu } from '../../web/context-menu.tsx'
+import { connectBrowser } from './connection.ts'
 import { takeLink } from '../../web/links.tsx'
 
 export function Browser({ thread, close }: { thread: string; close: () => void }) {
@@ -15,6 +16,8 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
   const [state, update] = useState<BrowserState>()
   const [url, edit] = useState('')
   const [error, warn] = useState('')
+  const [retrying, setRetrying] = useState(false)
+  const [attempt, retry] = useState(0)
   const image = useRef<HTMLImageElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const [finding, find] = useState(false)
@@ -25,13 +28,15 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
   }
   const bar = useRef<HTMLInputElement>(null)
   const channel = useRef<WebSocket | null>(null)
+  const initialized = useRef<string | null>(null)
   function send(event: BrowserInput) {
     const socket = channel.current
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(event))
   }
   useEffect(() => {
-    const ws = new WebSocket('/api/browser/' + thread)
-    channel.current = ws
+    warn('')
+    setRetrying(false)
+    update(undefined)
     let frame: string | undefined
     const el = image.current!
     let started = false
@@ -67,38 +72,46 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
     window.addEventListener('orbit-link', link)
     const view = new ResizeObserver(fit)
     view.observe(el)
-    ws.onmessage = (event) => {
-      if (typeof event.data === 'string') {
-        const data = JSON.parse(event.data) as BrowserState
+    const disconnect = connectBrowser(
+      thread,
+      (ws, data) => {
+        channel.current = ws
         update(data)
         const location = data.tabs[data.current]?.url
         if (document.activeElement !== bar.current) edit(location === 'about:blank' ? '' : (location ?? ''))
         if (!started) {
           started = true
+          warn('')
+          setRetrying(false)
           fit()
-          navigate(location === 'about:blank' ? device.home : undefined)
+          const first = initialized.current !== thread
+          initialized.current = thread
+          navigate(first && location === 'about:blank' ? device.home : undefined)
         }
-        return
-      }
-      if (frame) URL.revokeObjectURL(frame)
-      frame = URL.createObjectURL(event.data)
-      el.src = frame
-    }
-    ws.onclose = (e) =>
-      warn(
-        e.code === 1008
-          ? '다른 창에서 이 브라우저를 사용 중입니다.'
-          : '브라우저 연결이 종료됐습니다. Chrome 설치를 확인한 뒤 다시 여세요.',
-      )
+      },
+      (blob) => {
+        if (frame) URL.revokeObjectURL(frame)
+        frame = URL.createObjectURL(blob)
+        el.src = frame
+      },
+      (message, pending) => {
+        started = false
+        channel.current = null
+        update(undefined)
+        warn(message)
+        setRetrying(pending)
+        el.removeAttribute('src')
+      },
+    )
     return () => {
       window.removeEventListener('orbit-link', link)
       view.disconnect()
-      ws.onclose = null
-      ws.onmessage = null
-      ws.close()
+      channel.current = null
+      disconnect()
+      el.removeAttribute('src')
       if (frame) URL.revokeObjectURL(frame)
     }
-  }, [thread])
+  }, [thread, attempt])
   function point(e: MouseEvent) {
     const rect = image.current!.getBoundingClientRect()
     return { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height }
@@ -346,6 +359,11 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
       {error || state?.info ? (
         <div className="error" role="alert">
           {error || state?.info}
+          {error && !retrying && (
+            <button type="button" onClick={() => retry(attempt + 1)}>
+              다시 연결
+            </button>
+          )}
         </div>
       ) : null}
     </section>

@@ -91,14 +91,29 @@ class Space {
     await page.bringToFront()
     await this.#stream()
   }
+  async #detach() {
+    const capture = this.#capture
+    this.#capture = undefined
+    await capture?.detach().catch(() => {})
+  }
   async #stream() {
     const ws = this.#socket
     if (!ws) return
-    await this.#capture?.detach().catch(() => {})
+    try {
+      await this.#startCapture(ws)
+    } catch {
+      ws.close(1011, 'stream')
+    }
+  }
+  async #startCapture(ws: WebSocket) {
+    await this.#detach()
     const page = this.#page
     await page.setViewportSize(this.#size)
     const capture = await this.#context.newCDPSession(page)
     this.#capture = capture
+    capture.on('close', () => {
+      if (capture === this.#capture && !page.isClosed()) ws.close(1011, 'stream')
+    })
     capture.on('Page.screencastFrame', (frame) => {
       if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 512000 && capture === this.#capture) {
         ws.send(Buffer.from(frame.data, 'base64'), { binary: true })
@@ -114,24 +129,38 @@ class Space {
       return
     }
     if (ws.readyState !== WebSocket.OPEN) {
-      void this.close()
+      // The panel may have remounted while Chrome was launching.
+      this.#shutdown ??= setTimeout(() => void this.close(), 120000).unref()
       return
     }
     this.#manualOnly = manualOnly
     this.#socket = ws
     clearTimeout(this.#shutdown)
+    this.#shutdown = undefined
+    let alive = true
+    ws.on('pong', () => {
+      alive = true
+    })
+    const heartbeat = setInterval(() => {
+      if (!alive) return ws.terminate()
+      alive = false
+      ws.ping()
+    }, 15000).unref()
     ws.on('close', () => {
+      clearInterval(heartbeat)
       this.#socket = undefined
       this.#revision++
-      this.#queue(async () => {
-        await this.#capture?.detach().catch(() => {})
-        this.#capture = undefined
-      })
+      this.#queue(() => this.#detach())
       this.#shutdown = setTimeout(() => void this.close(), 120000).unref()
     })
     ws.on('message', (payload) => {
       try {
-        const event = browserInput.parse(JSON.parse(payload.toString()))
+        const message = payload.toString()
+        if (message === 'ping') {
+          ws.send('pong')
+          return
+        }
+        const event = browserInput.parse(JSON.parse(message))
         this.#queue(async () => {
           if (this.#socket === ws) await this.#input(event)
         })
@@ -369,7 +398,7 @@ export class BrowserManager {
       if (space.connected) this.#attached.dispatchEvent(new Event(id))
     } catch {
       this.#spaces.delete(id)
-      ws.close(1011)
+      ws.close(1011, 'launch')
     }
   }
   async instruction(id: string, port: number) {
