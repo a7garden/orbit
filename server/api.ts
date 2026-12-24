@@ -6,7 +6,8 @@ import { pluginPackage } from '../plugins/records/contract.ts'
 import { preview as previewPlugin } from './plugin-sdk.ts'
 import { plugins } from '../shared/plugins.ts'
 import { tools } from './tools.ts'
-import { allowOrigin, type Tailnet } from './access.ts'
+import type { Tailnet } from './access.ts'
+import { authorizedOrigin, type CloudAccess } from './cloud-access.ts'
 import { Hono } from 'hono'
 import { importedStyles } from './terminal-style.ts'
 import { serveStatic } from '@hono/node-server/serve-static'
@@ -29,6 +30,7 @@ export function createAPI(
   tailnet?: Tailnet,
   storage?: import('./storage.ts').Storage,
   background?: { root: string; feed: () => import('./background.ts').BackgroundEvent[] },
+  cloud?: CloudAccess,
 ) {
   const app = new Hono()
   // In-memory event streams, not a device fingerprint or a list of authorized accounts.
@@ -42,9 +44,16 @@ export function createAPI(
       ),
     )
   }
-  // Loopback by default. Tailscale Serve is a separately enabled, trusted proxy.
+  // Loopback by default. Remote clients never inherit local-only endpoints.
   app.use('*', async (c, next) => {
-    const socketOrigin = allowOrigin(authority, c.req.raw.headers, tailnet)
+    const socketOrigin = await authorizedOrigin(
+      authority,
+      c.req.raw.headers,
+      tailnet,
+      cloud,
+      false,
+      c.req.method === 'GET' && c.req.path === '/',
+    )
     if (!socketOrigin) {
       return c.text('Forbidden', 403)
     }
@@ -230,6 +239,7 @@ export function createAPI(
       return c.json({ error: '잘못된 조회 범위입니다.' }, 400)
     return c.json({
       ...engine.view(count, thread, c.req.query('focus')),
+      webUrl: cloud ? 'https://' + cloud.host + '/' : undefined,
       serveUrl: tailnet ? 'https://' + tailnet.host + '/' : undefined,
     })
   })

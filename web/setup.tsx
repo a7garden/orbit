@@ -153,7 +153,7 @@ export function Setup({ connected }: { connected: boolean }) {
               <>
                 <p>
                   모든 대화와 작업 기록은 이 Mac에 저장됩니다.{' '}
-                  {state.serveUrl
+                  {state.webUrl || state.serveUrl
                     ? '다른 기기에서도 같은 워크스페이스를 이어갈 수 있습니다.'
                     : '봇과 프로젝트별로 독립된 대화를 이어갈 수 있습니다.'}
                 </p>

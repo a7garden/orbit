@@ -1,4 +1,5 @@
-import { allowOrigin, type Tailnet } from './access.ts'
+import type { Tailnet } from './access.ts'
+import { authorizedOrigin, type CloudAccess } from './cloud-access.ts'
 import type { BrowserManager } from './browser.ts'
 import type { Server } from 'node:http'
 import { WebSocketServer } from 'ws'
@@ -12,13 +13,18 @@ export function attachPanels(
   browser: BrowserManager,
   tailnet?: Tailnet,
   deployment?: import('./deployment.ts').Deployment,
+  cloud?: CloudAccess,
 ) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 })
   let terminals = 0
   const authority = '127.0.0.1:' + port
-  server.on('upgrade', (req, socket, head) => {
+  server.on('upgrade', async (req, socket, head) => {
     const parsed = /^\/api\/([a-z][a-z0-9-]*)\/([\da-f-]{36})$/.exec(req.url ?? '')
-    if (!parsed || !allowOrigin(authority, req.headers, tailnet, true)) {
+    if (
+      !parsed ||
+      !(await authorizedOrigin(authority, req.headers, tailnet, cloud, true)) ||
+      socket.destroyed
+    ) {
       socket.destroy()
       return
     }

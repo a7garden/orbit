@@ -13,6 +13,9 @@ case "${1:-}" in
     exec /usr/bin/python3 "$agent" status ;;
   url)
     echo 'http://127.0.0.1:47821/'
+    if web=$(/usr/bin/plutil -extract host raw -o - "$HOME/.local/share/orbit/cloudflare/access.json" 2>/dev/null); then
+      printf 'https://%s/\n' "$web"
+    fi
     if remote=$(/usr/bin/plutil -extract EnvironmentVariables.ORBIT_SERVE_HOST raw -o - "$HOME/Library/LaunchAgents/local.orbit.host.plist" 2>/dev/null); then
       printf 'https://%s/\n' "$remote"
     fi

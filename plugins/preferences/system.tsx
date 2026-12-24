@@ -173,7 +173,7 @@ function HostStatus({ updates = false }: { updates?: boolean }) {
             {info.clients.map((v, i) => (
               <Row
                 key={i}
-                title={v.kind + ' · ' + (v.remote ? 'Tailscale' : '로컬')}
+                title={v.kind + ' · ' + (v.remote ? '원격' : '로컬')}
                 hint={new Date(v.since).toLocaleString('ko-KR') + '부터 연결됨'}
               >
                 <span />
@@ -282,8 +282,8 @@ export function Connection() {
           <span>{mac ? 'Mac 앱' : '웹'}</span>
         </Row>
         <p className="hint">
-          호스트 Mac에서 orbit url로 접속 주소를 확인합니다. Tailscale에서 허용한 개인 계정만 원격 연결할 수
-          있습니다.
+          호스트 Mac에서 orbit url로 접속 주소를 확인합니다. 원격 연결에는 Cloudflare Access 또는 Tailscale
+          인증이 필요합니다.
         </p>
       </section>
     </>

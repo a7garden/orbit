@@ -267,18 +267,22 @@ export function Remote() {
   const { state } = useOrbit()
   const [label, set] = useState('주소 복사')
   const input = useRef<HTMLInputElement>(null)
-  const url = state.serveUrl
+  const url = state.webUrl ?? state.serveUrl
   return (
     <section>
       <h2>다른 기기에서 접속</h2>
       {url ? (
         <>
-          <p className="hint">같은 계정으로 Tailscale에 연결한 기기에서 아래 주소를 여세요.</p>
+          <p className="hint">
+            {state.webUrl
+              ? '아래 주소에서 Cloudflare Access로 본인 인증을 하세요.'
+              : '같은 계정으로 Tailscale에 연결한 기기에서 아래 주소를 여세요.'}
+          </p>
           <div className="folder-field">
             <input
               ref={input}
               readOnly
-              aria-label="Tailscale 주소"
+              aria-label={state.webUrl ? '웹 주소' : 'Tailscale 주소'}
               value={url}
               onFocus={(e) => e.currentTarget.select()}
             />

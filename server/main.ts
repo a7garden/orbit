@@ -1,5 +1,6 @@
 import { Storage } from './storage.ts'
 import { tools } from './tools.ts'
+import { loadCloudAccess } from './cloud-access.ts'
 import { tailnetFrom } from './access.ts'
 import { BrowserManager } from './browser.ts'
 import { Server } from 'node:http'
@@ -87,6 +88,9 @@ const installed =
   !preview &&
   root === join(homedir(), '.orbit') &&
   deployment.release
+const cloud = installed
+  ? loadCloudAccess(join(homedir(), '.local/share/orbit/cloudflare/access.json'))
+  : undefined
 const api = createAPI(
   engine,
   host + ':' + port,
@@ -96,6 +100,7 @@ const api = createAPI(
   tailnet,
   storage,
   installed ? { root, feed: () => db.alertFeed() } : undefined,
+  cloud,
 )
 let closing = false
 async function close(code: number) {
@@ -133,7 +138,7 @@ const server = serve({ fetch: api.fetch, hostname: host, port }, async () => {
   }
 })
 if (!(server instanceof Server)) throw new Error('HTTP 서버를 시작할 수 없습니다.')
-const closePanels = attachPanels(server, db, port, browser, tailnet, deployment)
+const closePanels = attachPanels(server, db, port, browser, tailnet, deployment, cloud)
 server.on('error', () => {
   console.error('서버 포트를 열 수 없습니다.')
   void close(1)
