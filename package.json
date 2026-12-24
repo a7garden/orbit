@@ -42,6 +42,7 @@
     "lucide-react": "1.95.0",
     "marked": "18.3.0",
     "playwright-core": "1.66.1",
+    "quickjs-wasi": "3.6.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "ws": "8.23.2",

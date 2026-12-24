@@ -469,6 +469,9 @@ export class Workspace {
   hasApp(id: string) {
     return !!this.#db.prepare('SELECT 1 FROM project_apps WHERE id=?').get(id)
   }
+  appNetwork(project:string,target:string,release:string){
+   return this.#apps.studio.services.network(project,target,release)
+  }
   library(project: string, page?: string) {
     this.project(project)
     return this.#apps.studio.library(project, page)
@@ -857,6 +860,16 @@ export class Workspace {
             operation: c.enabled.join(',') || 'off',
           })
           return c.project
+        case 'studio.invoke':{
+          const page=this.#apps.page(c.id)
+          const result=this.#apps.studio.services.invoke(page,c.revision,c.release,c.method,c.input,false)
+          this.#events.page(page.id,'host','plugin-'+c.method,now)
+          return JSON.stringify(result)
+        }
+        case 'studio.import':
+        case 'studio.install':
+        case 'studio.discard':
+        case 'studio.network':
         case 'studio.save':
         case 'studio.open':
         case 'studio.publish':
@@ -1072,7 +1085,8 @@ export class Workspace {
           return c.id
         case 'studio.generate': {
           if((c.parent&&!c.screen)||(c.screen&&c.app))throw new InputError('앱 초안의 기준을 확인하세요.')
-          const source=c.screen?'@screen:'+(c.parent??''):c.app??null
+          if(c.adapt&&(!c.screen||!c.parent))throw new InputError('설치할 앱을 지정하세요.')
+          const source=c.adapt?'@adapt:'+c.parent:c.screen?'@screen:'+(c.parent??''):c.app??null
           const thread = this.target(c.thread)
           if (thread.project !== c.project || thread.kind === 'room' || thread.archived)
             throw new InputError('같은 프로젝트의 봇 또는 대화를 선택하세요.')
@@ -1091,9 +1105,13 @@ export class Workspace {
           if (c.app && !meta) throw new InputError('설치된 플러그인을 선택하세요.')
           const base = meta ? this.pluginRelease(c.project, meta.id, meta.version) : undefined
           const version = meta ? Number(meta.versions[0].version) + 1 : 1
-          const guide = c.screen?this.#apps.studio.guide(c.parent):designGuide(base, version)
+          const guide = c.adapt?this.#apps.studio.adapt(c.parent!,{
+            name:c.project,
+            instructions:layers(this.#rules(),this.project(c.project)).map(l=>({label:l.label,instructions:l.instructions.slice(0,3000)})).slice(-12),
+            pages:this.#apps.pages(c.project).slice(0,50).map(p=>p.name)
+          }):c.screen?this.#apps.studio.guide(c.parent):designGuide(base, version)
           this.#enqueue(c.request, c.thread, c.prompt, now, undefined, undefined, {
-            title: c.screen?'앱 만들기':'플러그인 초안',
+            title: c.adapt?'앱 맞춤 설치':c.screen?'앱 만들기':'플러그인 초안',
             guide,
             approval: false,
           })

@@ -235,7 +235,36 @@ test(
         false,
       )
       assert.equal(db.drafts('Moonlight').length, 2)
-      assert.deepEqual(seen, [0, 0, 0])
+      assert.equal(app.methods?.[0].id, 'total')
+      assert.deepEqual(app.origins, ['https://example.org'])
+      const release = await engine.execute({
+        type: 'studio.publish',
+        project: 'Moonlight',
+        draft: app.id,
+        name: app.name,
+        html: app.html,
+        methods: app.methods,
+        origins: app.origins,
+      })
+      const plan = crypto.randomUUID()
+      const ready = once(switches, 'done', { signal: AbortSignal.timeout(24000) })
+      await engine.execute({
+        type: 'studio.generate',
+        screen: true,
+        adapt: true,
+        project: 'Moonlight',
+        thread: target.id,
+        parent: release,
+        request: plan,
+        prompt: 'Configure this project',
+      })
+      await ready
+      assert.equal(db.library('Moonlight').plans[0].id, plan)
+      assert.equal(db.drafts('Moonlight').length, 2)
+      const id = await engine.execute({ type: 'studio.install', project: 'Moonlight', plan })
+      assert.deepEqual(db.library('Moonlight', id).setup?.settings, { unit: '건' })
+      assert.deepEqual(db.library('Moonlight', id).network, [])
+      assert.deepEqual(seen, [0, 0, 0, 0])
     } finally {
       await engine.close()
       db.close()

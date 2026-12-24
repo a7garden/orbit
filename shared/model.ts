@@ -111,6 +111,7 @@ export const command = z.discriminatedUnion('type', [
   ...agentCommands,
   z.strictObject({
     type: z.literal('studio.generate'),
+    adapt:z.boolean().optional(),
     screen: z.boolean().optional(),
     parent: z.uuid().optional(),
     request: id,

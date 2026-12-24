@@ -30,8 +30,75 @@ export const symbols = [
   'spark',
   'cube',
 ] as const
-export const design = { name, html: source, icon: z.enum(symbols).optional(), parent: z.uuid().optional() }
+// CSP sources must be exact public HTTPS origins, not patterns, paths or IP literals.
+export const resourceOrigin = z
+  .string()
+  .max(253)
+  .regex(/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/)
+  .refine((s) => !/[.](local|localhost|internal|lan|home|arpa|invalid|test)$/.test(s))
+const method = z.strictObject({
+  id: z.string().regex(/^[a-z][a-z0-9-]{0,35}$/),
+  description: z.string().trim().min(1).max(320),
+  body: z.string().trim().min(1).max(16384),
+  agent: z.boolean().optional(),
+})
+export const capabilities = z.strictObject({
+  origins: z
+    .array(resourceOrigin)
+    .max(12)
+    .refine((a) => new Set(a).size === a.length)
+    .optional(),
+  methods: z
+    .array(method)
+    .max(12)
+    .refine((a) => new Set(a.map((m) => m.id)).size === a.length && JSON.stringify(a).length <= 49152)
+    .optional(),
+})
+export type Capabilities = z.infer<typeof capabilities>
+export const design = {
+  name,
+  html: source,
+  icon: z.enum(symbols).optional(),
+  parent: z.uuid().optional(),
+  ...capabilities.shape,
+}
+export const appBundle = z.strictObject({
+  sdk: z.literal('orbit-app/1'),
+  name,
+  html: source,
+  icon: design.icon,
+  ...capabilities.shape,
+})
+export const installation = z
+  .strictObject({
+    summary: z.string().trim().min(1).max(1200),
+    settings: z.record(z.string(), z.json()),
+    initial: z.record(z.string(), z.json()),
+    html: source.optional(),
+  })
+  .refine((v) => JSON.stringify([v.settings, v.initial]).length <= 32768)
+export type Installation = z.infer<typeof installation>
+export const invoke = z.strictObject({
+  type: z.literal('studio.invoke'),
+  id: z.uuid(),
+  revision: z.uuid(),
+  release: z.uuid(),
+  method: method.shape.id,
+  input: z.json(),
+})
 export const studioCommands = [
+  invoke,
+  z.strictObject({ type: z.literal('studio.install'), project: name, plan: z.uuid() }),
+  z.strictObject({ type: z.literal('studio.discard'), project: name, plan: z.uuid() }),
+  z.strictObject({
+    type: z.literal('studio.network'),
+    project: name,
+    page: z.uuid().optional(),
+    release: z.uuid(),
+    origin: resourceOrigin,
+    allow: z.boolean(),
+  }),
+  z.strictObject({ type: z.literal('studio.import'), project: name, bundle: appBundle }),
   z.strictObject({
     type: z.literal('studio.save'),
     project: name,
@@ -57,7 +124,7 @@ export const studioCommands = [
     previous: z.uuid().nullable(),
   }),
 ] as const
-export type Design = {
+export type Design = Capabilities & {
   icon?: string | null
   id: string
   name: string
@@ -70,6 +137,11 @@ export type LocalState = { value: Record<string, z.util.JSONType>; revision: str
 export type Library = {
   request?: { id: string; phase: string; prompt: string; error?: string }
   local: LocalState
+  used: Record<string, string[]>
+  installations: Record<string, string[]>
+  network: string[]
+  setup?: Installation
+  plans: (Installation & { id: string; release: string; name: string })[]
   releases: AppRelease[]
   drafts: Design[]
   bindings: Record<string, string>

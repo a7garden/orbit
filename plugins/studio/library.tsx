@@ -6,11 +6,22 @@ import { useResource } from '../../web/resource.ts'
 import type { PageContent, ProjectApp } from '../../shared/model.ts'
 import { symbols, type Design, type Library } from './contract.ts'
 import { AppIcon, symbolFor } from './icons.tsx'
+import { BundleImport, Features, Connections, Plans, downloadBundle } from './services.tsx'
 import { AppFrame } from './frame.tsx'
 import './studio.css'
 
 type Props = { project: string; page?: PageContent; children?: ReactNode }
-function Request({ project, parent, library }: { project: string; parent?: string; library: Library }) {
+function Request({
+  project,
+  parent,
+  library,
+  install,
+}: {
+  project: string
+  parent?: string
+  library: Library
+  install?: boolean
+}) {
   const { state, execute, busy, edit } = useOrbit()
   const [text, write] = useState('')
   const [chosen, choose] = useState('')
@@ -23,13 +34,14 @@ function Request({ project, parent, library }: { project: string; parent?: strin
   const pending = phase && ['starting', 'queued', 'running', 'approval'].includes(phase)
   const offline = state.mode === 'offline'
   const label = parent ? '수정 요청' : '앱 만들기 요청'
+  const [adapt, customize] = useState(!!install)
   return (
     <>
       <form
         className="app-request"
         onSubmit={async (e) => {
           e.preventDefault()
-          if (!text.trim() || busy || pending || offline) return
+          if ((!adapt && !text.trim()) || busy || pending || offline) return
           const thread = agent?.id ?? (await execute({ type: 'project.session', project, name: '앱 만들기' }))
           if (
             thread &&
@@ -38,7 +50,8 @@ function Request({ project, parent, library }: { project: string; parent?: strin
               project,
               thread,
               request: crypto.randomUUID(),
-              prompt: text.trim(),
+              prompt: text.trim() || '대상 프로젝트에 맞게 앱 설정과 초기 화면을 준비해 주세요.',
+              adapt,
               screen: true,
               parent,
             }))
@@ -46,12 +59,34 @@ function Request({ project, parent, library }: { project: string; parent?: strin
             write('')
         }}
       >
+        {parent && (
+          <div className="app-adapt">
+            <button type="button" className="plain" aria-pressed={adapt} onClick={() => customize(true)}>
+              맞춤 설치
+            </button>
+            <button type="button" className="plain" aria-pressed={!adapt} onClick={() => customize(false)}>
+              앱 수정
+            </button>
+          </div>
+        )}
+        {adapt && (
+          <small>
+            {project}의 프로젝트·그룹 지침과 페이지 이름을 에이전트에게 보냅니다. 원본 프로젝트의 데이터는
+            복사하지 않습니다.
+          </small>
+        )}
         <textarea
           data-first
-          aria-label={label}
+          aria-label={adapt ? '설치할 때 반영할 설정' : label}
           rows={2}
           maxLength={4000}
-          placeholder={parent ? '어떻게 바꿀까요?' : '에이전트에게 필요한 앱을 설명해 주세요.'}
+          placeholder={
+            adapt
+              ? '원하는 설정이 있다면 알려 주세요.'
+              : parent
+                ? '어떻게 바꿀까요?'
+                : '에이전트에게 필요한 앱을 설명해 주세요.'
+          }
           value={text}
           onChange={(e) => write(e.target.value)}
         />
@@ -73,12 +108,12 @@ function Request({ project, parent, library }: { project: string; parent?: strin
           )}
           <button
             type="submit"
-            className="primary"
-            title={label}
-            aria-label={label}
-            disabled={busy || !!pending || offline || !text.trim()}
+            className={adapt ? 'primary app-install' : 'primary'}
+            title={adapt ? '맞춤 설치 요청' : label}
+            aria-label={adapt ? '맞춤 설치 요청' : label}
+            disabled={busy || !!pending || offline || (!adapt && !text.trim())}
           >
-            <ArrowUp size={16} />
+            {adapt ? '설치안 만들기' : <ArrowUp size={16} />}
           </button>
         </div>
       </form>
@@ -118,6 +153,11 @@ function Catalog({
   return (
     <>
       <Request project={project} library={library} />
+      {library.plans.map((plan) => (
+        <button key={plan.id} className="plain" onClick={() => pick(plan.release)}>
+          설치안 검토 · {plan.name}
+        </button>
+      ))}
       {library.drafts.length > 0 && (
         <>
           <h3>검토할 앱</h3>
@@ -153,6 +193,7 @@ function Catalog({
       <div className="app-grid">
         {shown.map(({ a, d }) => {
           const release = library.releases.find((r) => r.app === a.id && r.action === d.id)
+          const used = library.used[a.id + '/' + d.id]?.filter((p) => p !== project) ?? []
           return (
             <button
               key={a.id + '/' + d.id}
@@ -172,10 +213,17 @@ function Catalog({
             >
               <AppIcon icon={release?.icon ?? a.id} />
               <span>{d.name}</span>
+              {!!used.length && (
+                <small title={used.join(', ')}>
+                  {used[0]}
+                  {used.length > 1 ? ' 외 ' + (used.length - 1) : ''}
+                </small>
+              )}
             </button>
           )
         })}
       </div>
+      <BundleImport project={project} />
     </>
   )
 }
@@ -205,6 +253,10 @@ function Review({
   const [icon, setIcon] = useState(symbols[symbolFor(iconKey)])
   const changed = html !== value.html || name !== value.name || icon !== symbols[symbolFor(iconKey)]
   const pinned = library.bindings[page?.id ?? 'home']
+  const identity = library.releases.find((d) => d.id === value.id)
+  const variants = identity
+    ? library.releases.filter((d) => d.app === identity.app && d.action === identity.action)
+    : []
   const parent = draft ? (value.parent ?? undefined) : value.id
   async function useVersion(mode: 'open' | 'bind' | 'copy') {
     let release = value.id
@@ -216,6 +268,8 @@ function Review({
         html,
         parent,
         icon,
+        methods: value.methods,
+        origins: value.origins,
         copy: mode === 'copy',
         draft: draft ? value.id : undefined,
       })
@@ -247,10 +301,10 @@ function Review({
         <input aria-label="앱 이름" value={name} onChange={(e) => rename(e.target.value)} maxLength={72} />
         <button
           disabled={disabled}
-          className="primary"
+          className={page || draft || changed ? 'primary' : ''}
           onClick={() => void useVersion(page ? 'bind' : 'open')}
         >
-          {page ? '적용' : draft || changed ? '저장하고 열기' : '추가하고 열기'}
+          {page ? '적용' : draft || changed ? '저장하고 열기' : '그대로 설치'}
         </button>
       </div>
       {icons && (
@@ -283,6 +337,24 @@ function Review({
           ? '저장하면 모든 프로젝트에서 이 앱을 사용할 수 있습니다. 코드에 비밀이나 개인 정보를 넣지 마세요.'
           : '미리보기의 입력은 저장되지 않습니다.'}
       </p>
+      {variants.length > 1 &&
+        variants.some(
+          (r) => r !== variants[0] && library.installations[r.id]?.some((p) => p !== project),
+        ) && (
+          <label>
+            가져올 버전
+            <select value={value.id} onChange={(e) => pick(e.target.value)}>
+              {variants.map((r, i) => (
+                <option key={r.id} value={r.id}>
+                  {i === 0 ? '최신 · ' : ''}
+                  {r.name} · {library.installations[r.id]?.join(', ') || r.id.slice(0, 8)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      <Features app={value} />
+      {!draft && <Plans project={project} app={value} library={library} close={close} />}
       {page && (
         <p className="hint">
           적용하면 이 페이지의 데이터와 앱 상태를 읽고{' '}
@@ -293,7 +365,7 @@ function Review({
       )}
       {!draft && (
         <>
-          <Request project={project} parent={value.id} library={library} />
+          <Request project={project} parent={value.id} library={library} install={!page} />
           {library.drafts
             .filter((d) => d.parent === value.id)
             .map((d) => (
@@ -304,7 +376,8 @@ function Review({
         </>
       )}
       <div className="app-options">
-        {!page && (
+        <button onClick={() => downloadBundle({ ...value, name, html, icon })}>패키지 내보내기</button>
+        {!page && !value.methods?.length && (
           <button disabled={disabled} onClick={() => void useVersion('bind')}>
             프로젝트 기본 화면으로 지정
           </button>
@@ -406,7 +479,7 @@ export function Viewer({ project, page, children }: Props) {
   const pinned = library?.bindings[page?.id ?? 'home']
   const current = useResource<Design>(pinned ? 'studio/' + pinned : undefined, pinned)
   const pages = state.pages?.filter((p) => p.project === project) ?? []
-  const drafts = library?.drafts.length ?? 0
+  const drafts = (library?.drafts.length ?? 0) + (library?.plans.length ?? 0)
   return (
     <>
       {!page && (
@@ -451,9 +524,14 @@ export function Viewer({ project, page, children }: Props) {
       {result?.failed || current?.failed ? <p role="alert">앱을 불러올 수 없습니다.</p> : null}
       {pinned && current?.data ? (
         <>
+          {library && (
+            <Connections project={project} target={page?.id} app={current.data} library={library} />
+          )}
           <AppFrame
-            key={pinned}
-            html={current.data.html}
+            key={pinned + JSON.stringify(library?.network)}
+            network={library?.network}
+            setup={library?.setup}
+            html={library?.setup?.html ?? current.data.html}
             project={project}
             page={page}
             release={pinned}

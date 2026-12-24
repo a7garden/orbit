@@ -45,6 +45,20 @@ CREATE TABLE IF NOT EXISTS studio_versions (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, html TEXT NOT NULL,
   parent TEXT REFERENCES studio_versions(id), draft TEXT REFERENCES projects(id), created INTEGER NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS studio_features (
+  id TEXT PRIMARY KEY REFERENCES studio_versions(id) ON DELETE CASCADE, spec TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS studio_plans (
+  id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id), release TEXT NOT NULL REFERENCES studio_versions(id), spec TEXT NOT NULL, page TEXT
+) STRICT;
+CREATE UNIQUE INDEX IF NOT EXISTS studio_plan_page ON studio_plans(page) WHERE page IS NOT NULL;
+CREATE TABLE IF NOT EXISTS studio_network (
+  project TEXT NOT NULL REFERENCES projects(id), target TEXT NOT NULL, release TEXT NOT NULL REFERENCES studio_versions(id),
+  origin TEXT NOT NULL, PRIMARY KEY(project,target,release,origin)
+) STRICT;
+CREATE TABLE IF NOT EXISTS studio_private (
+  page TEXT NOT NULL, app TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(page,app)
+) STRICT;
 CREATE TABLE IF NOT EXISTS studio_icons (
   id TEXT PRIMARY KEY REFERENCES studio_versions(id) ON DELETE CASCADE, icon TEXT NOT NULL
 ) STRICT;

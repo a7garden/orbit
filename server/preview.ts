@@ -31,11 +31,26 @@ export async function makePreview(
         reply = '세션 제목 자동 생성'
       } else if (prompt.trim() === '작업 목록 예시') {
         reply = '[작업 목록]\n- [x] 요청 확인\n- [x] 예시 작성\n- [x] 결과 확인'
+      } else if (text.includes('[orbit · Install Studio]')) {
+        reply = JSON.stringify({
+          summary: '예시 프로젝트에 맞춰 목표와 단위를 준비했습니다.',
+          settings: { unit: '건' },
+          initial: { n: 0 },
+        })
       } else if (text.includes('[orbit · App Studio]')) {
         reply = JSON.stringify({
           name: '목표 기록 예시',
+          origins: ['https://example.org'],
+          methods: [
+            {
+              id: 'total',
+              description: '누적 횟수를 기록합니다.',
+              body: 'store.n=(store.n??0)+1; return store.n',
+              agent: true,
+            },
+          ],
           icon: 'chart',
-          html: '<!doctype html><meta charset="utf-8"><style>html{color-scheme:light dark}body{font:16px system-ui;padding:24px;background:Canvas;color:CanvasText}output{display:block;font-size:40px}button{font:inherit;padding:6px 14px}</style>오늘 달성한 목표<output></output><button>달성 기록</button><script>const count=document.querySelector("output");function draw(){count.value=orbit.state.n??0}draw();addEventListener("orbitchange",draw);document.querySelector("button").onclick=()=>orbit.save({n:Number(count.value)+1})</script>',
+          html: '<!doctype html><meta charset="utf-8"><style>html{color-scheme:light dark}body{font:16px system-ui;padding:24px;background:Canvas;color:CanvasText}output{display:block;font-size:40px}button{font:inherit;padding:6px 14px}</style>오늘 달성한 목표<output></output><button>달성 기록</button><button id="total">누적 계산</button><button id="ask">목표 추천</button><small></small><script>const note=document.querySelector("small");document.querySelector("#total").onclick=async()=>note.textContent="누적 "+await orbit.request("total",{});document.querySelector("#ask").onclick=async()=>note.textContent=await orbit.ask("다음 목표를 추천해 주세요.");const count=document.querySelector("output");function draw(){count.value=orbit.state.n??0}draw();addEventListener("orbitchange",draw);document.querySelector("button").onclick=()=>orbit.save({n:Number(count.value)+1})</script>',
         })
       } else if (text.includes('[orbit · Plugin Studio]')) {
         const base = text.split('Base JSON: ')[1]?.split('\n')[0]

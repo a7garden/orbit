@@ -1,0 +1,20 @@
+{
+  "sdk": "orbit-app/1",
+  "name": "프로젝트 집계",
+  "icon": "chart",
+  "html": "<!doctype html><html lang=\"ko\"><meta charset=\"utf-8\"><style>html{color-scheme:light dark;font:15px system-ui}body{margin:0;padding:1.2rem;background:Canvas;color:CanvasText;min-height:100vh;box-sizing:border-box}button{color:ButtonText;background:ButtonFace;border:1px solid GrayText;border-radius:.5rem}output{display:block;font-size:2.4rem;font-weight:700;margin-bottom:1rem}button{font:inherit;padding:.4rem .8rem}p{white-space:pre-wrap}</style><h2>누적 기록</h2><output>—</output><button>한 건 기록</button> <button>요약 요청</button><p role=\"status\"></p><script>\nconst counter=document.querySelector(\"output\"), [add,ask]=document.querySelectorAll(\"button\"),statusLine=document.querySelector(\"p\");\nlet sample=0;\nasync function run(fn){\n add.disabled=ask.disabled=true;\n try {statusLine.textContent=\"\";await fn()} catch {statusLine.textContent=\"작업을 완료하지 못했습니다.\"}\n finally{add.disabled=ask.disabled=false}\n}\nfunction draw(n){counter.textContent=n+\" \"+(orbit.settings.unit||\"건\")}\nadd.onclick=()=>run(async()=>draw(orbit.preview?++sample:await orbit.request(\"record\",{})));\nask.onclick=()=>run(async()=>{statusLine.textContent=orbit.preview?\"설치 후 프로젝트 대화에 요청할 수 있습니다.\":await orbit.ask(\"누적 기록 \"+counter.textContent+\"를 한 문장으로 요약해 줘.\")});\nrun(async()=>draw(orbit.preview?sample:await orbit.request(\"read\",{})));\n</script></html>",
+  "methods": [
+    {
+      "id": "read",
+      "description": "누적값 조회",
+      "body": "return store.count ?? 0",
+      "agent": true
+    },
+    {
+      "id": "record",
+      "description": "한 건 기록하고 누적값 반환",
+      "body": "store.count=(store.count??0)+1; return store.count",
+      "agent": true
+    }
+  ]
+}

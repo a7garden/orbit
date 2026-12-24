@@ -47,6 +47,59 @@ svg.app-art {
   filter: brightness(1.08) drop-shadow(0 3px 4px #0002);
   transform: translateY(-1px);
 }
+.app-grid small {
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: -5px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-feature,
+.app-package,
+.app-exchange {
+  margin: 10px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.app-feature .app-permission,
+.app-request .app-adapt,
+.app-exchange {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.app-feature summary,
+.app-package summary {
+  cursor: pointer;
+}
+.app-feature pre,
+.app-exchange pre {
+  max-height: 28vh;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.app-feature .app-permission {
+  justify-content: space-between;
+  margin: 6px 0;
+}
+.app-request > div.app-adapt {
+  justify-content: flex-start;
+}
+.app-adapt .plain[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--edge);
+}
+.app-adapt .plain[aria-pressed='false'] {
+  color: var(--muted);
+}
+.app-request > div button.primary.app-install {
+  width: auto;
+  border-radius: 9px;
+  padding: 0 13px;
+}
 .app-grid span {
   font-size: 12px;
   line-height: 1.42;

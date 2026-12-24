@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { useOrbit } from '../../web/ui.tsx'
 import { phaseLabels, type Phase, type PageContent } from '../../shared/model.ts'
 
+import { AgentExchange, type Question } from './agent.tsx'
 type Props = {
+  setup?: import('./contract.ts').Installation
+  network?: string[]
   provider?: string
   local?: import('./contract.ts').LocalState
   release?: string
@@ -12,11 +15,33 @@ type Props = {
   preview?: boolean
   extension?: boolean
 }
-export function AppFrame({ project, html, page, preview, extension, local, release, provider }: Props) {
+export function AppFrame({
+  project,
+  html,
+  page,
+  preview,
+  extension,
+  local,
+  release,
+  provider,
+  setup,
+  network,
+}: Props) {
   const { state, execute, go } = useOrbit()
   const frame = useRef<HTMLIFrameElement>(null)
   const port = useRef<MessagePort | null>(null)
   const [status, setStatus] = useState('')
+  const [question, ask] = useState<Question>()
+  const frameUrl =
+    release && !preview
+      ? '/widget-frame?' +
+        new URLSearchParams({
+          project,
+          target: page?.id ?? 'home',
+          release,
+          access: (network ?? []).join(','),
+        })
+      : '/widget-frame'
   const pages =
     page || preview
       ? []
@@ -25,6 +50,7 @@ export function AppFrame({ project, html, page, preview, extension, local, relea
           .map(({ id, name, app, action }) => ({ id, name, app, action })) ?? [])
   const context = {
     project,
+    settings: setup?.settings ?? {},
     pages,
     columns: page?.definition.kind === 'board' ? page.definition.columns : undefined,
     instructions: page?.definition.kind === 'prompt' ? page.definition.instructions : undefined,
@@ -36,7 +62,12 @@ export function AppFrame({ project, html, page, preview, extension, local, relea
           : page?.definition.kind === 'runs'
             ? page.items.map((row) => ({ ...row, status: phaseLabels[row.phase as Phase] }))
             : (page?.items ?? []),
-    state: page?.definition.kind === 'canvas' ? page.items[0] : (local?.value ?? {}),
+    state:
+      preview && setup
+        ? setup.initial
+        : page?.definition.kind === 'canvas'
+          ? page.items[0]
+          : (local?.value ?? {}),
     stateRevision: local?.revision ?? null,
     revision: page?.revision,
     preview: !!preview,
@@ -95,6 +126,54 @@ export function AppFrame({ project, html, page, preview, extension, local, relea
         }
         if (!Number.isSafeInteger(data.id)) return
         const reply = (ok: boolean, value?: unknown) => client.postMessage({ reply: data.id, ok, value })
+        if (data.request === 'agent') {
+          if (
+            preview ||
+            pending ||
+            typeof data.input !== 'string' ||
+            !data.input.trim() ||
+            data.input.length > 8000
+          )
+            return reply(false)
+          pending = true
+          ask({
+            prompt: data.input,
+            done: (ok, value) => {
+              if (!active) return
+              pending = false
+              reply(ok, value)
+              ask(undefined)
+            },
+          })
+          return
+        }
+        if (data.request && !extension && id && release && !preview) {
+          if (pending || typeof data.operation !== 'string' || data.revision !== current.context.revision)
+            return reply(false)
+          pending = true
+          try {
+            const output = await current.execute({
+              type: 'studio.invoke',
+              id,
+              release,
+              method: data.operation,
+              input: data.input ?? null,
+              revision: data.revision,
+            })
+            if (!output) return reply(false)
+            const result = JSON.parse(output)
+            if (current.context.revision === data.revision) {
+              current.context.revision = result.revision
+              client.postMessage({ context: current.context })
+            }
+            reply(true, result.value)
+          } catch {
+            reply(false)
+          } finally {
+            pending = false
+          }
+          return
+        }
         if (data.request) {
           if (
             !extension ||
@@ -198,14 +277,15 @@ export function AppFrame({ project, html, page, preview, extension, local, relea
     }
     window.addEventListener('message', ready)
     const node = frame.current!
-    node.src = '/widget-frame'
+    node.src = frameUrl
+    ask(undefined)
     return () => {
       active = false
       window.removeEventListener('message', ready)
       port.current?.close()
       port.current = null
     }
-  }, [html, id, preview, extension, writable, project, board, listing, release, provider])
+  }, [html, id, preview, extension, writable, project, board, listing, release, provider, frameUrl])
   return (
     <div className="canvas-host">
       <iframe
@@ -214,6 +294,7 @@ export function AppFrame({ project, html, page, preview, extension, local, relea
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
       />
+      {question && <AgentExchange question={question} project={project} />}
       {status && <small role="status">{status}</small>}
     </div>
   )

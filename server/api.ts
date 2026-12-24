@@ -22,7 +22,7 @@ import { command, messageSend } from '../shared/model.ts'
 import { imageCount, imageDataLimit } from '../shared/message-images.ts'
 import { InputError } from '../workspace.ts'
 import { requestExtension } from './extensions.ts'
-import { frameDocument, framePolicy } from './widget-frame.ts'
+import { frameDocument, policyFor } from './widget-frame.ts'
 import type { Engine } from './engine.ts'
 
 export function createAPI(
@@ -75,7 +75,8 @@ export function createAPI(
     await next()
   })
   app.get('/widget-frame', (c) => {
-    c.header('Content-Security-Policy', framePolicy)
+    const origins=engine.appNetwork(c.req.query('project')??'',c.req.query('target')??'home',c.req.query('release')??'')
+    c.header('Content-Security-Policy',policyFor(origins))
     c.header(
       'Permissions-Policy',
       'camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-read=(), clipboard-write=()',

@@ -107,6 +107,7 @@ export class ProjectApps {
   recover(id: string, revision: string, purge: boolean) {
     const row = this.#db.prepare('SELECT * FROM page_trash WHERE id=? AND revision=?').get(id, revision)
     if (!row) throw new InputError('이미 처리된 항목입니다.')
+    if (purge) this.studio.services.purge(String(row.project), id)
     if (purge) this.#db.prepare('DELETE FROM extension_values WHERE page=?').run(id)
     if (purge)
       this.#db.prepare('DELETE FROM studio_states WHERE project=? AND target=?').run(row.project!, id)
@@ -178,13 +179,25 @@ export class ProjectApps {
     const { definition, revision, app, project } = this.#stored(id)
     const live = agent ? this.packages.grants(project) : new Map()
     const ops = operationsFor(definition)
+    const current = this.studio.current(project, id)
+    const methods = current ? (this.studio.services.features(String(current)).methods ?? []) : []
     return {
       id,
       revision,
       kind: definition.kind,
-      actions: Object.entries(ops)
-        .filter(([name, op]) => !agent || (op.access === 'edit' && permit(grants, live, app, name)))
-        .map(([operation, { description, input, access }]) => ({ operation, description, input, access })),
+      actions: [
+        ...Object.entries(ops)
+          .filter(([name, op]) => !agent || (op.access === 'edit' && permit(grants, live, app, name)))
+          .map(([operation, { description, input, access }]) => ({ operation, description, input, access })),
+        ...methods
+          .filter((m) => !agent || (m.agent && permit(grants, live, app, 'plugin-' + m.id)))
+          .map((m) => ({
+            operation: 'plugin-' + m.id,
+            description: m.description,
+            input: {},
+            access: m.agent ? 'edit' : 'host',
+          })),
+      ],
     }
   }
   search(project: string, search = '', offset = 0, allowed = (app: string) => !!app) {
@@ -238,6 +251,22 @@ export class ProjectApps {
     }
     if (c.type === 'page.rename') page.name = c.name
     else if (c.type === 'page.apply') {
+      const bound = this.studio.current(page.project, page.id)
+      if (
+        bound &&
+        c.operation.startsWith('plugin-') &&
+        this.studio.services.features(String(bound)).methods?.some((m) => 'plugin-' + m.id === c.operation)
+      ) {
+        this.studio.services.invoke(
+          this.page(page.id),
+          c.revision,
+          String(bound),
+          c.operation.slice(7),
+          c.input,
+          agent,
+        )
+        return c.id
+      }
       const ops = operationsFor(page.definition)
       if (!ops || !Object.hasOwn(ops, c.operation)) throw new InputError('지원하지 않는 작업입니다.')
       const op = ops[c.operation]
@@ -312,6 +341,32 @@ export class ProjectApps {
       if (prior.fingerprint !== fingerprint)
         throw new InputError('이미 다른 내용으로 처리한 도구 호출입니다.')
       return String(prior.result)
+    }
+    const current =
+      args.op === 'apply' && args.operation.startsWith('plugin-')
+        ? this.studio.current(project, args.id)
+        : null
+    if (
+      args.op === 'apply' &&
+      current &&
+      this.studio.services.features(String(current)).methods?.some((m) => 'plugin-' + m.id === args.operation)
+    ) {
+      const page = this.page(args.id)
+      const result = JSON.stringify(
+        this.studio.services.invoke(
+          page,
+          args.revision,
+          String(current),
+          args.operation.slice(7),
+          args.input,
+          true,
+        ),
+      )
+      changed?.(args.id, args.operation)
+      this.#db
+        .prepare('INSERT INTO page_tool_receipts(run,task,fingerprint,result) VALUES(?,?,?,?)')
+        .run(run, call.task, fingerprint, result)
+      return result
     }
     if (args.op === 'design') {
       const draft = this.studio.propose(project, args)

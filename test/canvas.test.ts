@@ -37,6 +37,177 @@ function setup(t: TestContext) {
 const project = 'A'
 const name = 'Tracker'
 const html = '<button>Start</button>'
+test('project-local installation applies only the reviewed plan and survives restart', (t) => {
+  const { db, path } = setup(t)
+  const release = db.execute({ type: 'studio.publish', project, name, html })
+  const source = db.execute({ type: 'studio.open', project, name, release })
+  db.execute({
+    type: 'page.apply',
+    id: source,
+    revision: db.page(source).revision,
+    operation: 'save',
+    input: { private: 'never-copy-this' },
+  })
+  const target = 'B'
+  const thread = db.execute({ type: 'project.session', project: target, name: 'Installer' })
+  function propose(result: unknown) {
+    const request = crypto.randomUUID()
+    db.execute({
+      type: 'studio.generate',
+      project: target,
+      parent: release,
+      adapt: true,
+      thread,
+      prompt: 'Prepare app',
+      request,
+      screen: true,
+    })
+    const claimed = db.claim()!
+    assert.equal(claimed.id, request)
+    assert.match(claimed.context, /Install Studio/)
+    assert.doesNotMatch(claimed.context, /never-copy-this/)
+    db.running(request)
+    db.finish(request, 'done', JSON.stringify(result))
+    return request
+  }
+  propose({ html: 'invalid', settings: {} })
+  assert.ok(db.library(target).request?.error)
+  assert.deepEqual(db.library(target).plans, [])
+  const spec = {
+    html: '<p>Daylight</p>',
+    summary: 'count in days',
+    settings: { unit: 'day' },
+    initial: { count: 3 },
+  }
+  const plan = propose(spec)
+  assert.equal(db.library(target).plans[0].id, plan)
+  assert.deepEqual(db.library(project).plans, [])
+  assert.throws(() => db.execute({ type: 'studio.install', project, plan }))
+  const id = db.execute({ type: 'studio.install', project: target, plan })
+  assert.throws(() => db.execute({ type: 'studio.install', project: target, plan }))
+  const reopened = new Workspace(path)
+  try {
+    assert.deepEqual(reopened.library(target, id).setup, spec)
+    assert.deepEqual(reopened.page(id).items, [{ count: 3 }])
+    assert.deepEqual(reopened.page(source).items, [{ private: 'never-copy-this' }])
+    assert.equal(reopened.design(release).html, html)
+    assert.equal(reopened.library(project, source).setup, undefined)
+    assert.deepEqual(
+      Object.values(reopened.library(project).used).find((v) => v.length === 2),
+      ['A', 'B'],
+    )
+  } finally {
+    reopened.close()
+  }
+})
+test('external origins are opt-in per binding; only declared HTTPS origins reach CSP', async (t) => {
+  const { db, root } = setup(t)
+  const origin = 'https://cdn.example.com'
+  const draft = { type: 'studio.publish', name, project, html, origins: [origin] } as const
+  for (const value of [
+    'http://example.com',
+    'https://*.example.org',
+    'https://127.0.0.1',
+    'https://local.lan',
+    'https://user@bad.org',
+    'https://example.org; script-src *',
+    'https://example.org/api',
+  ])
+    assert.equal(command.safeParse({ ...draft, origins: [value] }).success, false)
+  const release = db.execute({ ...draft, origins: [origin] })
+  const page = db.execute({ type: 'studio.open', project, name, release })
+  const host = '127.0.0.1:47821'
+  const api = createAPI(new Engine(db, root), host, new EventTarget(), root)
+  async function policy(target = page) {
+    const r = await api.request(
+      '/widget-frame?project=A&target=' + target + '&release=' + release + '&access=https://fake.example.org',
+      { headers: { host } },
+    )
+    return r.headers.get('Content-Security-Policy')!
+  }
+  assert.match(await policy(), /connect-src 'none'/)
+  const grant = { type: 'studio.network', page, project, release, origin, allow: true } as const
+  assert.throws(() => db.execute({ ...grant, origin: 'https://example.org' }))
+  db.execute(grant)
+  assert.match(await policy(), /connect-src https:\/\/cdn\.example\.com;/)
+  assert.doesNotMatch(await policy(), /fake|unsafe-eval|allow-same-origin/)
+  assert.match(await policy('home'), /connect-src 'none'/)
+  db.execute({ ...grant, allow: false })
+  assert.match(await policy(), /connect-src 'none'/)
+})
+test('generated server plugins: private persistent store, VM limits, scoped agent actions and replay', (t) => {
+  const { db, bridge, access, path } = setup(t)
+  const methods = [
+    {
+      id: 'count',
+      agent: true,
+      description: 'Count',
+      body: 'store.n=(store.n||0)+input.n; return [store.n,typeof process,typeof fetch,typeof require]',
+    },
+    { id: 'private', description: 'Owner', body: 'return store.n' },
+    { id: 'loop', description: 'Timeout', body: 'store.n=999;while(true){}' },
+  ]
+  const draft = db.execute({
+    type: 'studio.import',
+    project,
+    bundle: { sdk: 'orbit-app/1', name, html, methods },
+  })
+  assert.deepEqual(db.library(project).drafts.find((d) => d.id === draft)?.methods, methods)
+  const release = db.execute({ type: 'studio.publish', project, name, html, draft, methods })
+  const id = db.execute({ type: 'studio.open', project, name, release })
+  const other = db.execute({ type: 'studio.open', project: 'B', name, release })
+  const invoke = (id: string, method: string) =>
+    JSON.parse(
+      db.execute({
+        type: 'studio.invoke',
+        id,
+        release,
+        method,
+        input: { n: 3 },
+        revision: db.page(id).revision,
+      }),
+    ).value
+  assert.equal(invoke(id, 'count')[0], 3)
+  assert.equal(invoke(other, 'private'), null)
+  const first = db.page(id).revision
+  assert.throws(() => invoke(id, 'loop'))
+  assert.equal(first, db.page(id).revision)
+  access('edit')
+  const b = bridge()
+  const offered = JSON.parse(
+    b.invoke({ type: 'page-tool', tool: 'orbit_pages', task: 1, args: { id, actions: true } }),
+  )
+  assert.match(JSON.stringify(offered), /plugin-count/)
+  assert.doesNotMatch(JSON.stringify(offered), /plugin-private/)
+  const args = { op: 'apply', id, revision: first, operation: 'plugin-count', input: { n: 2 } }
+  const call = { type: 'page-tool', tool: 'orbit_update', task: 2, args } as const
+  assert.throws(() => b.invoke({ ...call, args: { ...args, id: other, revision: db.page(other).revision } }))
+  assert.throws(() => b.invoke({ ...call, args: { ...args, operation: 'plugin-private' } }))
+  const response = b.invoke(call)
+  assert.deepEqual(JSON.parse(response).value, [5, 'undefined', 'undefined', 'undefined'])
+  assert.equal(b.invoke(call), response)
+  assert.throws(() => b.invoke({ ...call, task: 3 }))
+  access('read')
+  assert.throws(() => b.invoke({ ...call, task: 4, args: { ...args, revision: db.page(id).revision } }))
+  const fresh = new Workspace(path)
+  try {
+    assert.equal(
+      JSON.parse(
+        fresh.execute({
+          type: 'studio.invoke',
+          id,
+          release,
+          method: 'private',
+          input: {},
+          revision: fresh.page(id).revision,
+        }),
+      ).value,
+      5,
+    )
+  } finally {
+    fresh.close()
+  }
+})
 test('provided and authored apps share editable releases, page creation, scoped state and versions', (t) => {
   const { db, access, bridge, path } = setup(t)
   const base = db.library(project).releases.find((d) => d.app === 'boards')!

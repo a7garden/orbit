@@ -174,6 +174,7 @@ export class Engine {
   drafts(project: string, request?: string) {
     return this.#db.drafts(project, request)
   }
+  appNetwork(project:string,target:string,release:string){return this.#db.appNetwork(project,target,release)}
   library(project: string, page?: string) {
     return this.#db.library(project, page)
   }
