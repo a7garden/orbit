@@ -273,6 +273,9 @@ export async function checkApp(app: Design, options: Parameters = {}): Promise<C
         }
       } else {
         const frame = await mount(true)
+        // The automatic probe remounts after the viewport checks. Wait for
+        // that frame's initial render, just as we do for explicit scenarios.
+        await settle(frame)
         const interactive = frame.locator(
           'button:visible:enabled,input[type=button]:visible:enabled,[role=button]:visible',
         )

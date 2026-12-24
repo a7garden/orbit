@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { ArrowLeft, ArrowRight, Globe, LoaderCircle, Plus, RotateCw, Search, X } from 'lucide-react'
 import type { BrowserInput, BrowserState } from '../../shared/browser.ts'
 import { Icon, useOrbit } from '../../web/ui.tsx'
-import { address, searchEngines } from '../../shared/browser.ts'
+import { address, searchEngines, profileLabels } from '../../shared/browser.ts'
 import { useDevice } from '../../web/preferences.ts'
 import { openMenu } from '../../web/context-menu.tsx'
 import { connectBrowser } from './connection.ts'
@@ -218,6 +218,9 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
       }}
     >
       <div className="tabs">
+        {owner?.browserProfile && owner.browserProfile !== 'private' && (
+          <small>{profileLabels[owner.browserProfile]}</small>
+        )}
         <div className="tabs-inner">
           {state?.tabs.map((tab, index) => (
             <div key={index} className={state.current === index ? 'selected' : ''}>
@@ -242,6 +245,18 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
             </div>
           ))}
         </div>
+        {owner?.kind !== 'room' && (
+          <button
+            type="button"
+            className="plain"
+            disabled={!live}
+            aria-pressed={!!state?.manual}
+            title="이 브라우저가 열려 있는 동안 새 에이전트 조작을 차단합니다. 진행 중인 동작이 끝난 뒤 로그인하세요."
+            onClick={() => send({ action: 'manual', enabled: !state?.manual })}
+          >
+            {state?.manual ? '제어 재개' : '직접 로그인'}
+          </button>
+        )}
         <Icon label="새 탭" disabled={!live} onClick={() => send({ action: 'new' })}>
           <Plus />
         </Icon>

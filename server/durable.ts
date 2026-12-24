@@ -1,4 +1,5 @@
 import { enabledTools } from '../shared/plugins.ts'
+import { askWorker, toolQuestion } from './worker-questions.ts'
 import { installAgentTools } from './agent-host.ts'
 import { BACKGROUND_CONTEXT as ctx } from '@earendil-works/chord/context'
 import {
@@ -68,6 +69,10 @@ export async function durableTurn(
       [...allowed, ...(job.pageTools ?? []), ...(job.connector ? ['orbit_mcp'] : [])],
       send,
       token,
+      job.confirmTools
+        ? async (name, input) =>
+            !!job.interactive && (await askWorker(token, send, toolQuestion(name, input))) === 'yes'
+        : undefined,
     )
   const cwd = process.cwd()
   const harness = await Harness.open(

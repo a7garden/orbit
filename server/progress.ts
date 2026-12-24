@@ -7,6 +7,7 @@ type Event = {
   message?: { role?: string }
   assistantMessageEvent?: { type: string; delta?: string }
   toolName?: string
+  testRunner?: string
   toolCallId?: string
   isError?: boolean
   interrupted?: boolean
@@ -88,6 +89,7 @@ export class LiveTurn {
       const key = event.toolCallId ?? event.toolName ?? this.#snapshot.tool ?? 'tool'
       const call = this.#tools.get(key)
       if (!call) return
+      if (event.testRunner) call.testRunner = event.testRunner
       call.state = event.isError ? 'error' : event.interrupted ? 'interrupted' : 'ended'
       if (call.state === 'interrupted') this.#snapshot.interrupted = (this.#snapshot.interrupted ?? 0) + 1
       if (event.isError) this.#snapshot.errors = (this.#snapshot.errors ?? 0) + 1

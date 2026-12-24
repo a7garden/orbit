@@ -72,7 +72,7 @@ test(
       ['setTimeout(()=>missingFunction(),500)', 'missingFunction'],
     ]) {
       const report = await checkApp(app('<button onclick="' + action + '">저장</button>'))
-      assert.equal(report.status, 'failed', action)
+      assert.equal(report.status, 'failed', action + ': ' + JSON.stringify({controls:report.controls,errors:report.errors}))
       assert.match(report.errors.join(' '), new RegExp(error), JSON.stringify(report.errors))
     }
   },

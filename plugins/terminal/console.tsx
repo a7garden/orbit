@@ -11,7 +11,7 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 
-import { currentDevice, consumeAgent, wantsAgent } from '../../web/preferences.ts'
+import { openAs, currentDevice, consumeAgent, wantsAgent } from '../../web/preferences.ts'
 import { consumeShell, wantsShell, requestedShellTab, clearShellTab } from '../../web/preferences.ts'
 import { savedTerminal, fontStack } from '../../web/terminal-settings.tsx'
 type Props = { id: string; close?: () => void }
@@ -114,7 +114,8 @@ function ConnectedConsole({
   agent,
 }: Props & { shellOnly?: boolean; agent?: EngineId }) {
   const element = useRef<HTMLDivElement>(null)
-  const { state } = useOrbit()
+  const { state, go } = useOrbit()
+  const [forked, fork] = useState(false)
   const thread = state.threads.find((t) => t.id === id)
   const enabled =
     !shellOnly &&
@@ -236,7 +237,23 @@ function ConnectedConsole({
         e.stopImmediatePropagation()
         const selected = term.getSelection()
         return openMenu(e, [
-          ...(selected ? [['복사', () => copy(selected)] as [string, () => void]] : []),
+          ...(selected
+            ? ([
+                ['복사', () => copy(selected)],
+                [
+                  '채팅 초안에 추가',
+                  () => {
+                    if (selected.length > 24000) {
+                      say('선택한 텍스트를 24,000자 이내로 줄이세요.')
+                      return
+                    }
+                    openAs(id, 'chat')
+                    go('thread', id)
+                    window.dispatchEvent(new CustomEvent('orbit-terminal-text', { detail: { id, selected } }))
+                  },
+                ],
+              ] as [string, () => void][])
+            : []),
           ['붙여넣기', async () => sendPaste(await navigator.clipboard.readText())],
           ['모두 선택', () => term.selectAll()],
           [
@@ -266,7 +283,8 @@ function ConnectedConsole({
       }
     }
     host.addEventListener('paste', checkPaste, true)
-    const url = '/api/console/' + id + (agent ? '?agent=' + agent : shell ? '?shell' : '')
+    const url =
+      '/api/console/' + id + (agent ? '?agent=' + agent + (forked ? '&fork' : '') : shell ? '?shell' : '')
     const lease = shell || agent ? crypto.randomUUID() : undefined
     let socket: WebSocket
     let timer: number | undefined
@@ -336,12 +354,33 @@ function ConnectedConsole({
       socket.close(1000)
       term.dispose()
     }
-  }, [id, epoch, shell, agent])
+  }, [id, epoch, shell, agent, forked])
   return (
     <div className="console-view">
       <header className="console-toolbar">
         <div className="console-actions">
-          {agent && <span>{engineNames[agent]} · 채팅과 별도 세션</span>}
+          {agent && (
+            <span>
+              {engineNames[agent]} · {forked ? '채팅에서 분기' : '별도 세션'}
+            </span>
+          )}
+          {agent && !forked && thread?.cliFork && (
+            <button
+              onClick={async () => {
+                if (
+                  await askConfirm(
+                    '이 터미널의 현재 프로세스를 종료하고 마지막으로 완료된 채팅의 복사본에서 시작할까요? 채팅 원본은 바뀌지 않습니다.',
+                  )
+                ) {
+                  end('')
+                  say('')
+                  fork(true)
+                }
+              }}
+            >
+              채팅에서 분기
+            </button>
+          )}
           {enabled && (
             <button
               type="button"

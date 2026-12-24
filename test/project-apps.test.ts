@@ -39,6 +39,26 @@ function setup(t: TestContext) {
   return { db, dir, path, a, b }
 }
 
+test('external CLI app access is opt-in and revoked without restarting the turn', (t) => {
+  const { db, a } = setup(t)
+  db.execute({ type: 'preferences.thread', id: a, patch: { engine: 'claude' } })
+  db.execute({ type: 'project.pageAccess', project: 'A', access: 'read' })
+  db.execute({ type: 'message.send', thread: a, request: crypto.randomUUID(), prompt: 'view' })
+  const row = db.claim()!
+  db.running(row.id)
+  const issue = () => db.pageBridge(row, null, () => {})
+  assert.equal(issue(), undefined)
+  const allow = (externalApps: boolean) =>
+    db.execute({ type: 'preferences.project', project: 'A', patch: { externalApps } })
+  allow(true)
+  const bridge = issue()!
+  assert.deepEqual(bridge.tools, ['orbit_pages'])
+  const query = { type: 'page-tool', task: 1, tool: 'orbit_pages', args: {} } as const
+  assert.ok(bridge.invoke(query))
+  allow(false)
+  assert.throws(() => bridge.invoke({ ...query, task: 2 }), /권한/)
+})
+
 test('page tools enforce live project, grant, version and task identity even after reopening', (t) => {
   const { db, path, a } = setup(t)
   const session = 'pi:durable:' + crypto.randomUUID()

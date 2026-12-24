@@ -19,7 +19,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { stream, streamSSE } from 'hono/streaming'
 import { deviceInteraction, loginProvider, piLoginRuntime } from './pi-login.ts'
 import type { BrowserManager } from './browser.ts'
-import { agentInput } from '../shared/browser.ts'
+import { agentInput, profileName } from '../shared/browser.ts'
 import { mcpRequest, changeConnector, connectors, inspectConnector } from './connections.ts'
 import { searchQuery } from '../shared/preferences.ts'
 import { command, messageSend } from '../shared/model.ts'
@@ -79,8 +79,12 @@ export function createAPI(
     await next()
   })
   app.get('/widget-frame', (c) => {
-    const origins=engine.appNetwork(c.req.query('project')??'',c.req.query('target')??'home',c.req.query('release')??'')
-    c.header('Content-Security-Policy',policyFor(origins))
+    const origins = engine.appNetwork(
+      c.req.query('project') ?? '',
+      c.req.query('target') ?? 'home',
+      c.req.query('release') ?? '',
+    )
+    c.header('Content-Security-Policy', policyFor(origins))
     c.header(
       'Permissions-Policy',
       'camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-read=(), clipboard-write=()',
@@ -296,10 +300,27 @@ export function createAPI(
     return c.json({ branch: null })
   })
   app.get('/api/project-git', async (c) => c.json(await engine.repo(c.req.query('id') ?? '')))
-  app.get('/api/project-changes',async c=>{
-    if(!shellAccess || cloud || tailnet || !allowOrigin(authority,c.req.raw.headers))return c.json({error:'local only'},403)
-    try {return c.json(await engine.changes(c.req.query('id')??''))}
-    catch {return c.json({error:'Git 변경 내역을 읽지 못했습니다.'},400)}
+  app.get('/api/review/:id', (c) => {
+    if (!localLogin(c.req.raw.headers)) return c.json({ error: 'local only' }, 403)
+    return c.json(engine.review(c.req.param('id'), c.req.query('path')))
+  })
+  app.post('/api/review/:id', bodyLimit({ maxSize: 8192 }), async (c) => {
+    const id = c.req.param('id')
+    if (!localLogin(c.req.raw.headers, true) || c.req.header('X-Orbit-Confirm') !== id)
+      return c.json({ error: 'local only' }, 403)
+    const body = await c.req.json<{ path: string }>()
+    if (typeof body.path !== 'string') return c.json({ error: '파일 확인이 필요합니다.' }, 400)
+    await engine.undo(id, body.path)
+    return c.json({ ok: true })
+  })
+  app.get('/api/project-changes', async (c) => {
+    if (!shellAccess || cloud || tailnet || !allowOrigin(authority, c.req.raw.headers))
+      return c.json({ error: 'local only' }, 403)
+    try {
+      return c.json(await engine.changes(c.req.query('id') ?? ''))
+    } catch {
+      return c.json({ error: 'Git 변경 내역을 읽지 못했습니다.' }, 400)
+    }
   })
   app.get('/api/folder', async (c) =>
     c.json(await engine.folder(c.req.query('id') ?? '', c.req.query('path') ?? '')),
@@ -381,6 +402,14 @@ export function createAPI(
     c.header('Content-Disposition', 'attachment; filename="orbit-conversation.json"')
     return c.json(engine.transcript(c.req.param('id')))
   })
+  app.post('/api/questions/:id', bodyLimit({ maxSize: 24000 }), async (c) => {
+    if (!allowOrigin(authority, c.req.raw.headers, undefined, true))
+      return c.json({ error: '호스트에서 응답하세요.' }, 403)
+    const body = await c.req.json<{ value?: unknown }>().catch(() => null)
+    if (!body || !engine.answerQuestion(c.req.param('id'), body.value))
+      return c.json({ error: '이미 처리했거나 만료된 요청입니다.' }, 409)
+    return c.json({ ok: true })
+  })
   app.get('/api/state', (c) => {
     const count = Number(c.req.query('limit') ?? 100)
     const thread = c.req.query('thread')
@@ -388,6 +417,7 @@ export function createAPI(
       return c.json({ error: '잘못된 조회 범위입니다.' }, 400)
     return c.json({
       ...engine.view(count, thread, c.req.query('focus')),
+      ...(c.req.header('Host') !== authority ? { questions: [], reviews: [] } : {}),
       webUrl: cloud ? 'https://' + cloud.host + '/' : undefined,
       serveUrl: tailnet ? 'https://' + tailnet.host + '/' : undefined,
     })
@@ -530,12 +560,27 @@ export function createAPI(
       return c.json({ id: await engine.execute(data.data) })
     },
   )
+  app.post('/api/browser/:id/profile/:name', async (c) => {
+    const id = c.req.param('id')
+    const profile = profileName.safeParse(c.req.param('name'))
+    if (
+      !browser ||
+      !profile.success ||
+      c.req.header('X-Orbit-Confirm') !== id ||
+      !allowOrigin(authority, c.req.raw.headers, undefined, true)
+    )
+      return c.json({ error: '호스트에서 프로필을 확인하세요.' }, 403)
+    await browser.switchProfile(id, () => engine.setProfile(id, profile.data))
+    return c.json({ ok: true })
+  })
   app.post('/api/browser/:id/clear', async (c) => {
     if (!browser || c.req.header('Host') !== authority)
       return c.json({ error: '호스트 Mac에서만 정리할 수 있습니다.' }, 403)
     const id = c.req.param('id')
     if (c.req.header('X-Orbit-Confirm') !== id) return c.json({ error: '대화 ID 확인이 필요합니다.' }, 400)
     engine.browserAllowed(id)
+    if ((c.req.header('X-Orbit-Profile') ?? 'private') !== engine.profile(id))
+      return c.json({ error: '프로필이 변경되었습니다.' }, 409)
     await browser.clear(id)
     return c.json({ ok: true })
   })
@@ -546,7 +591,10 @@ export function createAPI(
     if (!engine.browserAllowed(c.req.param('id')))
       return c.json({ error: '브라우저 제어가 차단되었습니다.' }, 403)
     const id = c.req.param('id')
-    if (input.data.action === 'open' && c.req.header('Host') !== authority)
+    if (
+      (input.data.action === 'open' || engine.profile(id) !== 'private') &&
+      c.req.header('Host') !== authority
+    )
       return c.json({ error: '호스트에서만 요청할 수 있습니다.' }, 403)
     return c.json(
       await browser.agent(id, input.data, () => {

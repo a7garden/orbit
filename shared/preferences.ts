@@ -81,6 +81,9 @@ export const override = z.strictObject({
   native: z.boolean().optional(),
   pages: z.boolean().optional(),
   approve: z.boolean().optional(),
+  confirmTools: z.boolean().optional(),
+  externalApps: z.boolean().optional(),
+  reviewFiles: z.boolean().optional(),
 })
 export type Override = z.infer<typeof override>
 export const policyCommands = [
@@ -127,6 +130,9 @@ export function resolvePolicy(
     browser: permit('browser'),
     pages: permit('pages'),
     approve: !!(project?.approve || thread?.approve),
+    confirmTools: !!(project?.confirmTools || thread?.confirmTools),
+    reviewFiles: project?.reviewFiles === true,
+    externalApps: project?.externalApps === true && thread?.externalApps !== false,
   }
 }
 export function forThread(state: Pick<View, 'projects' | 'policy'>, thread: Thread) {

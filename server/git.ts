@@ -6,7 +6,7 @@ export type RepoState = { branch: string | null; changed: number; stale: number 
 
 // The folder is the user's own checkout. fsmonitor stays off so a repository
 // configuration cannot run a program on the host's behalf, and status takes no locks.
-async function git(folder: string, args: string[]) {
+export async function git(folder: string, args: string[]) {
   const { stdout } = await exec('git', ['-c', 'core.fsmonitor=false', ...args], {
     cwd: folder,
     timeout: 5000,

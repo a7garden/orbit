@@ -67,6 +67,18 @@ test(
       await browser.attach(socket, id, manualOnly)
       await ready
       return {
+        async manual(enabled: boolean) {
+          const updated = new Promise<void>((resolve) => {
+            function read(data: Buffer, binary: boolean) {
+              if (binary || JSON.parse(data.toString()).manual !== enabled) return
+              client.off('message', read)
+              resolve()
+            }
+            client.on('message', read)
+          })
+          client.send(JSON.stringify({ action: 'manual', enabled }))
+          await updated
+        },
         async visit(path: string, title: string) {
           const loaded = waitFor(title)
           client.send(JSON.stringify({ action: 'navigate', url: origin + path }))
@@ -94,6 +106,10 @@ test(
         { type: 'checkbox', name: 'Show', selected: false },
       ],
     })
+    await panel.manual(true)
+    await assert.rejects(inspect())
+    assert.equal(await instruction(), '')
+    await panel.manual(false)
     await browser.agent(id, { action: 'click', role: 'button', name: 'Start' })
     assert.match(JSON.stringify(await inspect()), /Done/)
     await browser.agent(id, { action: 'wait', role: 'button', name: 'Done' })

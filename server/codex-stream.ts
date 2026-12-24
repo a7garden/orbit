@@ -1,4 +1,4 @@
-import type { ToolEvent } from './claude-stream.ts'
+import { testRunner, type ToolEvent } from './claude-stream.ts'
 import { InputError } from './input-error.ts'
 
 // Never reflect stderr, commands, MCP arguments, or provider responses in errors.
@@ -37,7 +37,13 @@ export class CodexStream {
   #running = new Set<string>()
   #emit: (text: string, replace?: boolean) => void
   #tool: (event: ToolEvent) => void
-  constructor(emit: (text: string, replace?: boolean) => void, tool: (event: ToolEvent) => void) {
+  #identify: (id: unknown) => void
+  constructor(
+    emit: (text: string, replace?: boolean) => void,
+    tool: (event: ToolEvent) => void,
+    identify: (id: unknown) => void = () => {},
+  ) {
+    this.#identify = identify
     this.#emit = emit
     this.#tool = tool
   }
@@ -48,6 +54,7 @@ export class CodexStream {
     for (const line of lines) {
       if (!line.trim()) continue
       const event = JSON.parse(line)
+      if (event.type === 'thread.started') this.#identify(event.thread_id)
       if (event.type === 'turn.failed')
         throw new InputError(
           'Codex: ' +
@@ -73,8 +80,11 @@ export class CodexStream {
       }
       if (done) {
         this.#running.delete(toolCallId)
+        const runner =
+          item.type === 'command_execution' && typeof item.exit_code === 'number' && testRunner(item.command)
         this.#tool({
           type: 'tool_execution_end',
+          ...(runner ? { testRunner: runner } : {}),
           toolCallId,
           isError: item.status === 'failed' || (typeof item.exit_code === 'number' && item.exit_code !== 0),
         })

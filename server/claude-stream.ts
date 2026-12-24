@@ -5,7 +5,17 @@ import { InputError } from './input-error.ts'
 export const claudeWireLimit = 64_000_000
 const recordLimit = 8_000_000
 const answerLimit = 2_000_000
+export function testRunner(command: unknown) {
+  if (typeof command !== 'string' || /[;&|$<>\n\r`]/.test(command)) return
+  const runner = command
+    .trim()
+    .match(
+      /^(?:(?:npm|pnpm|yarn|bun) (?:run )?test|node --test|cargo test|go test|pytest|vitest|jest|swift test)(?=\s|$)/,
+    )?.[0]
+  return runner
+}
 export type ToolEvent = {
+  testRunner?: string
   type: 'tool_execution_start' | 'tool_execution_end'
   toolCallId: string
   toolName?: string
@@ -27,7 +37,14 @@ export class ClaudeStream {
   #emit: (text: string, replace?: boolean) => void
   #tool: (event: ToolEvent) => void
 
-  constructor(emit: (text: string, replace?: boolean) => void, tool: (event: ToolEvent) => void) {
+  #tests = new Map<string, string>()
+  #identify: (id: unknown) => void
+  constructor(
+    emit: (text: string, replace?: boolean) => void,
+    tool: (event: ToolEvent) => void,
+    identify: (id: unknown) => void = () => {},
+  ) {
+    this.#identify = identify
     this.#emit = emit
     this.#tool = tool
   }
@@ -88,6 +105,8 @@ export class ClaudeStream {
   #accept(line: string) {
     const msg = JSON.parse(line)
     if (!msg || msg.parent_tool_use_id) return
+    if ((msg?.type === 'system' && msg.subtype === 'init') || msg?.type === 'result')
+      this.#identify(msg.session_id)
     if (typeof msg.uuid === 'string') {
       if (this.#frames.has(msg.uuid)) return
       this.#frames.add(msg.uuid)
@@ -112,7 +131,11 @@ export class ClaudeStream {
       // Claude emits individual completed blocks as well as whole-message snapshots.
       const first = blocks.length === 1 ? message.next : 0
       for (const [i, block] of blocks.entries()) {
-        if (block.type === 'tool_use') this.#start(block.id, block.name)
+        if (block.type === 'tool_use') {
+          this.#start(block.id, block.name)
+          const runner = block.name === 'Bash' && testRunner(block.input?.command)
+          if (runner) this.#tests.set(block.id, runner)
+        }
         if (block.type === 'text') this.#block(message, first + i, block.text)
       }
       message.next = Math.max(message.next, first + blocks.length)
@@ -123,7 +146,9 @@ export class ClaudeStream {
           type: 'tool_execution_end',
           toolCallId: block.tool_use_id,
           isError: block.is_error === true,
+          ...(this.#tests.has(block.tool_use_id) ? { testRunner: this.#tests.get(block.tool_use_id) } : {}),
         })
+        this.#tests.delete(block.tool_use_id)
         if (this.#current?.id) this.#finished.add(this.#current.id)
         this.#current = undefined
       }

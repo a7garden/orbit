@@ -22,7 +22,7 @@ Open a project once. Keep its conversations, terminals, browser tabs and boards 
 
 Point Orbit at a folder you already use. Ask one agent to investigate a bug and another to plan the next release. Each conversation has its own history. Both see the same files: Orbit doesn’t move your project or create a Git worktree for each chat. Coordinate edits when agents work on the same files.
 
-- **Switch between chat and terminal.** The built-in Orbit agent uses the same Pi session in both. External CLIs such as Claude Code and Codex keep their own history.
+- **Switch between chat and terminal.** The built-in Orbit agent uses the same Pi session in both. Claude Code and Codex resume completed native chat sessions. In project terminals, fork a copy instead of editing the original session. Local unsent drafts and attachments are stored in browser IndexedDB and pruned on startup after seven days. See [host controls](docs/host.md) for per-tool prompts, browser profiles, project MCP access and opt-in file review.
 - **Keep your place.** Settings, history, automations and usage open over the current workspace. Close the panel to return to the same conversation, terminal or browser tab.
 - **Review work before it runs.** Give a recurring task to a bot, choose whether it needs approval, and review pending requests in the inbox.
 - **Keep the result in the project.** Turn a checklist into a board, reopen a browser tab, or build a small [project app](docs/app-platform.md) from a [working example](examples/tally.orbit.json).

@@ -562,6 +562,37 @@ test(
     assert.equal(failedTool.errors, 1)
     assert.deepEqual(failedTool.calls, [{ sequence: 1, name: 'read', state: 'error' }])
 
+    for (const value of [null, 'yes']) {
+      const request = crypto.randomUUID()
+      const filename = value ? 'permitted.txt' : 'denied.txt'
+      calls.push({ name: 'write', args: { path: filename, content: 'test' } })
+      const session = await runtime.open()
+      const prompts: string[] = []
+      await runtime.send(
+        session,
+        request,
+        'hello',
+        folder,
+        'offline/orbit-model',
+        false,
+        0,
+        false,
+        ['write'],
+        undefined,
+        {
+          confirmTools: true,
+          ask: async (q) => {
+            prompts.push(q.title + ':' + q.detail)
+            return value
+          },
+        },
+      )
+      await new Response(runtime.progress(request)).text()
+      const result = await runtime.read(session)
+      assert.deepEqual(prompts, ['write:' + filename], result.failure)
+      if (value) assert.equal(readFileSync(join(folder, filename), 'utf8'), 'test')
+      else assert.throws(() => readFileSync(join(folder, filename)), /ENOENT/)
+    }
     const db = new Workspace(join(preview.dir, 'page-test.sqlite'))
     const events = new EventEmitter()
     const engine = new Engine(db, preview.dir, runtime, () => {

@@ -59,20 +59,24 @@ const deployment = new Deployment(root, dist)
 const monitor = deployment.listen(root, events)
 if (values.pi || preview) db.requirePiSessions()
 const runtime = values.pi || preview ? new LocalPi(join(root, 'sessions'), { preview: demo?.env }) : undefined
-const browser = new BrowserManager(join(root, 'spaces'), (id, url) => {
-  try {
-    const thread = db.target(id),
-      policy = db.effective(thread)
-    return (
-      !thread.archived &&
-      thread.kind !== 'room' &&
-      policy.browser &&
-      !policy.blockedSites.includes(new URL(url).origin)
-    )
-  } catch {
-    return false
-  }
-})
+const browser = new BrowserManager(
+  join(root, 'spaces'),
+  (id, url) => {
+    try {
+      const thread = db.target(id),
+        policy = db.effective(thread)
+      return (
+        !thread.archived &&
+        thread.kind !== 'room' &&
+        policy.browser &&
+        !policy.blockedSites.includes(new URL(url).origin)
+      )
+    } catch {
+      return false
+    }
+  },
+  (id) => db.browserProfile(id),
+)
 const engine = new Engine(
   db,
   join(root, 'staff'),

@@ -323,7 +323,7 @@ function App() {
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
-  const drafts = useRef(new Set<string>())
+  const drafts = useRef(recoveredThreads())
   function discardDrafts(ids: string[]) {
     const count = drafts.current.size
     for (const id of ids) drafts.current.delete(id)
@@ -856,4 +856,6 @@ function App() {
 }
 // Suppress the browser menu even while the application is connecting.
 window.addEventListener('contextmenu', (event) => event.preventDefault())
-createRoot(document.getElementById('root')!).render(<App />)
+import { recoverDrafts } from '../plugins/threads/chat.tsx'
+import { recoveredThreads } from '../plugins/threads/draft-store.ts'
+void recoverDrafts().finally(() => createRoot(document.getElementById('root')!).render(<App />))

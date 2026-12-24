@@ -16,6 +16,7 @@ export function installAgentTools(
   granted: readonly string[],
   send: (call: PageCall) => void,
   token: string,
+  permit?: (name: string, input: object) => Promise<boolean>,
 ) {
   const groups = new Map<string, ToolRegistration[]>()
   for (const id of new Set(granted)) {
@@ -23,7 +24,18 @@ export function installAgentTools(
     const tool = build(send, token)
     if (tool.name !== id) throw Error('Mismatched tool: ' + id)
     const group = groups.get(extension) ?? []
-    group.push(tool)
+    group.push(
+      !permit
+        ? tool
+        : {
+            ...tool,
+            async execute(args, api, ctx) {
+              if (!args || typeof args !== 'object' || !(await permit(id, args)))
+                throw Error('사용자가 요청을 거절했거나 승인 시간이 만료되었습니다.')
+              return tool.execute(args, api, ctx)
+            },
+          },
+    )
     groups.set(extension, group)
   }
   for (const [name, tools] of groups) registry.install({ name, tools })
