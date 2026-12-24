@@ -34,10 +34,13 @@ jobs:
         working-directory: windows
         run: |
           npm pkg set version=0.6.${{ github.run_number }}
-          npm exec -- electron-builder --win nsis --x64 --publish never
+          npm exec -- electron-builder --win --dir --x64 --publish never
       - run: node windows/smoke.mjs
       - run: node windows/desktop-smoke.mjs
         timeout-minutes: 3
+      - name: Build installer from verified desktop
+        working-directory: windows
+        run: npm exec -- electron-builder --win nsis --x64 --prepackaged dist/win-unpacked --publish never
       - uses: actions/upload-artifact@v6
         with:
           name: windows

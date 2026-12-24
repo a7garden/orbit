@@ -15,7 +15,12 @@ const child = fork(join(root, 'server/main.ts'), ['--data', data, '--port', Stri
 const exit = once(child, 'exit')
 const timer = setTimeout(() => child.kill(), 60000)
 try {
-  const [message] = await Promise.race([once(child, 'message'), exit])
+  const ready = new Promise((resolve) => {
+    child.on('message', (data) => {
+      if (data?.ready !== undefined) resolve([data])
+    })
+  })
+  const [message] = await Promise.race([ready, exit])
   assert.equal(message?.ready, port)
   const response = await fetch('http://127.0.0.1:' + port + '/')
   assert.equal(response.status, 200)
