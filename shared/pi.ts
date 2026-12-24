@@ -61,6 +61,7 @@ export function modelContext(
     key,
     label: model?.name || key?.split('/').slice(1).join('/') || 'Pi 기본 모델',
     levels,
+    level,
     selected,
     thinking: level && (levels.length > 1 || level !== 'off') ? thinkingName[level] : undefined,
     images: model?.images,

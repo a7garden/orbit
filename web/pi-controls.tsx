@@ -3,12 +3,11 @@ import { useDevice, matches } from './preferences.ts'
 import { chatCommands } from '../shared/plugins.ts'
 import { navigationCommands } from './navigation.tsx'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Check, ChevronDown, Gauge, RefreshCw } from 'lucide-react'
+import { Check, ChevronDown, Gauge, RefreshCw, Search } from 'lucide-react'
 import { Dialog, Icon, useOrbit } from './ui.tsx'
 import { useWindowTabs } from './workspace.tsx'
 import { RoomUsage } from './rooms.tsx'
 import type { Thread } from '../shared/model.ts'
-import { Dropdown } from './dropdown.tsx'
 import { modelContext, thinkingName, type PiCatalog } from '../shared/pi.ts'
 
 const catalogChange = new EventTarget()
@@ -50,54 +49,67 @@ export function usePi() {
   return { data, problem, busy, reload: () => void fetchList(true) }
 }
 
-function ThinkingPicker({
-  thread,
-  current,
-  dialog = false,
-}: {
-  thread: Thread
-  current: ReturnType<typeof modelContext>
-  dialog?: boolean
-}) {
-  const { busy, execute, edit } = useOrbit()
-  if (current.levels.length < 2) return null
-  const change = async (value: string) => {
-    const thinking = current.levels.find((level) => level === value) ?? null
-    if (
-      (await execute({ type: 'model.pick', id: thread.id, model: thread.model ?? null, thinking })) &&
-      dialog
-    )
-      edit(null)
+function ThinkingSlider({ thread, current }: { thread: Thread; current: ReturnType<typeof modelContext> }) {
+  const { busy, execute } = useOrbit()
+  const [drag, preview] = useState<number | null>(null)
+  const { levels, level, selected } = current
+  if (levels.length < 2) return null
+  const active = level ? levels.indexOf(level) : -1
+  const index = drag ?? active
+  const label = thinkingName[levels[index]] ?? '기본'
+  function save(next: number) {
+    preview(null)
+    const thinking = levels[next] ?? null
+    if (thinking !== selected)
+      void execute({ type: 'model.pick', id: thread.id, model: thread.model ?? null, thinking })
   }
-  const picker = (
-    <Dropdown
-      className="plain thinking-level"
-      aria-label="추론 강도"
-      disabled={busy}
-      value={current.selected ?? ''}
-      onChange={(event) => void change(event.target.value)}
-    >
-      <option value="">기본{!current.selected && current.thinking ? ' · ' + current.thinking : ''}</option>
-      {current.levels.map((level) => (
-        <option value={level} key={level}>
-          {thinkingName[level]}
-        </option>
-      ))}
-    </Dropdown>
-  )
-  return dialog ? (
+  return (
     <div className="model-reasoning">
-      <span>{current.label} · 추론 강도</span>
-      {picker}
+      <b>{label}</b>
+      <div className="reasoning-track">
+        <div aria-hidden="true">
+          {levels.map((value, i) => (
+            <i key={value} data-filled={i <= index} />
+          ))}
+        </div>
+        <input
+          type="range"
+          aria-label="추론 강도"
+          aria-valuetext={label}
+          disabled={busy}
+          min={0}
+          max={levels.length - 1}
+          value={Math.max(index, 0)}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId)
+            preview(index)
+          }}
+          onChange={(e) => {
+            const next = e.currentTarget.valueAsNumber
+            if (drag === null) save(next)
+            else preview(next)
+          }}
+          onPointerUp={(e) => save(e.currentTarget.valueAsNumber)}
+          onPointerCancel={() => preview(null)}
+        />
+      </div>
+      <button
+        className="plain"
+        disabled={busy || !selected}
+        onClick={() => save(-1)}
+        aria-label="추론 강도 기본값으로 복원"
+      >
+        기본
+      </button>
     </div>
-  ) : (
-    picker
   )
 }
 
-export function ModelDialog({ thread }: { thread: Thread }) {
+export function ModelDialog({ thread: initial }: { thread: Thread }) {
   const { data, problem, busy, reload } = usePi()
-  const { state, edit, execute, busy: saving } = useOrbit()
+  const { state, execute, busy: saving } = useOrbit()
+  const thread = state.threads.find((t) => t.id === initial.id) ?? initial
+  const current = modelContext(data, forThread(state, thread).model, undefined, thread.thinking)
   const inherited = forThread(state, { ...thread, model: null }).model
   const [query, set] = useState('')
   const options =
@@ -106,11 +118,12 @@ export function ModelDialog({ thread }: { thread: Thread }) {
   const save = async (model: string | null) => {
     const effective = (key?: string | null) => key || inherited || data?.defaultModel
     const thinking = effective(model) === effective(thread.model) ? thread.thinking : null
-    if (await execute({ type: 'model.pick', id: thread.id, model, thinking })) edit(null)
+    await execute({ type: 'model.pick', id: thread.id, model, thinking })
   }
   return (
     <Dialog title="모델 선택">
       <div className="model-filter">
+        <Search aria-hidden="true" />
         <input
           data-first
           aria-label="모델 검색"
@@ -123,11 +136,6 @@ export function ModelDialog({ thread }: { thread: Thread }) {
           <RefreshCw className={busy ? 'spin' : ''} />
         </Icon>
       </div>
-      <ThinkingPicker
-        dialog
-        thread={thread}
-        current={modelContext(data, forThread(state, thread).model, undefined, thread.thinking)}
-      />
       <div className="model-list">
         <button
           className="plain"
@@ -149,14 +157,10 @@ export function ModelDialog({ thread }: { thread: Thread }) {
             disabled={saving}
             onClick={() => void save(m.key)}
           >
-            <div>
-              <b>{m.name}</b>
-              <small>
-                {m.key}
-                {m.images && ' · 이미지 지원'}
-              </small>
-            </div>
-            {m.contextWindow > 0 && <small>{Math.round(m.contextWindow / 1000)}K</small>}
+            <span className="truncate" title={m.key + (m.images ? ' · 이미지 지원' : '')}>
+              {m.name}
+            </span>
+            <small className="truncate">{m.key.split('/')[0]}</small>
             {thread.model === m.key && <Check />}
           </button>
         ))}
@@ -164,7 +168,7 @@ export function ModelDialog({ thread }: { thread: Thread }) {
           <p>{problem ? 'Pi 모델을 가져오지 못했습니다. 새로고침해 주세요.' : '일치하는 모델이 없습니다.'}</p>
         )}
       </div>
-      <small>이 대화의 다음 요청부터 적용됩니다. 제공 업체에 따라 요금과 사용 한도가 다릅니다.</small>
+      <ThinkingSlider key={current.key} thread={thread} current={current} />
     </Dialog>
   )
 }
@@ -480,10 +484,6 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
           ' 토큰 (' +
           percent +
           '% 사용)'
-  const compact = (n: number) =>
-    n < 1000
-      ? String(n)
-      : new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
   return {
     imageProblem: !pi
       ? '이미지를 보내려면 Orbit 엔진으로 전환하세요.'
@@ -530,6 +530,8 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
               <button
                 className="plain model-pick"
                 onClick={model}
+                aria-haspopup="dialog"
+                aria-expanded={sheet?.kind === 'model' && sheet.thread.id === thread.id}
                 data-tip={'모델 선택 · ' + (current.key || label) + (thinking ? ' · 추론 ' + thinking : '')}
                 aria-label={'모델 선택 · ' + label}
               >
@@ -537,7 +539,6 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
                 <ChevronDown />
               </button>
             )}
-            {!room && <ThinkingPicker thread={thread} current={current} />}
             <button className="plain usage-pick" aria-label={tooltip} data-tip={tooltip} onClick={usage}>
               {room ? (
                 <Gauge />
@@ -552,12 +553,6 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
                     strokeDasharray={Math.min(100, percent ?? 0) + ' 100'}
                   />
                 </svg>
-              )}
-              {!room && capacity > 0 && (
-                <span>
-                  {used != null && compact(used) + ' / '}
-                  {compact(capacity)}
-                </span>
               )}
             </button>
           </>

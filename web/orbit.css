@@ -155,37 +155,119 @@
   width: 13px;
   flex: none;
 }
-.model-pick svg,
-.thinking-level {
-  font-weight: 450;
+.model-pick svg {
   color: var(--muted);
+}
+.model-pick[aria-expanded='true'] {
+  anchor-name: --model-trigger;
+}
+dialog:has(.model-filter) {
+  width: min(416px, calc(100vw - 24px));
+  border-radius: 10px;
+}
+@supports (position-area: top) {
+  @media (min-height: 540px) {
+    dialog:has(.model-filter) {
+      position-anchor: --model-trigger;
+      position-area: top span-left;
+      margin: auto 0 8px auto;
+      position-try-fallbacks: flip-inline;
+    }
+  }
+}
+dialog:has(.model-filter)::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+dialog:has(.model-filter) header {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  padding: 0;
+}
+dialog:has(.model-filter) h2 {
+  position: absolute;
+  clip-path: inset(50%);
+}
+dialog:has(.model-filter) .dialog-content {
+  padding: 0;
+  gap: 0;
+}
+.model-filter {
+  border-bottom: 1px solid var(--edge);
+  padding: 5px 40px 5px 12px;
+  color: var(--muted);
+}
+.model-filter > svg {
+  width: 15px;
+}
+.model-filter input[type='search'] {
+  background: transparent;
+  border: none;
+  padding: 0;
+  box-shadow: none;
 }
 .model-reasoning {
   display: flex;
-  justify-content: space-between;
   align-items: center;
   font-size: 13px;
   gap: 10px;
+  padding: 7px 10px;
+  border-top: 1px solid var(--edge);
 }
-button.orbit-picker.thinking-level {
-  flex: none;
-  gap: 4px;
-  padding-inline: 5px;
-  font-size: 12px;
-  width: auto;
+.model-reasoning b {
+  min-width: 4.5em;
+}
+.model-reasoning button {
+  margin-left: auto;
+}
+.reasoning-track {
+  flex: 1;
+  max-width: 190px;
+  position: relative;
+  min-width: 0;
+}
+.reasoning-track > div {
+  position: absolute;
+  inset: 6px 0;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-inline: 9px;
+  pointer-events: none;
+}
+.reasoning-track i {
+  background: var(--muted);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+}
+.reasoning-track i[data-filled='true'] {
+  background: var(--ink);
+}
+.model-reasoning .reasoning-track input[type='range']:read-only {
   background: transparent;
-  color: var(--muted);
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 28px;
+  margin: 0;
 }
-button.orbit-picker.thinking-level:hover {
-  color: var(--ink);
-  background: var(--hover);
+.reasoning-track input[type='range']::-webkit-slider-runnable-track {
+  background: transparent;
+}
+.reasoning-track input[type='range']::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
+  margin-top: -9px;
+  border: 1px solid var(--muted);
+  background: var(--bg);
 }
 .composer-models .usage-pick {
+  flex: none;
   padding-inline: 5px;
-  gap: 6px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 .composer-models .usage-pick svg {
   width: 16px;
@@ -350,20 +432,42 @@ dialog:has(> .dialog-content > .photo-large) {
   color: var(--ink);
 }
 .model-list {
-  max-height: 48dvh;
+  max-height: min(38dvh, 252px);
   overflow: auto;
   overscroll-behavior: contain;
+  padding: 4px;
 }
 .model-list button {
-  justify-content: space-between;
+  min-height: 36px;
 }
-.model-list button > div {
-  overflow-wrap: anywhere;
+.model-list button svg {
+  width: 14px;
+  flex: none;
 }
 .model-list small {
   font-size: 12px;
   font-weight: 450;
-  margin-top: 4px;
+  margin-left: auto;
+  max-width: 40%;
+  color: var(--muted);
+}
+.model-list button > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.model-list button > div small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.model-list b {
+  white-space: nowrap;
+}
+.model-list p {
+  padding-inline: 10px;
 }
 .model-filter input {
   flex: 1;
@@ -1073,17 +1177,11 @@ dialog:has(.message-file-text) h2 {
 }
 @container (max-width:555px) {
   .editor-context .project-link,
-  .composer-models .thinking-level,
   .composer-hint {
     display: none;
   }
   .editor-tools {
     gap: 1px;
-  }
-}
-@container (max-width:450px) {
-  .composer-models .usage-pick span {
-    display: none;
   }
 }
 @container (max-width:335px) {
