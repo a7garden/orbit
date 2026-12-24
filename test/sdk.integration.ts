@@ -490,6 +490,14 @@ test(
       assert.equal(page.name, 'Triage')
       calls.push({
         name: 'orbit_update',
+        args: { op: 'design', name: 'Dashboard', html: '<output>Preview</output>' },
+      })
+      await send('edit')
+      assert.match(replies.at(-1)!, /pending/)
+      assert.equal(db.library('Test').drafts[0].name, 'Dashboard')
+      assert.equal(db.library('Test').releases.length, 0)
+      calls.push({
+        name: 'orbit_update',
         args: { op: 'item', id: page.id, revision: page.revision, title: 'Login', column: 1 },
       })
       await send('edit')

@@ -1,3 +1,4 @@
+import { Viewer } from '../studio/library.tsx'
 import { Dropdown } from '../../web/dropdown.tsx'
 import { PackagePreview } from '../records/preview.tsx'
 import { webHost } from '../../web/host.ts'
@@ -71,6 +72,7 @@ export function ProjectPages({ project }: { project: Project }) {
           )}
         </button>
       </div>
+      <Viewer project={project.id} />
       {creating && (
         <div className="app-chooser">
           <PackagePreview key={project.id} project={project.id} installed={() => refresh((i) => i + 1)}>
@@ -308,11 +310,13 @@ export function WorkPageView({ page }: { page: WorkPage }) {
       )}
       {failed ? (
         <p role="alert">페이지를 열지 못했습니다.</p>
-      ) : !data ? (
+      ) : !data || data.id !== page.id ? (
         <p>불러오는 중…</p>
       ) : (
         <div inert={!current}>
-          <PageBody page={data} />
+          <Viewer project={page.project} page={data}>
+            <PageBody page={data} />
+          </Viewer>
         </div>
       )}
     </article>

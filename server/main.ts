@@ -14,9 +14,10 @@ import { homedir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { installExtension } from './extensions.ts'
 import { Workspace } from '../workspace.ts'
 import { Engine } from './engine.ts'
-import { serverHost } from './thing-host.ts'
+import { serverHost, builtins } from './thing-host.ts'
 import { createAPI } from './api.ts'
 import { LocalPi } from './local-pi.ts'
 
@@ -26,6 +27,7 @@ const { values } = parseArgs({
     'local-shell': { type: 'boolean' },
     pi: { type: 'boolean' },
     preview: { type: 'boolean' },
+    extension: { type: 'string', multiple: true },
     port: { type: 'string' },
     data: { type: 'string' },
   },
@@ -51,6 +53,7 @@ try {
 }
 
 const db = new Workspace(join(root, 'orbit.sqlite'))
+for (const folder of values.extension ?? []) await installExtension(folder, builtins, (id) => db.hasApp(id))
 const events = new EventTarget()
 const deployment = new Deployment(root, dist)
 const monitor = deployment.listen(root, events)

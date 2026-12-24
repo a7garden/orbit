@@ -14,6 +14,7 @@ import { agentCommands } from './agents.ts'
 import { eventCommands } from './events.ts'
 import { name, appKey, type ThingRef, type ThingItems } from './thing.ts'
 import { pluginPackage } from '../plugins/records/contract.ts'
+import { studioCommands } from '../plugins/studio/contract.ts'
 import { schemas } from '../plugins/generated/contract.ts'
 export type { BoardItem } from '../plugins/boards/contract.ts'
 const id = z.string().uuid()
@@ -106,6 +107,7 @@ export const messageSend = z.strictObject({
 
 export const command = z.discriminatedUnion('type', [
   ...eventCommands,
+  ...studioCommands,
   ...agentCommands,
   z.strictObject({
     type: z.literal('studio.generate'),
@@ -345,6 +347,7 @@ export type View = {
   global: string
   groups: Group[]
   packs: Pack[]
+  studioRevision?: string
   pages?: WorkPage[]
   trash?: (WorkPage & { removed: number })[]
   homeProject?: string

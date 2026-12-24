@@ -1,0 +1,50 @@
+.canvas-host iframe {
+  width: 100%;
+  height: clamp(320px, 56vh, 800px);
+  display: block;
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.canvas-host small {
+  color: var(--muted);
+}
+.canvas-controls {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block: 8px;
+}
+.canvas-controls strong {
+  overflow-wrap: anywhere;
+  margin-right: auto;
+}
+.canvas-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  border-block: 1px solid var(--edge);
+  padding: 16px 0;
+}
+.canvas-editor label {
+  display: grid;
+  gap: 6px;
+}
+.canvas-editor textarea {
+  width: 100%;
+  min-height: 180px;
+  font:
+    13px/1.55 ui-monospace,
+    monospace;
+  resize: vertical;
+}
+.canvas-editor :is(input, textarea) {
+  min-width: 0;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--edge);
+  padding: 8px;
+  border-radius: 6px;
+}

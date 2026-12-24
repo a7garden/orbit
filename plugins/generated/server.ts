@@ -4,4 +4,5 @@ import p1 from '../terminal/server.ts'
 import p2 from '../coding/server.ts'
 import p3 from '../boards/server.ts'
 import p4 from '../records/server.ts'
-export default { 'browser': p0, 'terminal': p1, 'coding': p2, 'boards': p3, 'records': p4 }
+import p5 from '../studio/server.ts'
+export default { 'browser': p0, 'terminal': p1, 'coding': p2, 'boards': p3, 'records': p4, 'studio': p5 }
