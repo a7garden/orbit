@@ -23,6 +23,9 @@ class Space {
   #page: Page
   #socket?: WebSocket
   #capture?: CDPSession
+  #frameDeadline?: ReturnType<typeof setTimeout>
+  #lastPicture = 0
+  #attachments = 0
   #size = { width: 900, height: 750 }
   #manualOnly = true
   // A pending command must not follow a tab switch, navigation or reconnection.
@@ -92,6 +95,8 @@ class Space {
     await this.#stream()
   }
   async #detach() {
+    clearTimeout(this.#frameDeadline)
+    this.#frameDeadline = undefined
     const capture = this.#capture
     this.#capture = undefined
     await capture?.detach().catch(() => {})
@@ -116,12 +121,26 @@ class Space {
     })
     capture.on('Page.screencastFrame', (frame) => {
       if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 512000 && capture === this.#capture) {
+        clearTimeout(this.#frameDeadline)
+        this.#frameDeadline = undefined
+        this.#lastPicture = Date.now()
         ws.send(Buffer.from(frame.data, 'base64'), { binary: true })
       }
       void capture.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => {})
     })
-    await capture.send('Page.startScreencast', { format: 'jpeg', quality: 82 })
+    await this.#requestFrame(ws, capture)
     await this.#state()
+  }
+  async #requestFrame(ws: WebSocket, capture: CDPSession, restart = false) {
+    // Quiet pages are normal. On an idle probe re-arm the cast once to verify
+    // the renderer-to-panel path, not just the WebSocket. Never reload the page.
+    this.#frameDeadline = setTimeout(() => {
+      if (this.#capture === capture && this.#socket === ws) ws.close(1011, 'stream')
+    }, 10000).unref()
+    const options = { timeout: 5000 }
+    if (restart) await capture.send('Page.stopScreencast', {}, options)
+    if (this.#capture === capture && this.#socket === ws)
+      await capture.send('Page.startScreencast', { format: 'jpeg', quality: 82 }, options)
   }
   attach(ws: WebSocket, manualOnly = false) {
     if (this.#socket) {
@@ -137,6 +156,9 @@ class Space {
     this.#socket = ws
     clearTimeout(this.#shutdown)
     this.#shutdown = undefined
+    const attachedAt = Date.now()
+    const resumed = this.#attachments++
+    if (resumed) console.info('[browser] reattached', { count: resumed })
     let alive = true
     ws.on('pong', () => {
       alive = true
@@ -146,8 +168,10 @@ class Space {
       alive = false
       ws.ping()
     }, 15000).unref()
-    ws.on('close', () => {
+    ws.on('close', (code) => {
       clearInterval(heartbeat)
+      // Never log page data, profile identifiers or peer-supplied close reasons.
+      console.info('[browser] disconnected', { code, durationMs: Date.now() - attachedAt, resumed })
       this.#socket = undefined
       this.#revision++
       this.#queue(() => this.#detach())
@@ -158,6 +182,12 @@ class Space {
         const message = payload.toString()
         if (message === 'ping') {
           ws.send('pong')
+          const capture = this.#capture
+          if (capture && !this.#frameDeadline && Date.now() - this.#lastPicture >= 18000) {
+            void this.#requestFrame(ws, capture, true).catch(() => {
+              if (capture === this.#capture) ws.close(1011, 'stream')
+            })
+          }
           return
         }
         const event = browserInput.parse(JSON.parse(message))
@@ -378,7 +408,7 @@ export class BrowserManager {
     this.#cleaning.add(id)
     try {
       const space = await this.#spaces.get(id)
-      if (space?.connected) throw new InputError('먼저 브라우저 패널에서 세션을 종료하세요.')
+      if (space?.connected) throw new InputError('먼저 이 대화의 브라우저 탭을 닫으세요.')
       await space?.close()
       if ((await lstat(this.#root).catch(() => null))?.isDirectory())
         await rm(join(this.#root, id), { force: true, recursive: true })

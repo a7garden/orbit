@@ -887,17 +887,6 @@ aside.dock-shell.is-resizing {
   font-size: 12px;
   color: var(--muted);
 }
-.browser-end.plain {
-  min-height: 28px;
-  padding: 4px 8px;
-  font-size: 12px;
-  gap: 5px;
-  border-radius: 6px;
-  color: var(--muted);
-}
-.browser-end.plain:hover {
-  color: var(--red);
-}
 .row-title {
   display: inline-flex;
   align-items: center;

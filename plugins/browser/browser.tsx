@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
-import { ArrowLeft, ArrowRight, Globe, LoaderCircle, Plus, Power, RotateCw, Search, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Globe, LoaderCircle, Plus, RotateCw, Search, X } from 'lucide-react'
 import type { BrowserInput, BrowserState } from '../../shared/browser.ts'
 import { Icon, useOrbit } from '../../web/ui.tsx'
 import { address, searchEngines } from '../../shared/browser.ts'
@@ -7,6 +7,37 @@ import { useDevice } from '../../web/preferences.ts'
 import { openMenu } from '../../web/context-menu.tsx'
 import { connectBrowser } from './connection.ts'
 import { takeLink } from '../../web/links.tsx'
+
+function BrowserProgress({
+  message,
+  pending,
+  frozen,
+  retry,
+}: {
+  message: string
+  pending: boolean
+  frozen: boolean
+  retry: () => void
+}) {
+  const [phase, setPhase] = useState(0)
+  useEffect(() => {
+    const timers = [1000, 5000, 15000].map((ms, i) => setTimeout(() => setPhase(i + 1), ms))
+    return () => timers.forEach(clearTimeout)
+  }, [])
+  if (pending && frozen && !phase) return null
+  const label = !pending || phase >= 2 ? message : ''
+  return (
+    <div className="browser-progress" role={pending ? 'status' : 'alert'}>
+      {pending && <LoaderCircle className="spin" size={15} aria-label={label ? undefined : message} />}
+      {label && <span>{label}</span>}
+      {(!pending || phase >= 3) && (
+        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={retry}>
+          {pending ? '지금 다시 연결' : '다시 연결'}
+        </button>
+      )}
+    </div>
+  )
+}
 
 export function Browser({ thread, close }: { thread: string; close: () => void }) {
   const device = useDevice()
@@ -16,7 +47,10 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
   const [state, update] = useState<BrowserState>()
   const [url, edit] = useState('')
   const [error, warn] = useState('')
-  const [retrying, setRetrying] = useState(false)
+  const [retrying, setRetrying] = useState(true)
+  const live = !!state && !retrying && !error
+  const draft = useRef(false)
+  const frame = useRef<string | undefined>(undefined)
   const [attempt, retry] = useState(0)
   const image = useRef<HTMLImageElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -35,9 +69,7 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
   }
   useEffect(() => {
     warn('')
-    setRetrying(false)
-    update(undefined)
-    let frame: string | undefined
+    setRetrying(true)
     const el = image.current!
     let started = false
     const fit = () => {
@@ -78,7 +110,7 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
         channel.current = ws
         update(data)
         const location = data.tabs[data.current]?.url
-        if (document.activeElement !== bar.current) edit(location === 'about:blank' ? '' : (location ?? ''))
+        if (!draft.current) edit(location === 'about:blank' ? '' : (location ?? ''))
         if (!started) {
           started = true
           warn('')
@@ -90,17 +122,24 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
         }
       },
       (blob) => {
-        if (frame) URL.revokeObjectURL(frame)
-        frame = URL.createObjectURL(blob)
-        el.src = frame
+        if (frame.current) URL.revokeObjectURL(frame.current)
+        frame.current = URL.createObjectURL(blob)
+        el.src = frame.current
       },
-      (message, pending) => {
+      (message, pending, clear) => {
         started = false
         channel.current = null
-        update(undefined)
         warn(message)
         setRetrying(pending)
-        el.removeAttribute('src')
+        if (clear) {
+          update(undefined)
+          edit('')
+          draft.current = false
+          find(false)
+          el.removeAttribute('src')
+          if (frame.current) URL.revokeObjectURL(frame.current)
+          frame.current = undefined
+        }
       },
     )
     return () => {
@@ -108,10 +147,14 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
       view.disconnect()
       channel.current = null
       disconnect()
-      el.removeAttribute('src')
-      if (frame) URL.revokeObjectURL(frame)
     }
   }, [thread, attempt])
+  useEffect(
+    () => () => {
+      if (frame.current) URL.revokeObjectURL(frame.current)
+    },
+    [],
+  )
   function point(e: MouseEvent) {
     const rect = image.current!.getBoundingClientRect()
     return { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height }
@@ -119,9 +162,10 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
   return (
     <section
       className="browser-panel"
+      data-frozen={!live || undefined}
       aria-label="브라우저 패널"
       onContextMenu={(e) => {
-        if (!state || e.target instanceof HTMLInputElement) return
+        if (!live || e.target instanceof HTMLInputElement) return
         const current = state.tabs[state.current]?.url
         openMenu(e.nativeEvent, [
           ['뒤로', () => send({ action: 'back' })],
@@ -134,7 +178,7 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
         ])
       }}
       onKeyDownCapture={(e) => {
-        if (!state || e.nativeEvent.isComposing) return
+        if (!live || e.nativeEvent.isComposing) return
         if (e.key === 'Escape' && finding) {
           e.preventDefault()
           e.stopPropagation()
@@ -180,6 +224,7 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
               <button
                 aria-label={'탭 ' + (index + 1) + ' · ' + (tab.title || '새 탭')}
                 className="plain"
+                disabled={!live}
                 onClick={() => send({ action: 'switch', index })}
               >
                 <Globe />
@@ -187,26 +232,26 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
                   {tab.url === 'about:blank' ? '새 탭' : tab.title || tab.url || '새 탭'}
                 </span>
               </button>
-              {state.tabs.length > 1 && (
-                <Icon label={index + 1 + '번 탭 닫기'} onClick={() => send({ action: 'close', index })}>
-                  <X />
-                </Icon>
-              )}
+              <Icon
+                label={index + 1 + '번 탭 닫기'}
+                disabled={!live}
+                onClick={() => (state.tabs.length === 1 ? close() : send({ action: 'close', index }))}
+              >
+                <X />
+              </Icon>
             </div>
           ))}
         </div>
-        <Icon label="새 탭" disabled={!state} onClick={() => send({ action: 'new' })}>
+        <Icon label="새 탭" disabled={!live} onClick={() => send({ action: 'new' })}>
           <Plus />
         </Icon>
-        <button type="button" className="plain browser-end" title="브라우저 세션 종료" onClick={close}>
-          <Power />
-          <span>세션 종료</span>
-        </button>
       </div>
       <form
         className="address"
         onSubmit={(e) => {
           e.preventDefault()
+          if (!live) return
+          draft.current = false
           bar.current?.blur()
           if (url.trim())
             send({
@@ -215,13 +260,13 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
             })
         }}
       >
-        <Icon label="뒤로" disabled={!state} onClick={() => send({ action: 'back' })}>
+        <Icon label="뒤로" disabled={!live} onClick={() => send({ action: 'back' })}>
           <ArrowLeft />
         </Icon>
-        <Icon label="앞으로" disabled={!state} onClick={() => send({ action: 'forward' })}>
+        <Icon label="앞으로" disabled={!live} onClick={() => send({ action: 'forward' })}>
           <ArrowRight />
         </Icon>
-        <Icon label="새로고침" disabled={!state} onClick={() => send({ action: 'reload' })}>
+        <Icon label="새로고침" disabled={!live} onClick={() => send({ action: 'reload' })}>
           <RotateCw />
         </Icon>
         <input
@@ -230,13 +275,19 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
-          disabled={!state}
+          readOnly={!live}
           placeholder={placeholder}
           value={url}
           onFocus={(e) => e.target.select()}
-          onChange={(e) => edit(e.target.value)}
+          onBlur={() => {
+            if (live) draft.current = false
+          }}
+          onChange={(e) => {
+            draft.current = true
+            edit(e.target.value)
+          }}
         />
-        <Icon label="웹 페이지에서 찾기" disabled={!state} onClick={() => find(!finding)}>
+        <Icon label="웹 페이지에서 찾기" disabled={!live} onClick={() => find(!finding)}>
           <Search />
         </Icon>
       </form>
@@ -248,11 +299,11 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
             lookup()
           }}
         >
-          <input ref={field} maxLength={180} autoFocus aria-label="웹 페이지 검색어" />
-          <button type="button" onClick={() => lookup(true)}>
+          <input ref={field} readOnly={!live} maxLength={180} autoFocus aria-label="웹 페이지 검색어" />
+          <button type="button" disabled={!live} onClick={() => lookup(true)}>
             이전
           </button>
-          <button>다음</button>
+          <button disabled={!live}>다음</button>
           <button
             type="button"
             onClick={() => {
@@ -265,17 +316,21 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
         </form>
       )}
       <div className="screen">
-        {!error && !state && (
-          <span className="line">
-            <LoaderCircle className="spin" />
-            Chrome 연결 중
-          </span>
+        {!live && (
+          <BrowserProgress
+            key={'progress-' + attempt}
+            message={error || '브라우저 여는 중'}
+            pending={retrying}
+            frozen={!!state}
+            retry={() => retry(attempt + 1)}
+          />
         )}
         <img
           alt=""
           draggable={false}
           ref={image}
           onClick={(e) => {
+            if (!live) return
             input.current?.focus({ preventScroll: true })
             send({ action: 'click', ...point(e) })
           }}
@@ -297,8 +352,14 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
             <h2>{owner?.name} 브라우저</h2>
             <label>
               <Search aria-hidden />
-              <input name="query" aria-label="새 탭 검색" autoComplete="off" placeholder={placeholder} />
-              <button type="submit" className="icon" aria-label="이동">
+              <input
+                readOnly={!live}
+                name="query"
+                aria-label="새 탭 검색"
+                autoComplete="off"
+                placeholder={placeholder}
+              />
+              <button disabled={!live} type="submit" className="icon" aria-label="이동">
                 <ArrowRight />
               </button>
             </label>
@@ -307,6 +368,7 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
         )}
         <textarea
           aria-label="브라우저 키보드"
+          readOnly={!live}
           ref={input}
           autoComplete="off"
           spellCheck={false}
@@ -356,16 +418,11 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
           }}
         />
       </div>
-      {error || state?.info ? (
-        <div className="error" role="alert">
-          {error || state?.info}
-          {error && !retrying && (
-            <button type="button" onClick={() => retry(attempt + 1)}>
-              다시 연결
-            </button>
-          )}
+      {live && state.info && (
+        <div className="error" role="status">
+          {state.info}
         </div>
-      ) : null}
+      )}
     </section>
   )
 }

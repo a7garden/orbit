@@ -301,7 +301,7 @@ function ClearBrowser({ thread }: { thread: Thread }) {
   return (
     <Row
       title="이 대화의 브라우저 데이터"
-      hint={note || '호스트에서만 지울 수 있으며 개인 브라우저에는 영향을 주지 않습니다.'}
+      hint={note || '이 대화의 브라우저 탭을 닫은 뒤 호스트에서 지울 수 있습니다. 개인 브라우저에는 영향을 주지 않습니다.'}
     >
       <button
         className="btn-sm danger-btn"
