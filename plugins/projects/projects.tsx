@@ -1,9 +1,20 @@
+import './home.css'
 import { ProjectAgents } from './agents.tsx'
 import { ProjectActivity } from './events.tsx'
 import { ProjectPages, ProjectTools } from '../work-pages/pages.tsx'
 import { ProjectMark } from '../../web/marks.tsx'
 import { useState } from 'react'
-import { ChevronRight, Folder, Layers3, MessagesSquare, Pencil, Plus, SlidersHorizontal } from 'lucide-react'
+import {
+  ArrowLeft,
+  ChevronRight,
+  Folder,
+  Layers3,
+  MessagesSquare,
+  Pencil,
+  Plus,
+  Settings2,
+  UserPlus,
+} from 'lucide-react'
 import { active, layers, type Group, type Layer, type Project } from '../../shared/model.ts'
 import { CopyText } from '../../web/reply.tsx'
 import { Avatar, Icon, Time, useOrbit } from '../../web/ui.tsx'
@@ -22,7 +33,7 @@ function Layers({ items }: { items: Layer[] }) {
       ))}
     </div>
   ) : (
-    <p className="hint">상속한 지침이 없습니다.</p>
+    <p className="hint">적용할 지침이 없습니다.</p>
   )
 }
 
@@ -30,7 +41,8 @@ export function ProjectPage({ project: p }: { project: Project }) {
   const { state, edit, go } = useOrbit()
   const sessions = state.threads.filter((t) => t.project === p.id && !t.archived)
   const [query, search] = useState('')
-  const latest = new Map(state.runs.map((r) => [r.thread, r]))
+  const [settings, configure] = useState(false)
+  const latest = new Map((state.latest ?? state.runs).map((r) => [r.thread, r]))
   const shown = sessions
     .filter((t) => t.name.toLowerCase().includes(query.toLowerCase().trim()))
     .sort((a, b) => (latest.get(b.id)?.created ?? 0) - (latest.get(a.id)?.created ?? 0))
@@ -59,88 +71,121 @@ export function ProjectPage({ project: p }: { project: Project }) {
             <CopyText label="프로젝트 경로 복사" text={p.folder} />
           </div>
         </div>
-        <Icon label="프로젝트 설정" onClick={() => edit({ kind: 'project', project: p })}>
-          <SlidersHorizontal />
-        </Icon>
+        <button
+          className="plain project-configure"
+          aria-label={settings ? '프로젝트 홈' : '프로젝트 설정'}
+          onClick={() => configure(!settings)}
+        >
+          {settings ? (
+            <>
+              <ArrowLeft />
+              프로젝트 홈
+            </>
+          ) : (
+            <>
+              <Settings2 />
+              설정
+            </>
+          )}
+        </button>
       </header>
-      <ProjectPages project={p} />
-      <section>
-        <div className="subhead">
-          <h2>
-            대화 <small>{sessions.length}</small>
-          </h2>
-          <div className="actions">
-            <button onClick={() => edit({ kind: 'staff', project: p.id })}>봇 추가</button>
-            <button className="primary" onClick={() => edit({ kind: 'session', project: p.id })}>
-              <Plus />새 대화
-            </button>
-          </div>
-        </div>
-        {sessions.length > 3 && (
-          <input
-            type="search"
-            aria-label="대화 찾기"
-            placeholder="대화 이름 검색"
-            value={query}
-            onChange={(e) => search(e.target.value)}
-          />
-        )}
-        {shown.length ? (
-          shown.map((t) => {
-            const run = latest.get(t.id)
-            const isRunning = state.runs.some((r) => r.thread === t.id && active(r.phase))
-            const isWaiting = state.runs.some((r) => r.thread === t.id && r.phase === 'approval')
-            return (
-              <div className="project-chat" key={t.id}>
-                <button className="link-row" onClick={() => go('thread', t.id)}>
-                  {t.kind === 'staff' ? <Avatar thread={t} /> : <MessagesSquare />}
-                  <span className="row-text">
-                    <span className="row-title">
-                      <b className="truncate">{t.name}</b>
-                      <span className="kind-tag">{t.kind === 'staff' ? '봇' : '세션'}</span>
-                      {isRunning && <span className="pulse" aria-label="실행 중" />}
-                      {!isRunning && isWaiting && <span className="dot-approval" aria-label="승인 대기" />}
-                    </span>
-                    <small>
-                      {t.paused ? '일시 정지 · ' : ''}
-                      {run?.title || run?.prompt || t.role || '새 대화'}
-                    </small>
-                  </span>
-                  {run && <Time at={run.created} />}
-                </button>
-                <Icon
-                  label={t.name + (t.kind === 'staff' ? ' 봇 설정' : ' 이름 변경')}
-                  onClick={() =>
-                    edit(t.kind === 'staff' ? { kind: 'staff', staff: t } : { kind: 'rename', thread: t })
-                  }
-                >
-                  <Pencil />
-                </Icon>
-              </div>
-            )
-          })
-        ) : (
-          <p className="hint">
-            {query ? '일치하는 대화가 없습니다.' : '새 대화나 이 폴더에서 작업할 봇을 추가하세요.'}
-          </p>
-        )}
-      </section>
-      <section>
-        <div className="subhead">
-          <div>
+      {settings ? (
+        <div className="project-settings">
+          <section>
+            <div className="subhead">
+              <h2>프로젝트 설정</h2>
+              <button onClick={() => edit({ kind: 'project', project: p })}>
+                <Pencil />
+                정보와 지침 편집
+              </button>
+            </div>
+            <p className="hint">
+              이 프로젝트에만 적용할 지침을 작성하고 아이콘, 그룹과 공유 규칙을 변경합니다.
+            </p>
+          </section>
+          <ProjectTools project={p} />
+          <section>
             <h2>적용 지침</h2>
-            <small>적용 순서 · AGENTS.md 별도</small>
+            <p className="hint">아래 순서로 적용합니다. 폴더의 AGENTS.md는 별도로 읽습니다.</p>
+            <Layers items={layers(state, p).filter((item) => item.instructions)} />
+          </section>
+          <div className="project-advanced">
+            <ProjectAgents project={p.id} />
+            <ProjectActivity project={p.id} />
           </div>
-          <button className="plain" onClick={() => edit({ kind: 'project', project: p })}>
-            <SlidersHorizontal />
-            지침 설정
-          </button>
         </div>
-        <Layers items={layers(state, p)} />
-      </section>
-      <ProjectAgents project={p.id} />
-      <ProjectActivity project={p.id} />
-      <ProjectTools project={p} />
+      ) : (
+        <>
+          <ProjectPages project={p} />
+          <section>
+            <div className="subhead">
+              <h2>
+                대화와 봇 <small>{sessions.length}</small>
+              </h2>
+              <div className="actions">
+                <button className="plain" onClick={() => edit({ kind: 'staff', project: p.id })}>
+                  <UserPlus />봇 추가
+                </button>
+                <button className="primary" onClick={() => edit({ kind: 'session', project: p.id })}>
+                  <Plus />새 대화
+                </button>
+              </div>
+            </div>
+            {(sessions.length > 3 || query) && (
+              <input
+                type="search"
+                aria-label="대화 찾기"
+                placeholder="대화 이름 검색"
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+            )}
+            {shown.length ? (
+              shown.map((t) => {
+                const run = latest.get(t.id)
+                const isRunning = state.runs.some((r) => r.thread === t.id && active(r.phase))
+                const isWaiting = state.runs.some((r) => r.thread === t.id && r.phase === 'approval')
+                return (
+                  <div className="project-chat" key={t.id}>
+                    <button className="link-row" onClick={() => go('thread', t.id)}>
+                      {t.kind === 'staff' ? <Avatar thread={t} /> : <MessagesSquare />}
+                      <span className="row-text">
+                        <span className="row-title">
+                          <b className="truncate">{t.name}</b>
+                          <span className="kind-tag">{t.kind === 'staff' ? '봇' : '세션'}</span>
+                          {isRunning && <span className="pulse" aria-label="실행 중" />}
+                          {!isRunning && isWaiting && (
+                            <span className="dot-approval" aria-label="승인 대기" />
+                          )}
+                        </span>
+                        <small>
+                          {t.paused ? '일시 정지 · ' : ''}
+                          {run?.title || run?.prompt || t.role || '새 대화'}
+                        </small>
+                      </span>
+                      {run && <Time at={run.created} />}
+                    </button>
+                    <Icon
+                      label={t.name + (t.kind === 'staff' ? ' 봇 설정' : ' 이름 변경')}
+                      onClick={() =>
+                        edit(t.kind === 'staff' ? { kind: 'staff', staff: t } : { kind: 'rename', thread: t })
+                      }
+                    >
+                      <Pencil />
+                    </Icon>
+                  </div>
+                )
+              })
+            ) : (
+              <p className="hint">
+                {query
+                  ? '일치하는 대화가 없습니다.'
+                  : '이 폴더에서 시작한 대화와 프로젝트에 배정한 봇이 여기에 표시됩니다.'}
+              </p>
+            )}
+          </section>
+        </>
+      )}
     </article>
   )
 }

@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test'
 import { mkdtempSync, rmSync, mkdirSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { appGuide, appProposal } from '../plugins/records/proposal.ts'
 import { projectRows } from '../plugins/records/projection.ts'
 import { Workspace } from '../workspace.ts'
 import { createAPI } from '../server/api.ts'
@@ -61,6 +62,47 @@ function setup(t: TestContext) {
     db.execute({ type: 'page.create', project: 'A', app: pkg.id, action: 'entries', name: 'Test' })
   return { db, dir, path, create }
 }
+
+test('Orbit app answers stay proposals, require scope and reject executable or privileged definitions', () => {
+  const reply = (manifest: unknown) =>
+    '미리보기\n\n```orbit-app\n' + JSON.stringify({ project: 'A', manifest }) + '\n```'
+  assert.equal(appProposal(appGuide, null, true)?.draft.manifest.id, 'checks')
+  assert.equal(appProposal(reply(pkg), null, true)?.message, '미리보기')
+  assert.equal(appProposal(reply(pkg), 'A', false)?.draft.project, 'A')
+  assert.equal(appProposal(reply(pkg), 'B', false), undefined)
+  assert.equal(appProposal(reply(pkg), null, false), undefined)
+  for (const override of [{ agentEdit: true }, { version: 2 }, { script: 'alert(1)' }, { fields: [] }]) {
+    assert.equal(appProposal(reply({ ...pkg, ...override }), 'A', false), undefined)
+  }
+  assert.equal(appProposal(reply(pkg) + ' more', 'A', false), undefined)
+  assert.equal(appProposal(reply(pkg) + '\n' + reply(pkg), 'A', false), undefined)
+})
+test('explicit installation creates the launch page atomically without samples or bot grants', (t) => {
+  const { db } = setup(t)
+  const approve = command.parse({ ...install(), createPage: true })
+  assert.throws(() => db.execute({ ...install(), createPage: true, approve: '0'.repeat(64) }))
+  assert.equal(db.view('pi').pages?.length, 0)
+  const id = db.execute(approve)
+  assert.equal(db.page(id).app, pkg.id)
+  assert.equal(db.page(id).project, 'A')
+  assert.deepEqual(db.page(id).items, [])
+  assert.equal(db.pageAccess('A'), 'off')
+  assert.throws(() => db.execute(approve))
+  assert.throws(() => db.execute({ ...install({ ...pkg, version: 2 }, 1), createPage: true }))
+  db.execute(install({ ...pkg, version: 2 }, 1))
+  assert.equal(db.view('pi').pages?.length, 1)
+})
+test('project instructions stay scoped, survive unrelated edits and reach the next request', (t) => {
+  const { db } = setup(t)
+  const edit = { type: 'project.edit', id: 'A', group: null, packs: [] } as const
+  db.execute(command.parse({ ...edit, instructions: 'Keep previews inside the project' }))
+  db.execute(command.parse(edit))
+  for (const project of ['A', 'B']) {
+    const thread = db.execute({ type: 'staff.add', name: project, project, role: 'QA' })
+    const id = db.execute({ type: 'message.send', thread, prompt: 'Preview', request: crypto.randomUUID() })
+    assert.equal(db.run(id).context.includes('Keep previews inside the project'), project === 'A')
+  }
+})
 
 test('record views validate field references, action names and fixed typed destinations', () => {
   for (const invalid of [

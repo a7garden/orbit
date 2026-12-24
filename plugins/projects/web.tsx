@@ -7,7 +7,7 @@ export default {
     project: {
       render: (state, id) => {
         const project = state.projects.find((p) => p.id === id)
-        return project && <ProjectPage project={project} />
+        return project && <ProjectPage key={project.id} project={project} />
       },
     },
     group: {

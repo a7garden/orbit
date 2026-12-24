@@ -1,14 +1,62 @@
 import { Studio, Changes } from './studio.tsx'
 import { getJSON } from '../../web/resource.ts'
-import { useState } from 'react'
+import { appProposal, type AppProposal } from './proposal.ts'
+import type { Thread } from '../../shared/model.ts'
+import { Reply } from '../../web/reply.tsx'
+import { useMemo, useState } from 'react'
 import { useOrbit } from '../../web/ui.tsx'
 import type { ThingItems } from '../../shared/thing.ts'
 import type { Links } from './values.ts'
 import { definitions, pluginPackage, type PluginPackage } from './contract.ts'
 import { Editor } from './editor.tsx'
 
-export function PackagePreview({ project, installed }: { project: string; installed: () => void }) {
-  const { busy, execute } = useOrbit()
+export function AppAnswer({
+  text,
+  thread,
+  interactive,
+  allow,
+}: {
+  text: string
+  thread: Thread
+  interactive: boolean
+  allow: boolean
+}) {
+  const { state, go } = useOrbit()
+  const result = useMemo(
+    () => (allow ? appProposal(text, thread.project, !!thread.main) : undefined),
+    [allow, text, thread.project, thread.main],
+  )
+  if (!result || !state.projects.some((p) => p.id === result.draft.project))
+    return <Reply text={text} interactive={interactive} />
+  const { draft, message } = result
+  const page = state.pages?.find(
+    (p) => p.project === draft.project && p.app === draft.manifest.id && p.action === 'entries',
+  )
+  return (
+    <>
+      {message && <Reply text={message} interactive={interactive} />}
+      <div className="app-answer">
+        <small>{draft.project} · 프로젝트 앱</small>
+        <b>{draft.manifest.name}</b>
+        {page ? (
+          <button onClick={() => go('page', page.id)}>{page.name} 열기</button>
+        ) : (
+          <PackagePreview project={draft.project} proposal={draft} />
+        )}
+      </div>
+    </>
+  )
+}
+export function PackagePreview({
+  project,
+  installed,
+  proposal,
+}: {
+  project: string
+  installed?: () => void
+  proposal?: AppProposal
+}) {
+  const { busy, execute, go } = useOrbit()
   const [source, set] = useState('')
   const [message, notify] = useState('')
   const [loading, wait] = useState(false)
@@ -79,35 +127,49 @@ export function PackagePreview({ project, installed }: { project: string; instal
       wait(false)
     }
   }
-  return (
-    <details className="package-preview">
-      <summary>플러그인 설치</summary>
-      <Studio
-        project={project}
-        installed={installed}
-        locked={loading}
-        load={(value) => {
-          set(value)
-          void inspect(value)
-        }}
-      />
-      <label>
-        플러그인 JSON
-        <textarea
-          rows={4}
-          value={source}
-          spellCheck={false}
-          disabled={loading || busy}
-          onChange={(e) => {
-            set(e.target.value)
-            show(undefined)
-            notify('')
-          }}
-        />
-      </label>
-      <button disabled={!source.trim() || loading || busy} onClick={() => inspect()}>
-        미리보기
-      </button>
+  const content = (
+    <>
+      {proposal ? (
+        <>
+          {' '}
+          <p className="hint">미리보기는 임시 데이터만 사용하며 외부 서비스에 연결하지 않습니다.</p>
+          <button
+            disabled={busy || loading}
+            onClick={() => (sample ? show(undefined) : inspect(JSON.stringify(proposal.manifest)))}
+          >
+            {loading ? '확인 중…' : sample ? '미리보기 닫기' : '앱 미리보기'}
+          </button>
+        </>
+      ) : (
+        <>
+          <Studio
+            project={project}
+            installed={() => installed?.()}
+            locked={loading}
+            load={(value) => {
+              set(value)
+              void inspect(value)
+            }}
+          />
+          <label>
+            플러그인 JSON
+            <textarea
+              rows={4}
+              value={source}
+              spellCheck={false}
+              disabled={loading || busy}
+              onChange={(e) => {
+                set(e.target.value)
+                show(undefined)
+                notify('')
+              }}
+            />
+          </label>
+          <button disabled={!source.trim() || loading || busy} onClick={() => inspect()}>
+            미리보기
+          </button>
+        </>
+      )}
       {message && <p role="status">{message}</p>}
       {sample && (
         <>
@@ -158,7 +220,7 @@ export function PackagePreview({ project, installed }: { project: string; instal
             {sample.pkg.agentEdit
               ? '편집 권한이 있는 봇은 항목을 추가하고 수정할 수 있습니다.'
               : '봇은 항목을 편집할 수 없습니다.'}{' '}
-            조회는 프로젝트의 작업 페이지 권한을 따릅니다.
+            조회는 프로젝트 설정의 앱 접근 권한을 따릅니다.
           </p>
           <button
             className="primary"
@@ -170,23 +232,40 @@ export function PackagePreview({ project, installed }: { project: string; instal
                 manifest: sample.pkg,
                 current: sample.current,
                 approve: sample.digest,
+                ...(!sample.current ? { createPage: true as const } : {}),
               })
               if (id) {
-                installed()
-                notify(sample.pkg.name + ' 설치 완료. 새 페이지에서 선택하세요.')
+                installed?.()
+                if (!sample.current) {
+                  go('page', id)
+                  return
+                }
+                notify(sample.pkg.name + ' 업데이트 완료.')
                 show(undefined)
                 set('')
                 fill({})
               }
             }}
           >
-            {project}에 {sample.current ? '업데이트' : '설치'}
+            {project}에 {sample.current ? '업데이트' : '추가하고 열기'}
           </button>
           {sample.pkg.version <= sample.latest && (
-            <p role="status">최근 배포 버전(v{sample.latest})보다 높은 버전을 입력하세요.</p>
+            <p role="status">
+              {proposal
+                ? '같은 ID의 앱이 이미 있습니다. 프로젝트에서 기존 앱을 확인하세요.'
+                : `최근 배포 버전(v${sample.latest})보다 높은 버전을 입력하세요.`}
+            </p>
           )}
         </>
       )}
+    </>
+  )
+  return proposal ? (
+    <div className="package-preview">{content}</div>
+  ) : (
+    <details className="package-preview">
+      <summary>플러그인 관리</summary>
+      {content}
     </details>
   )
 }

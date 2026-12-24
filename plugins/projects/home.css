@@ -1,0 +1,176 @@
+.project-page.page {
+  max-width: 860px;
+  padding-block-start: clamp(24px, 5vw, 52px);
+  container-type: inline-size;
+}
+.project-page .project-hero {
+  align-items: center;
+  padding-bottom: 22px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+.project-page .project-hero h1 {
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.project-page .project-path-chip {
+  border: 0;
+  padding: 0;
+  background: none;
+  margin-top: 2px;
+  vertical-align: middle;
+}
+.project-page .project-configure {
+  flex-shrink: 0;
+}
+.project-page .subhead {
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.project-page .subhead h2,
+.project-file-tools summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.project-page .subhead small,
+.project-file-tools summary small {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+.project-page .project-app {
+  padding: 12px 4px;
+  min-height: 58px;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+.project-page .project-app:hover,
+.project-page .project-chat:hover {
+  background: var(--hover);
+}
+.project-page .project-app .app-symbol {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--focus-bg);
+  color: var(--focus);
+}
+.project-app .app-symbol svg {
+  width: 18px;
+  height: 18px;
+}
+.project-app .app-name {
+  font-weight: 560;
+  min-width: 0;
+  line-height: 1.5;
+}
+.project-page .project-chat {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+.project-page .hint,
+.app-answer .hint {
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.project-page .app-chooser {
+  border-block: 1px solid var(--line);
+  padding: 4px 0;
+  margin-bottom: 10px;
+}
+.project-page .app-chooser select {
+  min-width: 0;
+  flex: 1 1 190px;
+}
+.project-settings > section,
+.project-settings .operational {
+  margin: 0;
+  padding-block: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.project-settings > section:first-child {
+  padding-top: 0;
+}
+.project-settings .hint {
+  margin: 8px 0;
+}
+.project-settings .page-access {
+  margin: 4px 0;
+  max-width: 100%;
+}
+.project-settings summary {
+  font-weight: 550;
+  cursor: pointer;
+}
+.project-file-tools summary:before {
+  content: '›';
+  font-size: 19px;
+  color: var(--muted);
+}
+.project-file-tools[open] summary:before {
+  transform: rotate(90deg);
+}
+.project-settings .page-tools {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+}
+.project-settings .page-tools label {
+  cursor: pointer;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.project-settings .page-tools small {
+  font-family: monospace;
+  color: var(--muted);
+}
+.app-answer {
+  margin-block: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.app-answer > b {
+  display: block;
+  margin: 5px 0 10px;
+}
+.app-answer .package-preview {
+  margin: 0;
+}
+.app-answer .hint {
+  margin: 8px 0 12px;
+}
+.app-answer .record-editor {
+  max-width: 100%;
+}
+@container (max-width:440px) {
+  .project-page .project-hero {
+    gap: 9px;
+  }
+  .project-page .project-hero .project-mark {
+    width: 38px;
+    height: 38px;
+  }
+  .project-page .project-configure {
+    padding-inline: 4px;
+  }
+  .project-page .subhead .actions {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .project-page .project-app small {
+    display: none;
+  }
+  .app-chooser .page-create > * {
+    flex-basis: 100%;
+  }
+}

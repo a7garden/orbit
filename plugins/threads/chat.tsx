@@ -19,7 +19,8 @@ import {
 } from 'lucide-react'
 import { active, type Thread } from '../../shared/model.ts'
 import { Avatar, Empty, Icon, Review, Time, useOrbit } from '../../web/ui.tsx'
-import { Reply, Working } from '../../web/reply.tsx'
+import { AppAnswer } from '../records/preview.tsx'
+import { Working } from '../../web/reply.tsx'
 import { Phase } from '../activity/operations.tsx'
 
 // Drafts never leave this window.
@@ -265,7 +266,14 @@ export function Chat({ thread: t }: { thread: Thread }) {
                       {r.result ? (
                         r.phase === 'done' ? (
                           <>
-                            <Reply text={r.result} interactive={state.intelligence !== false} />
+                            <AppAnswer
+                              text={r.result}
+                              thread={t}
+                              interactive={state.intelligence !== false}
+                              allow={
+                                !r.isolated && !r.connector && !r.automation && !r.speaker && !r.native_app
+                              }
+                            />
                             {r.offers?.map((o) => (
                               <OfferCard key={o.id} offer={o} />
                             ))}

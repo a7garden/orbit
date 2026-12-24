@@ -687,7 +687,7 @@ function InstalledPlugins({ project }: { project: Project }) {
       {items?.length === 0 && <p className="hint">이 프로젝트에 설치한 SDK 플러그인이 없습니다.</p>}
       {error && <p role="alert">{error}</p>}
       <PackagePreview project={project.id} installed={reload} />
-      <Row title="프로젝트 도구 및 작업 페이지 권한">
+      <Row title="프로젝트 도구 및 작업 페이지 권한" hint="프로젝트를 열고 오른쪽 위 설정에서 변경하세요.">
         <button onClick={() => go('project', project.id)}>
           <CheckCircle2 />
           프로젝트 열기

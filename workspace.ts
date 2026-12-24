@@ -58,7 +58,8 @@ type AutomationRow = Omit<Automation, 'schedule'> & { schedule: string }
 type Target = Thread & { session: string | null }
 const asAutomation = (r: AutomationRow): Automation => ({ ...r, schedule: JSON.parse(r.schedule) })
 const threadMark = "(SELECT icon FROM marks WHERE owner='bot:' || threads.id) AS icon"
-const projectFields = "projects.*, (SELECT icon FROM marks WHERE owner='project:' || projects.id) AS icon"
+const projectFields =
+  "projects.*, (SELECT icon FROM marks WHERE owner='project:' || projects.id) AS icon, (SELECT value FROM settings WHERE id='instructions:' || projects.id) AS instructions"
 const mainField = "COALESCE(threads.id=(SELECT value FROM settings WHERE id='mainBot'),0) AS main"
 const modelField = "(SELECT value FROM settings WHERE id='model:'||threads.id) AS model"
 const threadFields =
@@ -810,6 +811,19 @@ export class Workspace {
                         : c.current,
                   ),
           })
+          if (c.type === 'plugin.install' && c.createPage) {
+            if (c.current !== 0)
+              throw new InputError('새 앱을 처음 설치할 때만 페이지를 함께 만들 수 있습니다.')
+            const page = this.#apps.change({
+              type: 'page.create',
+              project: c.project,
+              app: id,
+              action: 'entries',
+              name: c.manifest.name,
+            })
+            this.#events.page(page, 'host', '@create', now)
+            return page
+          }
           return id
         }
         case 'app.install':
@@ -854,6 +868,7 @@ export class Workspace {
               ? autoIcon(c.id, true, this.#icons(true))
               : c.icon,
           )
+          if (c.instructions !== undefined) this.#save('instructions:' + c.id, c.instructions)
           for (const pack of c.packs) this.#write('INSERT INTO membership VALUES (?,?)', c.id, pack)
           return c.id
         case 'offer.accept':

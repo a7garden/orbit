@@ -219,6 +219,7 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
             <ProjectFields />
           )}
           {groupSelect(s.project?.group_id ?? s.parent)}
+          <Instructions label="이 프로젝트에만 적용할 지침" value={s.project?.instructions ?? ''} />
           {state.packs.length > 0 && (
             <fieldset>
               <legend>공유 규칙</legend>
@@ -328,8 +329,8 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
       }
       case 'project':
         command = s.project
-          ? { type: 'project.edit', id: name, group, packs, icon }
-          : { type: 'project.add', id: name, folder: field(data, 'folder'), group, packs, icon }
+          ? { type: 'project.edit', id: name, instructions, group, packs, icon }
+          : { type: 'project.add', id: name, instructions, folder: field(data, 'folder'), group, packs, icon }
         break
       case 'group':
         command = { type: s.group ? 'group.edit' : 'group.add', id: name, instructions, parent: group }

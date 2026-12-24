@@ -1,7 +1,17 @@
 import { PackagePreview } from '../records/preview.tsx'
 import { webHost } from '../../web/host.ts'
 import { useEffect, useState } from 'react'
-import { ArrowLeft, PanelsTopLeft, Plus, Trash2 } from 'lucide-react'
+import {
+  ArrowLeft,
+  ChevronRight,
+  Columns3,
+  History,
+  MessagesSquare,
+  GitPullRequest,
+  PanelsTopLeft,
+  Plus,
+  Trash2,
+} from 'lucide-react'
 import {
   codingTools,
   type PageContent,
@@ -33,6 +43,12 @@ function useData<T>(path: string, revision: unknown, updates?: unknown) {
   return { data, failed }
 }
 
+const builtinPages: Record<string, [typeof PanelsTopLeft, string]> = {
+  'boards/tasks': [Columns3, '작업 보드'],
+  'coding/threads': [MessagesSquare, '프로젝트 대화'],
+  'coding/recent': [History, '최근 작업'],
+  'coding/review': [GitPullRequest, '변경 검토'],
+}
 export function ProjectPages({ project }: { project: Project }) {
   const { state, go } = useOrbit()
   const [creating, show] = useState(false)
@@ -42,28 +58,39 @@ export function ProjectPages({ project }: { project: Project }) {
     <section>
       <div className="subhead">
         <h2>
-          작업 페이지 <small>{pages.length}</small>
+          프로젝트 앱 <small>{pages.length}</small>
         </h2>
-        <button onClick={() => show(!creating)}>
+        <button aria-expanded={creating} onClick={() => show(!creating)}>
           {creating ? (
             '취소'
           ) : (
             <>
-              <Plus />새 페이지
+              <Plus />앱 추가
             </>
           )}
         </button>
       </div>
-      {creating && <CreatePage key={generation} project={project.id} />}
-      <PackagePreview key={project.id} project={project.id} installed={() => refresh((i) => i + 1)} />
-      {pages.map((page) => (
-        <button key={page.id} className="link-row" onClick={() => go('page', page.id)}>
-          <PanelsTopLeft />
-          <span className="truncate">{page.name}</span>
-        </button>
-      ))}
+      {creating && (
+        <div className="app-chooser">
+          <CreatePage key={generation} project={project.id} />
+          <PackagePreview key={project.id} project={project.id} installed={() => refresh((i) => i + 1)} />
+        </div>
+      )}
+      {pages.map((page) => {
+        const [Symbol, label] = builtinPages[page.app + '/' + page.action] ?? [PanelsTopLeft, '맞춤 앱']
+        return (
+          <button key={page.id} className="link-row project-app" onClick={() => go('page', page.id)}>
+            <span className="app-symbol">
+              <Symbol />
+            </span>
+            <span className="app-name">{page.name}</span>
+            {page.name !== label && <small>{label}</small>}
+            <ChevronRight />
+          </button>
+        )
+      })}
       {!pages.length && !creating && (
-        <p className="hint">작업 보드나 변경 검토 페이지를 추가할 수 있습니다.</p>
+        <p className="hint">작업 보드를 추가하거나 새 대화에서 필요한 앱을 만들어 달라고 요청하세요.</p>
       )}
     </section>
   )
@@ -94,7 +121,7 @@ function CreatePage({ project }: { project: string }) {
         if (id) go('page', id)
       }}
     >
-      <select aria-label="페이지 유형" value={kind} onChange={(e) => choose(e.target.value)}>
+      <select aria-label="앱 유형" value={kind} onChange={(e) => choose(e.target.value)}>
         {data.map((a) => (
           <optgroup key={a.id} label={a.name}>
             {a.actions.map((item) => (
@@ -106,66 +133,93 @@ function CreatePage({ project }: { project: string }) {
         ))}
       </select>
       <input
-        aria-label="페이지 이름"
+        aria-label="앱 페이지 이름"
         placeholder={selected?.name}
         value={title}
         onChange={(e) => name(e.target.value)}
         maxLength={72}
       />
       <button className="primary" disabled={busy || !selected}>
-        만들기
+        추가하고 열기
       </button>
     </form>
   )
 }
 
+const toolLabels = {
+  read: '파일 읽기',
+  write: '파일 생성·덮어쓰기',
+  edit: '파일 일부 수정',
+  bash: '터미널 명령 실행',
+}
 export function ProjectTools({ project }: { project: Project }) {
   const { execute, busy } = useOrbit()
   const enabled = project.codingTools ?? codingTools
   return (
-    <section>
-      <h2>코딩 도구</h2>
-      <div className="page-tools">
-        {codingTools.map((tool) => (
-          <label key={tool}>
-            <input
-              type="checkbox"
-              checked={enabled.includes(tool)}
-              disabled={busy}
-              onChange={(e) => {
-                const next = codingTools.filter((t) => (t === tool ? e.target.checked : enabled.includes(t)))
-                void execute({ type: 'project.tools', project: project.id, enabled: next })
-              }}
-            />
-            {tool}
-          </label>
-        ))}
-      </div>
-      <p className="hint">다음 Durable 요청부터 적용됩니다. bash로도 파일을 읽고 쓸 수 있습니다.</p>
-      <h2>작업 페이지 권한</h2>
-      <select
-        className="page-access"
-        aria-label="작업 페이지 권한"
-        value={project.pageAccess ?? 'off'}
-        disabled={busy}
-        onChange={(e) =>
-          void execute({
-            type: 'project.pageAccess',
-            project: project.id,
-            access: e.target.value as NonNullable<Project['pageAccess']>,
-          })
-        }
-      >
-        <option value="off">허용 안 함</option>
-        <option value="read">조회만</option>
-        <option value="edit">조회 및 편집</option>
-      </select>
-      <p className="hint">
-        이 프로젝트의 Durable 대화와 봇에 적용됩니다. 조회를 허용하면 앱의 화면 데이터와 프롬프트 본문이
-        모델에 전달될 수 있습니다. 편집은 별도 승인 없이 보드 앱과 페이지를 만들고 페이지 이름과 보드 항목을
-        바꿀 수 있습니다. 단체방과 자동화는 제외됩니다.
-      </p>
-    </section>
+    <>
+      <section>
+        <h2>봇의 앱 접근 권한</h2>
+        <p className="hint">이 프로젝트의 Orbit 대화와 봇이 앱 데이터를 어디까지 다룰지 정합니다.</p>
+        <select
+          className="page-access"
+          aria-label="봇의 앱 접근 권한"
+          value={project.pageAccess ?? 'off'}
+          disabled={busy}
+          onChange={(e) =>
+            void execute({
+              type: 'project.pageAccess',
+              project: project.id,
+              access: e.target.value as NonNullable<Project['pageAccess']>,
+            })
+          }
+        >
+          <option value="off">허용 안 함</option>
+          <option value="read">조회만</option>
+          <option value="edit">조회 및 편집</option>
+        </select>
+        <p className="hint">
+          조회를 허용하면 앱 데이터와 요청 내용이 모델에 전달될 수 있습니다. 편집을 허용하면 별도 승인 없이
+          페이지를 만들고 허용된 항목을 바꿀 수 있습니다. 단체방과 자동화는 제외됩니다.
+        </p>
+      </section>
+      <section>
+        <details className="project-file-tools">
+          <summary>
+            파일과 터미널 권한{' '}
+            <small>
+              {enabled.length} / {codingTools.length}
+            </small>
+          </summary>
+          <p className="hint">
+            다음 요청부터 적용합니다. 전체 설정이나 대화에서 제한한 도구는 여기서 켜도 사용할 수 없습니다.
+            도구를 제한한 프로젝트에서는 외부 CLI 대화를 실행할 수 없습니다.
+          </p>
+          <div className="page-tools">
+            {codingTools.map((tool) => (
+              <label key={tool}>
+                <input
+                  type="checkbox"
+                  checked={enabled.includes(tool)}
+                  disabled={busy}
+                  onChange={(e) => {
+                    const next = codingTools.filter((t) =>
+                      t === tool ? e.target.checked : enabled.includes(t),
+                    )
+                    void execute({ type: 'project.tools', project: project.id, enabled: next })
+                  }}
+                />
+                <span>{toolLabels[tool]}</span>
+                <small>{tool}</small>
+              </label>
+            ))}
+          </div>
+
+          <p className="hint">
+            터미널 명령으로도 파일을 읽거나 바꿀 수 있습니다. 이 설정은 폴더 밖 접근을 차단하지 않습니다.
+          </p>
+        </details>
+      </section>
+    </>
   )
 }
 

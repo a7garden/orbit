@@ -51,7 +51,12 @@ const icon = z
   .nullable()
   .optional()
 const botIcon = z.union([icon, z.string().regex(/^crew:[0-8]$/)])
-const membership = { group: nullableName, packs: z.array(name).max(12).default([]), icon }
+const membership = {
+  instructions: text.optional(),
+  group: nullableName,
+  packs: z.array(name).max(12).default([]),
+  icon,
+}
 const profile = { name, role: prompt, project: nullableName }
 export const proposalBatch = z
   .array(z.strictObject({ ...profile, role: prompt.max(3000), project: nullableName.default(null) }))
@@ -106,6 +111,7 @@ export const command = z.discriminatedUnion('type', [
     type: z.literal('plugin.install'),
     project: name,
     manifest: pluginPackage,
+    createPage: z.literal(true).optional(),
     current: z.int().nonnegative(),
     approve,
   }),
@@ -216,6 +222,7 @@ export type AutomationInput = z.infer<typeof automation>
 export type Group = { id: string; instructions: string; parent: string | null }
 export type Pack = Pick<Group, 'id' | 'instructions'>
 export type Project = {
+  instructions?: string | null
   policy?: Override
   codingTools?: CodingTool[]
   pageAccess?: PageAccess
@@ -336,6 +343,8 @@ export function layers(state: Pick<View, 'groups' | 'global' | 'packs'>, project
     if (!match) throw new Error('공유 규칙을 찾을 수 없습니다.')
     result.push({ label: '규칙 · ' + pack, instructions: match.instructions })
   }
+  if (project?.instructions)
+    result.push({ label: '프로젝트 · ' + project.id, instructions: project.instructions })
   return result
 }
 

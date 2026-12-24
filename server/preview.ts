@@ -51,6 +51,10 @@ export async function makePreview(onRequest?: (messages: number, tools: number) 
           delete pkg.migration
         }
         reply = JSON.stringify(pkg)
+      } else if (text.includes('[orbit · 프로젝트 앱]') && prompt.includes('프로젝트 앱')) {
+        reply =
+          'Orbit 안에서 점검 목록을 미리 볼 수 있습니다.\n\n' +
+          text.match(/\x60{3}orbit-app\n[^\n]+\n\x60{3}/)?.[0]
       } else if (text.includes('[orbit · 메인 봇]') && /봇.*(만들|제안|생성|추가)/.test(prompt)) {
         reply =
           '시장 동향을 맡을 봇을 제안합니다. 역할과 작업 위치를 확인해 주세요.\n\n```orbit-bots\n' +
