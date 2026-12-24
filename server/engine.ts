@@ -375,6 +375,11 @@ export class Engine {
       Date.now(),
       command.type === 'message.send' && this.#grants.has(command.request),
     )
+    if (
+      (command.type === 'studio.invoke' || command.type === 'studio.rows') &&
+      JSON.parse(id).revision === command.revision
+    )
+      return id
     this.#changed()
     if (command.type === 'project.relocate')
       this.#runtime?.relocate?.(this.#db.sessions(command.id), this.#db.project(command.id).folder)
@@ -631,7 +636,7 @@ export class Engine {
     const item = this.#db.pendingCheck(row.id)
     if (!item || this.#closed) return
     const { checkApp } = await import('./app-check.ts')
-    const report = await checkApp(item.app)
+    const report = await checkApp(item.app, { previous: item.previous, provider: item.provider })
     if (this.#closed || !this.#db.recordCheck(item.app.id, report)) return
     this.#changed()
     if (item.version === 2 && report.status === 'failed' && !report.limited && !this.#stopping.has(row.id)) {

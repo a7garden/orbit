@@ -23,6 +23,18 @@ if (command === 'init') {
       {
         name: '집계',
         icon: 'chart',
+        scenarios: [
+          {
+            name: '누적 기록',
+            steps: [
+              { op: 'click', selector: 'button' },
+              { op: 'expect', selector: 'output', text: '1' },
+              { op: 'reload' },
+              { op: 'click', selector: 'button' },
+              { op: 'expect', selector: 'output', text: '2' },
+            ],
+          },
+        ],
         methods: [{ id: 'count', description: '누적 횟수', agent: true, background: true }],
       },
       null,
@@ -114,7 +126,7 @@ function count() {
   if (Buffer.byteLength(output) > 240 * 1024) throw Error('Bundle too large')
   if (command === 'test') {
     const report = await checkApp(bundle)
-    console.log(report)
+    console.log({ ...report, screens: report.screens.map(({ image, ...screen }) => screen) })
     if (report.status !== 'passed') process.exitCode = 1
   }
   if (!process.exitCode) {

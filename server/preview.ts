@@ -49,6 +49,30 @@ export async function makePreview(
       } else if (text.includes('[orbit · App Studio]')) {
         reply = JSON.stringify({
           name: '목표 기록 예시',
+          scenarios: [
+            {
+              name: '달성 기록 보존',
+              steps: [
+                { op: 'click', selector: 'button:first-of-type' },
+                { op: 'reload' },
+                { op: 'expect', selector: 'output', text: '1' },
+              ],
+            },
+            {
+              name: '서버 누적',
+              steps: [
+                { op: 'click', selector: '#total' },
+                { op: 'expect', selector: 'small', text: '누적 1' },
+              ],
+            },
+            {
+              name: '추천 요청',
+              steps: [
+                { op: 'click', selector: '#ask' },
+                { op: 'expect', selector: 'small', text: '예시 답변' },
+              ],
+            },
+          ],
           origins: ['https://example.org'],
           methods: [
             {

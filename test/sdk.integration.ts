@@ -324,7 +324,15 @@ test(
       assert.equal(drafts.length, 2, JSON.stringify(checks))
       assert.match(checks[drafts[1].id].report!.errors.join(' '), /missingHandler/)
       assert.ok(checks[drafts[1].id].repair)
-      assert.equal(checks[drafts[0].id].report!.status, 'passed')
+      const report = checks[drafts[0].id].report!
+      assert.equal(report.status, 'partial', JSON.stringify(report.errors))
+      assert.ok(report.limited)
+      assert.equal(report.scenarios?.length, 3)
+      assert.ok(report.reloaded)
+      assert.deepEqual(
+        report.screens?.map((s) => s.width),
+        [900, 390],
+      )
       assert.equal(checks[drafts[0].id].report!.controls, 3)
       assert.deepEqual(seen, [0, 0])
     } finally {

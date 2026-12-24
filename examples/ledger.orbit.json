@@ -1,0 +1,86 @@
+{
+  "sdk": "orbit-app/1",
+  "name": "지출 기록",
+  "icon": "chart",
+  "html": "<!doctype html><html lang=\"ko\"><meta charset=\"utf-8\"><style>\n:root{color-scheme:light dark;background:Canvas;color:CanvasText;font:15px system-ui}body{margin:0 auto;padding:20px;max-width:620px}h1{font-size:14px;margin:0 0 5px}output{font-size:32px;font-weight:650;letter-spacing:-.03em}section,li,footer{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}input,button{font:inherit;color:inherit;background:transparent;border:1px solid #8886;border-radius:8px;padding:8px 10px;min-width:0}button{cursor:pointer}section input{flex:1 1 105px}button:disabled{opacity:.45}#save{background:CanvasText;color:Canvas}ul{padding:0}li{border-top:1px solid #8884;padding-top:12px}li span{flex:1 1 110px;overflow-wrap:anywhere}li button,footer button{font-size:13px}footer{justify-content:space-between}small{display:block;margin-top:8px}b{font-variant-numeric:tabular-nums}</style>\n<h1>지출 합계</h1><output>0원</output>\n<section><input id=\"title\" aria-label=\"항목\" placeholder=\"항목\" maxlength=\"60\"><input type=\"number\" min=\"1\" id=\"amount\" aria-label=\"금액\" placeholder=\"금액\"><button id=\"save\">추가</button><button id=\"cancel\" hidden>취소</button></section>\n<small role=\"status\"></small><ul></ul><footer><button id=\"back\">이전</button><span id=\"page\"></span><button id=\"next\">다음</button></footer>\n<script>\nconst el=s=>document.querySelector(s), titleInput=el('#title'),amountInput=el('#amount'),save=el('#save'),cancel=el('#cancel'),statusLine=el('small')\nconst money=v=>Number(v).toLocaleString('ko-KR')+'원'\nlet editing=null,offset=0,busy=false\nfunction clearForm(){editing=null;titleInput.value=amountInput.value='';save.textContent='추가';cancel.hidden=true}\ncancel.onclick=clearForm\nasync function run(fn){\n if(busy)return\n busy=true;save.disabled=true;statusLine.textContent=''\n try{await fn()}catch{statusLine.textContent='저장된 기록을 다시 확인하세요.'}\n finally{busy=false;save.disabled=false}\n}\nasync function draw(){\n const result=await orbit.rows('expenses',{op:'list',offset,limit:10,sum:'amount'})\n if(offset&&offset>=result.count){offset=0;return draw()}\n el('output').textContent=money(result.sum)\n el('ul').replaceChildren()\n for(const item of result.rows){\n  const row=document.createElement('li')\n  for(const [tag,text] of [['span',item.title],['b',money(item.amount)],['button','수정'],['button','삭제']]){\n   const child=document.createElement(tag);child.textContent=text;row.append(child)\n  }\n  row.children[2].onclick=()=>{editing=item.id;titleInput.value=item.title;amountInput.value=item.amount;save.textContent='변경';cancel.hidden=false}\n  row.children[3].onclick=()=>run(async()=>{await orbit.rows('expenses',{op:'remove',id:item.id});if(editing===item.id)clearForm();await draw()})\n  el('ul').append(row)\n }\n el('#page').textContent=result.count+'건'\n el('#back').disabled=!offset;el('#next').disabled=offset+10>=result.count\n}\nsave.onclick=()=>run(async()=>{\n const title=titleInput.value.trim(),amount=Number(amountInput.value)\n if(!title||!Number.isSafeInteger(amount)||amount<=0){statusLine.textContent='항목과 양의 정수 금액을 입력하세요.';return}\n const values={title,amount}\n await orbit.rows('expenses',editing?{op:'update',id:editing,values}:{op:'insert',values})\n clearForm();await draw()\n})\nel('#back').onclick=()=>run(async()=>{offset=Math.max(0,offset-10);await draw()})\nel('#next').onclick=()=>run(async()=>{offset+=10;await draw()})\naddEventListener('orbitchange',()=>run(draw))\nrun(draw)\n</script></html>",
+  "scenarios": [
+    {
+      "name": "등록 후 다시 열기와 수정·삭제",
+      "steps": [
+        {
+          "op": "fill",
+          "selector": "#title",
+          "value": "점심"
+        },
+        {
+          "op": "fill",
+          "selector": "#amount",
+          "value": "8500"
+        },
+        {
+          "op": "click",
+          "selector": "#save"
+        },
+        {
+          "op": "reload"
+        },
+        {
+          "op": "expect",
+          "selector": "output",
+          "text": "8,500원"
+        },
+        {
+          "op": "click",
+          "selector": "li button:first-of-type"
+        },
+        {
+          "op": "fill",
+          "selector": "#amount",
+          "value": "9000"
+        },
+        {
+          "op": "click",
+          "selector": "#save"
+        },
+        {
+          "op": "expect",
+          "selector": "output",
+          "text": "9,000원"
+        },
+        {
+          "op": "click",
+          "selector": "li button:last-of-type"
+        },
+        {
+          "op": "expect",
+          "selector": "output",
+          "text": "0원"
+        }
+      ]
+    },
+    {
+      "name": "잘못된 금액 거부",
+      "steps": [
+        {
+          "op": "fill",
+          "selector": "#title",
+          "value": "커피"
+        },
+        {
+          "op": "fill",
+          "selector": "#amount",
+          "value": "-20"
+        },
+        {
+          "op": "click",
+          "selector": "#save"
+        },
+        {
+          "op": "expect",
+          "selector": "small",
+          "text": "항목과 양의 정수 금액을 입력하세요."
+        }
+      ]
+    }
+  ]
+}

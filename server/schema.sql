@@ -69,6 +69,10 @@ CREATE TABLE IF NOT EXISTS studio_network (
   project TEXT NOT NULL REFERENCES projects(id), target TEXT NOT NULL, release TEXT NOT NULL REFERENCES studio_versions(id),
   origin TEXT NOT NULL, PRIMARY KEY(project,target,release,origin)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS studio_rows (
+ page TEXT NOT NULL, app TEXT NOT NULL, collection TEXT NOT NULL, id TEXT NOT NULL,
+ data TEXT NOT NULL, PRIMARY KEY(page,app,collection,id)
+) STRICT;
 CREATE TABLE IF NOT EXISTS studio_private (
   page TEXT NOT NULL, app TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(page,app)
 ) STRICT;

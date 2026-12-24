@@ -186,6 +186,7 @@ function Catalog({
                     {
                       {
                         passed: '검사 통과',
+                        partial: '일부 확인',
                         failed: '확인 필요',
                         unavailable: '검사 불가',
                         pending: '검사 중',
@@ -301,6 +302,7 @@ function Review({
         html,
         parent,
         icon,
+        scenarios: value.scenarios,
         dependencies: value.dependencies,
         methods: value.methods,
         origins: value.origins,
@@ -331,7 +333,15 @@ function Review({
     }
   }
   const check = library.checks[value.id]
-  const disabled = busy || !name.trim() || !html.trim() || preview !== html
+  const [override, allow] = useState('')
+  const blocked =
+    check &&
+    (!check.report ||
+      check.report.status === 'failed' ||
+      check.report.status === 'unavailable' ||
+      html !== value.html)
+  const disabled =
+    busy || !name.trim() || !html.trim() || preview !== html || (!!blocked && override !== html)
   return (
     <>
       <div className="app-identity">
@@ -372,6 +382,7 @@ function Review({
       )}
       <AppFrame
         preview
+        methods={value.methods}
         key={preview}
         html={preview}
         project="미리보기"
@@ -400,6 +411,9 @@ function Review({
         )}
       {check && (
         <div role="status" className="app-feature">
+          {blocked && override !== html && (
+            <button onClick={() => allow(html)}>검사 결과와 관계없이 저장 허용</button>
+          )}
           {html !== value.html ? (
             '검사 후 코드가 변경됐습니다.'
           ) : check.report ? (
@@ -408,9 +422,33 @@ function Review({
                 ? '격리 검사 통과'
                 : check.report.status === 'failed'
                   ? '실행 오류'
-                  : '검사 불가'}{' '}
+                  : check.report.status === 'partial'
+                    ? '일부 확인 · 전체 기능 미검증'
+                    : '검사 불가'}{' '}
               · 버튼 {check.report.controls}개 실행
-              {check.report.limited && ' · 외부 연결 제외'}
+              {check.report.limited && ' · 외부 연결 또는 실제 에이전트 응답 제외'}
+              {check.report.reloaded && ' · 다시 열기 실행'}
+              {(check.report.scenarios?.length ?? 0) > 0 && (
+                <p>
+                  결과 확인: {check.report.scenarios?.join(' · ')} (기존 기능 {check.report.regressions ?? 0}
+                  건)
+                </p>
+              )}
+              {!!check.report.screens?.length && (
+                <details>
+                  <summary>화면 검사 결과</summary>
+                  <div className="app-screens">
+                    {check.report.screens.map((s) => (
+                      <figure key={s.width}>
+                        <img src={s.image} alt={s.width + 'px 검사 화면'} />
+                        <figcaption>
+                          {s.width}px · {s.dark ? '다크' : '라이트'}
+                        </figcaption>
+                      </figure>
+                    ))}
+                  </div>
+                </details>
+              )}
               {check.report.errors.map((e, i) => (
                 <p key={i}>{e}</p>
               ))}

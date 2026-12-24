@@ -235,18 +235,19 @@ export class EventHub {
               { event },
               false,
             )
-            this.emit({
-              project,
-              at,
-              topic: 'page.changed',
-              actor: 'rule',
-              subject: dest.id,
-              app: dest.app,
-              action: dest.action,
-              operation: 'plugin-' + effect.method,
-              revision: result.revision,
-              cause: event.seq,
-            })
+            if (result.revision !== dest.revision)
+              this.emit({
+                project,
+                at,
+                topic: 'page.changed',
+                actor: 'rule',
+                subject: dest.id,
+                app: dest.app,
+                action: dest.action,
+                operation: 'plugin-' + effect.method,
+                revision: result.revision,
+                cause: event.seq,
+              })
           } else {
             const input: Record<string, unknown> = { ...effect.values }
             for (const [to, from] of Object.entries(effect.copy ?? {})) input[to] = row?.[from]

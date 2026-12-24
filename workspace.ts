@@ -15,6 +15,7 @@ import type { BotOffer } from './shared/model.ts'
 import { nativeToolNote } from './server/tools.ts'
 import { AgentJobs } from './server/agent-jobs.ts'
 import { EventHub } from './server/events.ts'
+import { appRows } from './server/app-rows.ts'
 import { designGuide, drafts } from './server/studio.ts'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { readFileSync, realpathSync, statSync, mkdirSync, lstatSync } from 'node:fs'
@@ -473,6 +474,17 @@ export class Workspace {
   hasApp(id: string) {
     return !!this.#db.prepare('SELECT 1 FROM project_apps WHERE id=?').get(id)
   }
+  trialInstall(
+    project: string,
+    release: string,
+    settings: Record<string, unknown>,
+    initial: Record<string, unknown>,
+  ) {
+    if (this.#db.location() !== null) throw new InputError('검사용 임시 저장소가 필요합니다.')
+    const plan = randomUUID()
+    this.#apps.studio.services.plan(plan, project, release, { summary: '미리보기', initial, settings })
+    return this.execute({ type: 'studio.install', project, plan })
+  }
   pendingCheck(run: string) {
     const [row] = this.#all<{ draft: string; project: string; version: number }>(
       'SELECT c.draft,i.project,i.version FROM studio_checks c JOIN isolated_runs i ON c.run=i.run WHERE c.run=? AND c.report IS NULL',
@@ -480,7 +492,18 @@ export class Workspace {
     )
     if (!row) return
     const app = this.library(row.project).drafts.find((d) => d.id === row.draft)
-    if (app) return { ...row, app }
+    if (app) {
+      const previous = [...(app.parent ? (this.design(app.parent).scenarios ?? []) : [])]
+      const [original] = this.#all<{ draft: string }>('SELECT draft FROM studio_checks WHERE repair=?', run)
+      if (original)
+        for (const scenario of this.#apps.studio.services.features(original.draft).scenarios ?? []) {
+          if (!previous.some((s) => JSON.stringify(s) === JSON.stringify(scenario))) previous.push(scenario)
+        }
+      const provider = app.parent
+        ? this.#apps.studio.catalog().find((v) => v.id === app.parent)?.provider
+        : undefined
+      return { ...row, app, previous, provider }
+    }
   }
   recordCheck(id: string, report: import('./server/app-check.ts').CheckReport) {
     const changed = this.#write(
@@ -894,10 +917,23 @@ export class Workspace {
             operation: c.enabled.join(',') || 'off',
           })
           return c.project
-        case 'studio.invoke':{
-          const page=this.#apps.page(c.id)
-          const result=this.#apps.studio.services.invoke(page,c.revision,c.release,c.method,c.input,false)
-          this.#events.page(page.id,'host','plugin-'+c.method,now)
+        case 'studio.rows': {
+          const result = appRows(this.#db, c)
+          if (result.revision !== c.revision)
+            this.#events.page(c.id, 'host', 'rows-' + c.query.op, now, result.value.id)
+          return JSON.stringify(result)
+        }
+        case 'studio.invoke': {
+          const page = this.#apps.page(c.id)
+          const result = this.#apps.studio.services.invoke(
+            page,
+            c.revision,
+            c.release,
+            c.method,
+            c.input,
+            false,
+          )
+          if (result.revision !== page.revision) this.#events.page(page.id, 'host', 'plugin-' + c.method, now)
           return JSON.stringify(result)
         }
         case 'studio.channel':
@@ -952,7 +988,8 @@ export class Workspace {
                         : 'add'
           const id = this.#apps.change(c)
           const input = c.type === 'page.apply' ? (c.input as { id?: unknown; item?: unknown }) : undefined
-          this.#events.page(id, 'host', op, now, 'item' in c ? c.item : (input?.id ?? input?.item), removed)
+          if (c.type !== 'page.apply' || this.#apps.page(id).revision !== c.revision)
+            this.#events.page(id, 'host', op, now, 'item' in c ? c.item : (input?.id ?? input?.item), removed)
           return id
         }
         case 'plugin.install':

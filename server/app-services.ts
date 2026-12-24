@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import type { DatabaseSync } from 'node:sqlite'
@@ -52,8 +53,13 @@ export class AppServices {
   }
   save(id: string, d: Capabilities) {
     const origins = d.dependencies?.length ? [...new Set([...(d.origins ?? []), cdn])] : d.origins
-    const spec = capabilities.parse({ origins, methods: d.methods, dependencies: d.dependencies })
-    if (spec.origins?.length || spec.methods?.length)
+    const spec = capabilities.parse({
+      origins,
+      methods: d.methods,
+      dependencies: d.dependencies,
+      scenarios: d.scenarios,
+    })
+    if (spec.origins?.length || spec.methods?.length || spec.scenarios?.length)
       this.#db.prepare('INSERT INTO studio_features VALUES(?,?)').run(id, JSON.stringify(spec))
   }
   active(project: string, target: string) {
@@ -167,6 +173,7 @@ export class AppServices {
   }
   purge(project: string, id: string) {
     this.#db.prepare('DELETE FROM studio_private WHERE page=?').run(id)
+    this.#db.prepare('DELETE FROM studio_rows WHERE page=?').run(id)
     this.#db.prepare('DELETE FROM studio_network WHERE project=? AND target=?').run(project, id)
     this.#db.prepare('DELETE FROM studio_plans WHERE project=? AND page=?').run(project, id)
   }
@@ -189,13 +196,17 @@ export class AppServices {
                 .get(page.project, page.id)?.value ?? '{}',
             ),
           )
+    const before = JSON.parse(String(prev?.value ?? '{}'))
     const { value, store } = runMethod(method.body, {
       input,
       items: page.items,
       state,
       settings: this.setup(page.project, page.id)?.settings ?? {},
-      store: JSON.parse(String(prev?.value ?? '{}')),
+      store: before,
     })
+    // The VM receives a serialized copy. Reads and idempotent writes must not
+    // invalidate clients, create empty stores, or trigger change automations.
+    if (isDeepStrictEqual(before, store)) return { id: page.id, revision, value }
     this.#db
       .prepare('INSERT OR REPLACE INTO studio_private VALUES(?,?,?)')
       .run(page.id, active.app!, JSON.stringify(store))
