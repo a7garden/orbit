@@ -52,16 +52,17 @@ export function AppAnswer({
     </>
   )
 }
-const modes = [
-  ['page', '앱 선택', AppWindow],
+const pageMode = ['page', '앱 선택', AppWindow] as const
+const manageMode = ['manage', '설치 관리', Settings2] as const
+const authorModes = [
   ['design', '양식으로 만들기', PanelsTopLeft],
   ['ai', 'AI 초안', Sparkles],
   ['json', 'JSON', Braces],
-  ['manage', '설치 관리', Settings2],
 ] as const
-type Mode = (typeof modes)[number][0]
+type Mode = (typeof authorModes)[number][0] | 'page' | 'manage'
 export function PackagePreview({
   children,
+  settings = false,
   project,
   installed,
   proposal,
@@ -69,10 +70,13 @@ export function PackagePreview({
   project: string
   installed?: () => void
   children?: ReactNode
+  settings?: boolean
   proposal?: AppProposal
 }) {
   const { busy, execute, go } = useOrbit()
-  const [mode, switchMode] = useState<Mode>(children ? 'page' : 'design')
+  const modes = settings ? [manageMode, ...authorModes] : [pageMode, ...authorModes, manageMode]
+  const [mode, switchMode] = useState<Mode>(settings ? 'manage' : children ? 'page' : 'design')
+  const designButton = useRef<HTMLButtonElement>(null)
   const [reviewMode, reviewIn] = useState<Mode>(mode)
   const [source, set] = useState('')
   const [message, notify] = useState('')
@@ -180,6 +184,7 @@ export function PackagePreview({
                   <button
                     type="button"
                     key={id}
+                    ref={id === 'design' ? designButton : undefined}
                     disabled={loading || busy}
                     aria-pressed={mode === id}
                     onClick={() => switchMode(id)}
@@ -192,6 +197,10 @@ export function PackagePreview({
           </div>
           <div hidden={mode !== 'page'}>{children}</div>
           <Studio
+            create={() => {
+              switchMode('design')
+              designButton.current?.focus()
+            }}
             mode={mode === 'ai' || mode === 'manage' ? mode : undefined}
             project={project}
             installed={() => installed?.()}

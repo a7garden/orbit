@@ -1,6 +1,7 @@
 import { askConfirm } from '../../web/confirm.ts'
 import { useEffect, useState } from 'react'
-import { BarChart3, CheckCircle2, Copy, Check as CheckIcon, PanelTop, RefreshCw, Search, Sparkles } from 'lucide-react'
+import { Dropdown } from '../../web/dropdown.tsx'
+import { BarChart3, ArrowUpRight, Copy, Check as CheckIcon, PanelTop, RefreshCw, Search, Sparkles } from 'lucide-react'
 import { useOrbit, Avatar } from '../../web/ui.tsx'
 import { mac, Environment } from '../../web/device.tsx'
 import { configure, useDevice, type Device } from '../../web/preferences.ts'
@@ -690,22 +691,22 @@ export function Archived() {
   )
 }
 
-type Installed = {
-  id: string
-  name: string
-  enabled: boolean
-  version: number
-  digest: string
-  agentEdit: boolean
-}
-
-export function SelectProject({ children }: { children: (project: Project) => React.ReactNode }) {
-  const { state, edit } = useOrbit()
+export function SelectProject({
+  children,
+  toolbar = false,
+}: {
+  children: (project: Project) => React.ReactNode
+  toolbar?: boolean
+}) {
+  const { state, edit, go } = useOrbit()
   const [id, set] = useState('')
   const project = state.projects.find((p) => p.id === id) ?? state.projects[0]
   return !project ? (
     <Group title="프로젝트 선택">
-      <Row title="연결된 프로젝트가 없습니다." hint="폴더를 연결한 뒤 프로젝트별 확장 기능을 설정할 수 있습니다.">
+      <Row
+        title="연결된 프로젝트가 없습니다."
+        hint="폴더를 연결한 뒤 프로젝트별 확장 기능을 설정할 수 있습니다."
+      >
         <button className="btn-sm primary" onClick={() => edit({ kind: 'project' })}>
           프로젝트 추가
         </button>
@@ -713,107 +714,39 @@ export function SelectProject({ children }: { children: (project: Project) => Re
     </Group>
   ) : (
     <>
-      <Group title="대상 프로젝트">
-        <Choice
-          title="프로젝트"
-          options={state.projects.map((p) => [p.id, p.id])}
-          value={project.id}
-          change={set}
-        />
-      </Group>
+      {toolbar ? (
+        <div className="sdk-project-toolbar">
+          <label>
+            프로젝트
+            <Dropdown aria-label="대상 프로젝트" value={project.id} onChange={(e) => set(e.target.value)}>
+              {state.projects.map((p) => (
+                <option value={p.id} key={p.id}>
+                  {p.id}
+                </option>
+              ))}
+            </Dropdown>
+          </label>
+          <button type="button" className="btn-sm" onClick={() => go('project', project.id)}>
+            프로젝트 열기 <ArrowUpRight size={15} />
+          </button>
+        </div>
+      ) : (
+        <Group title="대상 프로젝트">
+          <Choice
+            title="프로젝트"
+            options={state.projects.map((p) => [p.id, p.id])}
+            value={project.id}
+            change={set}
+          />
+        </Group>
+      )}
       <div key={project.id}>{children(project)}</div>
     </>
   )
 }
 
-function InstalledPlugins({ project }: { project: Project }) {
-  const { busy, execute, go } = useOrbit()
-  const [items, show] = useState<Installed[]>()
-  const [error, say] = useState('')
-  const reload = () => {
-    say('')
-    void request<Installed[]>('plugins/installed?' + new URLSearchParams({ project: project.id }))
-      .then(show)
-      .catch(() => say('설치 상태를 확인하지 못했습니다.'))
-  }
-  useEffect(reload, [project.id])
-  return (
-    <>
-      <Group title="설치된 SDK 플러그인">
-        {items?.map((item) => (
-          <Row
-            key={item.id}
-            title={item.name + ' · v' + item.version}
-            hint={
-              item.enabled
-                ? item.agentEdit && project.pageAccess === 'edit'
-                  ? '사용 중 · 봇 편집 허용'
-                  : '사용 중 · 봇 편집 안 함'
-                : '사용 중지됨'
-            }
-          >
-            <button
-              className="btn-sm"
-              disabled={busy}
-              onClick={async () => {
-                if (
-                  !await askConfirm(
-                    item.enabled
-                      ? '이 플러그인을 중지할까요?'
-                      : item.name +
-                          ' v' +
-                          item.version +
-                          '을 다시 사용합니다. ' +
-                          (item.agentEdit
-                            ? '프로젝트에 편집 권한이 있으면 봇도 항목을 수정할 수 있습니다.'
-                            : ''),
-                  )
-                )
-                  return
-                const fields = { id: item.id, project: project.id, current: item.version }
-                if (
-                  await execute(
-                    item.enabled
-                      ? { type: 'plugin.disable', ...fields }
-                      : { type: 'plugin.restore', ...fields, version: item.version, approve: item.digest },
-                  )
-                )
-                  reload()
-              }}
-            >
-              {item.enabled ? '사용 중지' : '다시 사용'}
-            </button>
-          </Row>
-        ))}
-        {items?.length === 0 && (
-          <div className="settings-card-pad">
-            <small>이 프로젝트에 설치한 SDK 플러그인이 없습니다.</small>
-          </div>
-        )}
-        {error && (
-          <div className="settings-card-pad">
-            <p role="alert" className="error-text">
-              {error}
-            </p>
-          </div>
-        )}
-        <Row title="프로젝트 도구 및 작업 페이지 권한" hint="프로젝트를 열고 오른쪽 위 설정에서 변경할 수 있습니다.">
-          <button className="btn-sm" onClick={() => go('project', project.id)}>
-            <CheckCircle2 />
-            프로젝트 열기
-          </button>
-        </Row>
-      </Group>
-
-      <Group title="플러그인 패키지 미리보기 및 설치">
-        <div className="settings-card-pad">
-          <PackagePreview project={project.id} installed={reload} />
-        </div>
-      </Group>
-    </>
-  )
-}
-
 export function Plugins() {
-  return <SelectProject>{(project) => <InstalledPlugins project={project} />}</SelectProject>
+  return (
+    <SelectProject toolbar>{(project) => <PackagePreview project={project.id} settings />}</SelectProject>
+  )
 }

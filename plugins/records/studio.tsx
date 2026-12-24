@@ -1,5 +1,7 @@
 import { Dropdown } from '../../web/dropdown.tsx'
-import { useState } from 'react'
+import { Blocks, Check, Plus } from 'lucide-react'
+import { askConfirm } from '../../web/confirm.ts'
+import { useMemo, useState } from 'react'
 import { useOrbit } from '../../web/ui.tsx'
 import { useResource } from '../../web/resource.ts'
 import { phaseLabels, type Phase } from '../../shared/model.ts'
@@ -74,18 +76,13 @@ function Permissions({ project, head }: { project: string; head: Head }) {
   const { execute, busy } = useOrbit()
   const [access, select] = useState(head.policy.access)
   const [choices, choose] = useState(head.policy.operations)
+  const changed =
+    access !== head.policy.access ||
+    (access === 'edit' && JSON.stringify(choices) !== JSON.stringify(head.policy.operations))
   return (
-    <details className="studio-policy">
-      <summary>
-        봇 권한 ·{' '}
-        {
-          { inherit: '프로젝트 기본값', off: '차단', read: '조회만', edit: '편집 범위 지정' }[
-            head.policy.access
-          ]
-        }
-      </summary>
+    <div className="studio-policy">
       <label>
-        플러그인 접근
+        봇 권한
         <Dropdown value={access} onChange={(e) => select(e.target.value as typeof access)}>
           <option value="inherit">프로젝트 기본값</option>
           <option value="off">차단</option>
@@ -123,7 +120,7 @@ function Permissions({ project, head }: { project: string; head: Head }) {
         </>
       )}
       <button
-        disabled={busy}
+        disabled={busy || !changed}
         onClick={() =>
           execute({
             type: 'plugin.access',
@@ -138,7 +135,7 @@ function Permissions({ project, head }: { project: string; head: Head }) {
       >
         권한 저장
       </button>
-    </details>
+    </div>
   )
 }
 function Releases({
@@ -152,7 +149,13 @@ function Releases({
   load: (value: string) => void
   onChange: () => void
 }) {
-  const { execute, busy } = useOrbit()
+  const { execute, busy, state } = useOrbit()
+  const editable =
+    head.enabled &&
+    head.agentEdit &&
+    state.projects.find((p) => p.id === project)?.pageAccess === 'edit' &&
+    (head.policy.access === 'inherit' ||
+      (head.policy.access === 'edit' && head.policy.operations?.length !== 0))
   const [target, select] = useState(head.version)
   const path = (version: number) =>
     'plugins/release?' + new URLSearchParams({ project, id: head.id, version: String(version) })
@@ -165,17 +168,20 @@ function Releases({
       <div className="studio-row">
         <strong>{head.name}</strong>
         <small>
-          {head.id} · v{head.version} · {head.enabled ? '사용 중' : '중지됨'}
+          {head.id} ·{' '}
+          {editable ? (head.policy.operations ? '봇 편집 범위 제한' : '봇 편집 허용') : '봇 편집 안 함'}
         </small>
         {head.enabled && (
           <button
             disabled={busy}
             onClick={async () => {
+              if (!(await askConfirm(head.name + ' 사용을 중지할까요? 저장한 항목과 버전은 유지됩니다.')))
+                return
               if (await execute({ type: 'plugin.disable', id: head.id, current: head.version, project }))
                 onChange()
             }}
           >
-            비활성화
+            사용 중지
           </button>
         )}
       </div>
@@ -221,6 +227,16 @@ function Releases({
                 disabled={busy}
                 onClick={async () => {
                   if (
+                    !(await askConfirm(
+                      head.name +
+                        ' v' +
+                        target +
+                        (target === head.version ? '을 다시 사용할까요?' : ' 정의를 복원할까요?') +
+                        (value.manifest.agentEdit ? ' 권한이 있는 봇은 항목을 편집할 수 있습니다.' : ''),
+                    ))
+                  )
+                    return
+                  if (
                     await execute({
                       type: 'plugin.restore',
                       project,
@@ -243,6 +259,7 @@ function Releases({
   )
 }
 export function Studio({
+  create,
   mode,
   project,
   load,
@@ -253,6 +270,7 @@ export function Studio({
   load: (value: string) => void
   installed: () => void
   locked: boolean
+  create: () => void
   mode: 'ai' | 'manage' | undefined
 }) {
   const { state, busy, execute } = useOrbit()
@@ -266,13 +284,22 @@ export function Studio({
   )
   const target = candidates.find((t) => t.id === thread) ?? candidates[0]
   const query = '?' + new URLSearchParams({ project })
-  const packages = useResource<Head[]>(open ? 'plugins/installed' + query : undefined, state)
-  const drafts = useResource<Draft[]>(mode === 'ai' ? 'plugins/drafts' + query : undefined, state)
+  const [retry, refresh] = useState(0)
+  const version = useMemo(() => ({ state, retry }), [state, retry])
+  const packages = useResource<Head[]>(open ? 'plugins/installed' + query : undefined, version)
+  const drafts = useResource<Draft[]>(mode === 'ai' ? 'plugins/drafts' + query : undefined, version)
   const list = packages?.data ?? []
   const current = list.find((p) => p.id === head) ?? list[0]
   return (
     <div className="studio" hidden={!open}>
-      {packages?.failed && <p role="alert">설치 목록을 불러오지 못했습니다.</p>}
+      {packages?.failed && (
+        <p role="alert">
+          설치 목록을 불러오지 못했습니다.{' '}
+          <button type="button" onClick={() => refresh((i) => i + 1)}>
+            다시 시도
+          </button>
+        </p>
+      )}
       {mode === 'ai' && (
         <>
           {candidates.length ? (
@@ -363,25 +390,42 @@ export function Studio({
           ))}
         </>
       )}
-      {mode === 'manage' && !packages?.failed && !current && (
-        <p role="status" className="hint">
-          {packages?.data ? '이 프로젝트에 설치한 플러그인이 없습니다.' : '설치 목록을 불러오는 중…'}
-        </p>
+      {mode === 'manage' && !packages && <p role="status">설치 목록을 불러오는 중…</p>}
+      {mode === 'manage' && packages?.data && !current && (
+        <div className="sdk-empty">
+          <Blocks size={26} aria-hidden />
+          <strong>아직 설치한 플러그인이 없습니다</strong>
+          <p>양식으로 앱을 만들거나 JSON을 불러와 설치 전에 미리 볼 수 있습니다.</p>
+          <button type="button" className="primary" disabled={busy || locked} onClick={create}>
+            <Plus size={15} />새 앱 만들기
+          </button>
+        </div>
       )}
       {mode === 'manage' && current && (
         <>
-          <label>
-            설치한 플러그인
-            <Dropdown value={current.id} onChange={(e) => manage(e.target.value)}>
-              {list.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} · {p.enabled ? '사용 중' : '중지됨'}
-                </option>
-              ))}
-            </Dropdown>
-          </label>
+          <div className="sdk-installed" role="group" aria-label="설치한 플러그인">
+            {list.map((p) => (
+              <button
+                type="button"
+                key={p.id}
+                aria-pressed={p.id === current.id}
+                onClick={() => manage(p.id)}
+              >
+                <Blocks size={16} />
+                <span>
+                  {p.name} <small>v{p.version}</small>
+                </span>
+                <small>{p.enabled ? '사용 중' : '중지됨'}</small>
+                <Check
+                  size={15}
+                  aria-hidden
+                  style={{ visibility: p.id === current.id ? 'visible' : 'hidden' }}
+                />
+              </button>
+            ))}
+          </div>
           <Releases
-            key={current.revision}
+            key={current.id + ':' + current.revision}
             project={project}
             head={current}
             load={load}
