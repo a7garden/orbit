@@ -28,6 +28,8 @@ export function runMethod(body: string, data: unknown) {
     killSignal: 'SIGKILL',
     windowsHide: true,
   })
+  if (result.error && (result.error as NodeJS.ErrnoException).code === 'ETIMEDOUT')
+    throw new InputError('서버 작업이 프로세스 제한 시간(1.5초)을 초과했습니다.')
   try {
     if (result.status !== 0 || result.error) throw Error()
     const parsed = output.parse(JSON.parse(result.stdout))
