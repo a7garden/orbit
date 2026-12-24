@@ -19,7 +19,7 @@ ditto -x -k "$zip" "$check"
 contents="$check/orbit.app/Contents"
 codesign --verify --deep --strict "$check/orbit.app"
 test "$(plutil -extract CFBundleShortVersionString raw "$contents/Info.plist")" = "$version"
-lipo -verify_arch arm64 "$contents/MacOS/orbit"
+lipo "$contents/MacOS/orbit" -verify_arch arm64
 test -x "$contents/Resources/bootstrap.sh"
 tar -xzf "$contents/Resources/host.tgz" -C "$check"
 test -s "$check/dist/index.html"
