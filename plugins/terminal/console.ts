@@ -21,7 +21,7 @@ export function shellEnvironment(env: NodeJS.ProcessEnv) {
 }
 
 export async function attachConsole(ws: WebSocket, thread: string, port: number, shellFolder?: string) {
-  // Without an explicit local grant only the fixed chat client is reachable.
+  // Only a validated local shell request supplies a working directory.
   const connection = new Connection({ command: [localDaemon()] })
   let term: RemoteTerminal | undefined
   let size = { cols: 80, rows: 24 }

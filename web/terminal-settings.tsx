@@ -97,7 +97,7 @@ export function TerminalImports({ preview }: { preview?: (s: TerminalPreview) =>
         set((prev) => prev && { ...prev, shell: mode })
       }
       if (!configure({ shellDefault: !disable })) throw Error()
-      say(disable ? '새 대화 터미널에서 대화를 엽니다.' : '새 터미널에서 셸 프로필을 불러옵니다.')
+      say(disable ? '대화 터미널을 열면 Orbit 대화로 시작합니다.' : '새 터미널에서 셸 프로필을 불러옵니다.')
     } catch {
       say('셸 설정을 저장하지 못했습니다.')
     } finally {
