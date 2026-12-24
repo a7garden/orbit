@@ -8,6 +8,8 @@ import { symbols, type Design, type Library } from './contract.ts'
 import { AppIcon, symbolFor } from './icons.tsx'
 import { BundleImport, Features, Connections, Plans, downloadBundle } from './services.tsx'
 import { AppFrame } from './frame.tsx'
+import { Archive, Archives, RemovePage, ProjectTrash } from './removal.tsx'
+import { Sources } from './sources.tsx'
 import './studio.css'
 
 type Props = { project: string; page?: PageContent; children?: ReactNode }
@@ -35,6 +37,7 @@ function Request({
   const offline = state.mode === 'offline'
   const label = parent ? '수정 요청' : '앱 만들기 요청'
   const [adapt, customize] = useState(!!install)
+  const [verify, enable] = useState(true)
   return (
     <>
       <form
@@ -52,6 +55,7 @@ function Request({
               request: crypto.randomUUID(),
               prompt: text.trim() || '대상 프로젝트에 맞게 앱 설정과 초기 화면을 준비해 주세요.',
               adapt,
+              verify: !adapt && verify,
               screen: true,
               parent,
             }))
@@ -59,6 +63,16 @@ function Request({
             write('')
         }}
       >
+        {!adapt && (
+          <button
+            type="button"
+            className="plain studio-verify"
+            aria-pressed={verify}
+            onClick={() => enable(!verify)}
+          >
+            {verify ? '✓ 자동 검사 · 오류 시 한 번 더 요청' : '자동 검사 꺼짐'}
+          </button>
+        )}
         {parent && (
           <div className="app-adapt">
             <button type="button" className="plain" aria-pressed={adapt} onClick={() => customize(true)}>
@@ -145,6 +159,7 @@ function Catalog({
     apps?.data?.flatMap((a) =>
       a.actions
         .filter((d) => !(d.kind === 'canvas' && d.id === 'canvas' && /^canvas-[a-f0-9-]{36}$/.test(a.id)))
+        .filter((d) => !library.archived.some((v) => v.app === a.id && v.action === d.id))
         .map((d) => ({ a, d })),
     ) ?? []
   const shown = list.filter(({ a, d }) =>
@@ -166,6 +181,18 @@ function Catalog({
               <button key={d.id} onClick={() => pick(d.id)}>
                 <AppIcon icon={d.icon ?? d.name} />
                 <span>{d.name}</span>
+                {library.checks[d.id] && (
+                  <small>
+                    {
+                      {
+                        passed: '검사 통과',
+                        failed: '확인 필요',
+                        unavailable: '검사 불가',
+                        pending: '검사 중',
+                      }[library.checks[d.id].report?.status ?? 'pending']
+                    }
+                  </small>
+                )}
               </button>
             ))}
           </div>
@@ -223,7 +250,9 @@ function Catalog({
           )
         })}
       </div>
+      <Sources project={project} library={library} pick={pick} />
       <BundleImport project={project} />
+      <Archives project={project} library={library} />
     </>
   )
 }
@@ -244,7 +273,7 @@ function Review({
   pick: (id: string) => void
   close: () => void
 }) {
-  const { execute, busy, go } = useOrbit()
+  const { execute, busy, go, state } = useOrbit()
   const [name, rename] = useState(value.name)
   const [html, write] = useState(value.html)
   const [preview, show] = useState(value.html)
@@ -258,7 +287,11 @@ function Review({
     ? library.releases.filter((d) => d.app === identity.app && d.action === identity.action)
     : []
   const parent = draft ? (value.parent ?? undefined) : value.id
-  async function useVersion(mode: 'open' | 'bind' | 'copy') {
+  const updateTargets =
+    !page && draft && parent
+      ? (state.pages?.filter((p) => p.project === project && library.bindings[p.id] === parent) ?? [])
+      : []
+  async function useVersion(mode: 'open' | 'bind' | 'copy', target?: string) {
     let release = value.id
     if (draft || changed || mode === 'copy') {
       release = await execute({
@@ -268,6 +301,7 @@ function Review({
         html,
         parent,
         icon,
+        dependencies: value.dependencies,
         methods: value.methods,
         origins: value.origins,
         copy: mode === 'copy',
@@ -276,8 +310,18 @@ function Review({
       if (!release) return
     }
     if (mode === 'bind') {
-      if (await execute({ type: 'studio.bind', project, page: page?.id, release, previous: pinned ?? null }))
+      if (
+        await execute({
+          type: 'studio.bind',
+          project,
+          page: target ?? page?.id,
+          release,
+          previous: target ? parent! : (pinned ?? null),
+        })
+      ) {
         close()
+        if (target) go('page', target)
+      }
       return
     }
     const id = await execute({ type: 'studio.open', project, release, name })
@@ -286,6 +330,7 @@ function Review({
       go('page', id)
     }
   }
+  const check = library.checks[value.id]
   const disabled = busy || !name.trim() || !html.trim() || preview !== html
   return (
     <>
@@ -353,7 +398,41 @@ function Review({
             </select>
           </label>
         )}
+      {check && (
+        <div role="status" className="app-feature">
+          {html !== value.html ? (
+            '검사 후 코드가 변경됐습니다.'
+          ) : check.report ? (
+            <>
+              {check.report.status === 'passed'
+                ? '격리 검사 통과'
+                : check.report.status === 'failed'
+                  ? '실행 오류'
+                  : '검사 불가'}{' '}
+              · 버튼 {check.report.controls}개 실행
+              {check.report.limited && ' · 외부 연결 제외'}
+              {check.report.errors.map((e, i) => (
+                <p key={i}>{e}</p>
+              ))}
+              {check.repair && <p>수정 요청을 보냈습니다. 새 초안은 앱 목록에서 확인하세요.</p>}
+            </>
+          ) : (
+            '격리된 화면에서 실행을 검사하고 있습니다.'
+          )}
+        </div>
+      )}
       <Features app={value} />
+      {updateTargets.length > 0 && (
+        <div className="app-feature">
+          <p>기존 앱을 업데이트하면 페이지 기록은 유지됩니다. 이 버전의 외부 연결은 다시 허용해야 합니다.</p>
+          {updateTargets.map((p) => (
+            <button key={p.id} disabled={disabled} onClick={() => void useVersion('bind', p.id)}>
+              {p.name} 업데이트
+            </button>
+          ))}
+        </div>
+      )}
+      {!draft && !page && <Archive id={value.id} project={project} library={library} close={close} />}
       {!draft && <Plans project={project} app={value} library={library} close={close} />}
       {page && (
         <p className="hint">
@@ -402,11 +481,16 @@ function Review({
         <summary>코드와 버전</summary>
         <Dropdown aria-label="앱 버전" value={draft ? '' : value.id} onChange={(e) => pick(e.target.value)}>
           {draft && <option value="">초안</option>}
-          {library.releases.map((d) => (
-            <option value={d.id} key={d.id}>
-              {d.name} · {d.created ? new Date(d.created).toLocaleString() : '기본 제공'}
-            </option>
-          ))}
+          {library.releases
+            .filter(
+              (d) =>
+                d.id === pinned || !library.archived.some((a) => a.app === d.app && a.action === d.action),
+            )
+            .map((d) => (
+              <option value={d.id} key={d.id}>
+                {d.name} · {d.created ? new Date(d.created).toLocaleString() : '기본 제공'}
+              </option>
+            ))}
         </Dropdown>
         <textarea
           aria-label="HTML"
@@ -471,6 +555,9 @@ function AppDialog({
 export function Viewer({ project, page, children }: Props) {
   const { state, execute, busy, go } = useOrbit()
   const [open, show] = useState(false)
+  const [managing, manage] = useState(false)
+  const [trash, showTrash] = useState(false)
+  const [removing, remove] = useState<import('../../shared/model.ts').WorkPage>()
   const result = useResource<Library>(
     'studio?' + new URLSearchParams(page ? { project, page: page.id } : { project }),
     state.studioRevision,
@@ -485,13 +572,35 @@ export function Viewer({ project, page, children }: Props) {
       {!page && (
         <div className="subhead">
           <h2>앱</h2>
-          {(pages.length > 0 || drafts > 0) && (
-            <button className="plain" onClick={() => show(true)}>
-              <Plus />앱 추가{drafts ? ' · 초안 ' + drafts : ''}
-            </button>
-          )}
+          <div className="studio-buttons">
+            {!!state.trash?.some((p) => p.project === project) && (
+              <button className="plain" onClick={() => showTrash(true)}>
+                휴지통
+              </button>
+            )}
+            {pages.length > 0 && (
+              <button className="plain" onClick={() => manage(!managing)}>
+                {managing ? '완료' : '앱 편집'}
+              </button>
+            )}
+            {(pages.length > 0 || drafts > 0) && (
+              <button className="plain" onClick={() => show(true)}>
+                <Plus />앱 추가{drafts ? ' · 초안 ' + drafts : ''}
+              </button>
+            )}
+          </div>
         </div>
       )}
+      {removing && (
+        <RemovePage
+          item={removing}
+          close={() => {
+            remove(undefined)
+            manage(false)
+          }}
+        />
+      )}
+      {trash && <ProjectTrash project={project} close={() => showTrash(false)} />}
       {(page || pinned) && (
         <div className="app-options">
           {page && (
@@ -529,6 +638,7 @@ export function Viewer({ project, page, children }: Props) {
           )}
           <AppFrame
             key={pinned + JSON.stringify(library?.network)}
+            dependencies={current.data.dependencies}
             network={library?.network}
             setup={library?.setup}
             html={library?.setup?.html ?? current.data.html}
@@ -545,7 +655,17 @@ export function Viewer({ project, page, children }: Props) {
       {!page && (
         <div className="app-grid project-launcher">
           {pages.map((p) => (
-            <button key={p.id} title={p.name} onClick={() => go('page', p.id)}>
+            <button
+              key={p.id}
+              title={p.name}
+              className={managing ? 'studio-removing' : ''}
+              aria-label={managing ? p.name + ' 삭제' : p.name}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                remove(p)
+              }}
+              onClick={() => (managing ? remove(p) : go('page', p.id))}
+            >
               <AppIcon icon={state.appIcons?.[p.id] ?? p.app} />
               <span>{p.name}</span>
             </button>

@@ -359,7 +359,7 @@ export function Sessions() {
       <Group title="세션 열기 및 창 보호">
         <Segmented
           title="에이전트 열기 방식"
-          hint="터미널은 같은 대화를 명령줄에서 엽니다. 일반 셸은 새 탭 메뉴의 터미널로 여세요."
+          hint="터미널에서 Claude Code, Codex, Pi 등은 각 CLI를 직접 실행합니다. 채팅 기록은 공유하지 않습니다. Orbit은 같은 대화를 명령줄에서 엽니다."
           value={policy.surface}
           options={surfaces}
           disabled={busy}

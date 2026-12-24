@@ -154,13 +154,15 @@ export function WorkPageView({ page }: { page: WorkPage }) {
             </button>
           </form>
         )}
-        <Icon label="페이지 삭제" onClick={() => remove(true)}>
+        <Icon label="프로젝트에서 앱 삭제" onClick={() => remove(true)}>
           <Trash2 />
         </Icon>
       </div>
       {removing && (
         <div className="page-create">
-          <span>이 페이지와 항목을 보관함으로 옮길까요?</span>
+          <span>
+            이 프로젝트의 앱과 기록을 휴지통으로 옮길까요? 앱 목록과 다른 프로젝트는 그대로 유지됩니다.
+          </span>
           <button onClick={() => remove(false)}>취소</button>
           <button
             disabled={busy}

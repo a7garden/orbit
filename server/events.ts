@@ -78,6 +78,19 @@ export class EventHub {
       return null
     }
     const dest = this.#apps.page(effect.page)
+    if (effect.type === 'plugin') {
+      const current = this.#apps.studio.current(project, dest.id)
+      if (
+        dest.project !== project ||
+        dest.id === rule.page ||
+        current !== effect.release ||
+        !this.#apps.studio.services
+          .features(effect.release)
+          .methods?.some((m) => m.id === effect.method && m.background)
+      )
+        throw new InputError('같은 프로젝트의 활성 버전에서 자동화 작업을 선택하세요.')
+      return signature([effect.page, effect.release, effect.method])
+    }
     if (dest.project !== project || dest.definition.kind !== 'records' || effect.page === rule.page)
       throw new InputError('같은 프로젝트의 다른 플러그인 페이지를 선택하세요.')
     const fields = dest.definition.fields,
@@ -213,27 +226,50 @@ export class EventHub {
           if (effect.page === subject || this.#checkTarget(project, rule) !== sub.target)
             throw new InputError('페이지 정의가 변경되었습니다.')
           const dest = this.#apps.page(effect.page)
-          const input: Record<string, unknown> = { ...effect.values }
-          for (const [to, from] of Object.entries(effect.copy ?? {})) input[to] = row?.[from]
-          this.#apps.change({
-            type: 'page.apply',
-            id: dest.id,
-            revision: dest.revision,
-            operation: 'add',
-            input: input as Record<string, string | number | boolean>,
-          })
-          this.emit({
-            project,
-            at,
-            topic: 'page.changed',
-            actor: 'rule',
-            subject: dest.id,
-            app: dest.app,
-            action: dest.action,
-            operation: 'add',
-            revision: this.#apps.page(dest.id).revision,
-            cause: event.seq,
-          })
+          if (effect.type === 'plugin') {
+            const result = this.#apps.studio.services.invoke(
+              dest,
+              dest.revision,
+              effect.release,
+              effect.method,
+              { event },
+              false,
+            )
+            this.emit({
+              project,
+              at,
+              topic: 'page.changed',
+              actor: 'rule',
+              subject: dest.id,
+              app: dest.app,
+              action: dest.action,
+              operation: 'plugin-' + effect.method,
+              revision: result.revision,
+              cause: event.seq,
+            })
+          } else {
+            const input: Record<string, unknown> = { ...effect.values }
+            for (const [to, from] of Object.entries(effect.copy ?? {})) input[to] = row?.[from]
+            this.#apps.change({
+              type: 'page.apply',
+              id: dest.id,
+              revision: dest.revision,
+              operation: 'add',
+              input: input as Record<string, string | number | boolean>,
+            })
+            this.emit({
+              project,
+              at,
+              topic: 'page.changed',
+              actor: 'rule',
+              subject: dest.id,
+              app: dest.app,
+              action: dest.action,
+              operation: 'add',
+              revision: this.#apps.page(dest.id).revision,
+              cause: event.seq,
+            })
+          }
         }
         this.#db.exec('RELEASE deliver')
       } catch (error) {

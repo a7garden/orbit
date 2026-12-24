@@ -223,10 +223,17 @@ export function requestedShellTab(id: string) {
 export function clearShellTab(id: string) {
   if (shellTab === id) shellTab = undefined
 }
+let requestedAgent: string | undefined
+export function wantsAgent(id: string) {
+  return requestedAgent === id
+}
+export function consumeAgent(id: string) {
+  if (requestedAgent === id) requestedAgent = undefined
+}
 let requestedShell: string | undefined
-export function requestTerminal(id: string) {
-  if (!device.shellDefault) return
-  requestedShell = id
+export function requestTerminal(id: string, agentOnly = false) {
+  requestedAgent = id
+  requestedShell = !agentOnly && device.shellDefault ? id : undefined
   window.dispatchEvent(new CustomEvent('orbit-terminal-open', { detail: id }))
 }
 export function wantsShell(id: string) {
@@ -237,7 +244,7 @@ export function consumeShell(id: string) {
 }
 const oneTime = new Map<string, Surface>()
 export function openAs(id: string, surface: Surface) {
-  // Agent terminals always use the conversation client, even when local shells are enabled.
+  if (surface === 'terminal') requestTerminal(id, true)
   oneTime.set(id, surface)
 }
 export function requestedSurface(id: string) {

@@ -41,8 +41,39 @@ const method = z.strictObject({
   description: z.string().trim().min(1).max(320),
   body: z.string().trim().min(1).max(16384),
   agent: z.boolean().optional(),
+  background: z.boolean().optional(),
 })
+export const packageSource = z
+  .string()
+  .max(200)
+  .regex(
+    /^(?:npm:(?:@[a-z0-9][a-z0-9_-]*\/)?[a-z0-9][a-z0-9._-]*(?:@\d+\.\d+\.\d+)?|github:[\w-]+\/[\w-][\w.-]*(?:#[\w-][\w.-]*)?)$/,
+  )
+export const marketplace = z.strictObject({
+  sdk: z.literal('orbit-catalog/1'),
+  name,
+  apps: z
+    .array(
+      z.strictObject({
+        source: packageSource,
+        name,
+        description: z.string().max(240),
+        icon: z.enum(symbols).optional(),
+      }),
+    )
+    .max(100)
+    .refine((items) => new Set(items.map((a) => a.source)).size === items.length),
+})
+export type Marketplace = z.infer<typeof marketplace>
+const dependency = z
+  .string()
+  .max(190)
+  .regex(
+    /^(?:@[a-z0-9][a-z0-9_-]*\/)?[a-z0-9][a-z0-9._-]*@\d+\.\d+\.\d+\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:js|css)$/,
+  )
+export const cdn = 'https://cdn.jsdelivr.net'
 export const capabilities = z.strictObject({
+  dependencies: z.array(dependency).max(8).optional(),
   origins: z
     .array(resourceOrigin)
     .max(12)
@@ -88,6 +119,15 @@ export const invoke = z.strictObject({
 })
 export const studioCommands = [
   invoke,
+  z.strictObject({
+    type: z.literal('studio.channel'),
+    project: name,
+    source: packageSource,
+    catalog: marketplace.nullable(),
+  }),
+  z.strictObject({ type: z.literal('studio.archive'), project: name, release: z.uuid() }),
+  z.strictObject({ type: z.literal('studio.restore'), project: name, release: z.uuid(), token: z.uuid() }),
+  z.strictObject({ type: z.literal('studio.purge'), project: name, release: z.uuid(), token: z.uuid() }),
   z.strictObject({ type: z.literal('studio.install'), project: name, plan: z.uuid() }),
   z.strictObject({ type: z.literal('studio.discard'), project: name, plan: z.uuid() }),
   z.strictObject({
@@ -98,7 +138,13 @@ export const studioCommands = [
     origin: resourceOrigin,
     allow: z.boolean(),
   }),
-  z.strictObject({ type: z.literal('studio.import'), project: name, bundle: appBundle }),
+  z.strictObject({
+    type: z.literal('studio.import'),
+    project: name,
+    bundle: appBundle,
+    source: packageSource.optional(),
+    parent: z.uuid().optional(),
+  }),
   z.strictObject({
     type: z.literal('studio.save'),
     project: name,
@@ -137,8 +183,24 @@ export type LocalState = { value: Record<string, z.util.JSONType>; revision: str
 export type Library = {
   request?: { id: string; phase: string; prompt: string; error?: string }
   local: LocalState
+  channels: Record<string, Marketplace>
+  sources: Record<string, { id: string; name: string; version: string }>
+  checks: Record<
+    string,
+    {
+      report?: {
+        status: 'passed' | 'failed' | 'unavailable'
+        errors: string[]
+        controls: number
+        limited: boolean
+      }
+      repair?: string
+    }
+  >
+  archived: { app: string; action: string; token: string }[]
   used: Record<string, string[]>
   installations: Record<string, string[]>
+  workers: { page: string; release: string; method: string; description: string }[]
   network: string[]
   setup?: Installation
   plans: (Installation & { id: string; release: string; name: string })[]

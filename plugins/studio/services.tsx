@@ -40,6 +40,7 @@ export function downloadBundle(app: Design) {
     icon: app.icon ?? undefined,
     origins: app.origins,
     methods: app.methods,
+    dependencies: app.dependencies,
   })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
@@ -51,6 +52,9 @@ export function Features({ app }: { app: Design }) {
   if (!app.methods?.length && !app.origins?.length) return null
   return (
     <section className="app-feature">
+      {app.dependencies?.map((d) => (
+        <p key={d}>의존 파일 · {d}</p>
+      ))}
       {app.origins?.length ? <p>외부 리소스 · {app.origins.join(', ')} (설치 후 별도 허용)</p> : null}
       {app.methods?.length ? (
         <>
@@ -62,6 +66,7 @@ export function Features({ app }: { app: Design }) {
             <details key={m.id}>
               <summary>
                 {m.id} {m.agent ? ' · 봇 호출 가능' : ''}
+                {m.background ? ' · 자동화 연결 가능' : ''}
               </summary>
               <p>{m.description}</p>
               <pre className="copy">{m.body}</pre>

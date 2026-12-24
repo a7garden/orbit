@@ -46,6 +46,11 @@ function RuleForm({ project, close }: { project: string; close: () => void }) {
   )
   const pages = (state.pages ?? []).filter((p) => p.project === project)
   const apps = useResource<ProjectApp[]>('apps?' + new URLSearchParams({ project }), state)?.data
+  const catalog = useResource<import('../studio/contract.ts').Library>(
+    'studio?' + new URLSearchParams({ project }),
+    state.studioRevision,
+  )?.data
+  const workers = catalog?.workers.filter((w) => w.page !== source) ?? []
   const records = pages.filter(
     (p) =>
       p.id !== source &&
@@ -73,12 +78,14 @@ function RuleForm({ project, close }: { project: string; close: () => void }) {
             effect:
               kind === 'bot'
                 ? { type: 'bot', thread: get('thread'), prompt: get('prompt'), approval }
-                : {
-                    type: 'append',
-                    page: dest?.id,
-                    values: JSON.parse(get('values')),
-                    copy: source && item && get('copy') ? JSON.parse(get('copy')) : undefined,
-                  },
+                : kind === 'plugin'
+                  ? { type: 'plugin', ...JSON.parse(get('worker')) }
+                  : {
+                      type: 'append',
+                      page: dest?.id,
+                      values: JSON.parse(get('values')),
+                      copy: source && item && get('copy') ? JSON.parse(get('copy')) : undefined,
+                    },
           })
           if (!parsed.success) {
             warn('규칙 이름, 조건, 필드 형식을 확인하세요.')
@@ -142,9 +149,23 @@ function RuleForm({ project, close }: { project: string; close: () => void }) {
         <Dropdown value={kind} onChange={(e) => set(e.target.value)}>
           <option value="bot">봇에 요청</option>
           <option value="append">다른 페이지에 항목 추가</option>
+          <option value="plugin">앱 서버 작업 실행</option>
         </Dropdown>
       </label>
-      {kind === 'bot' ? (
+      {kind === 'plugin' ? (
+        <label>
+          앱 자동화
+          <Dropdown name="worker" required>
+            {!workers.length && <option value="">자동화 작업이 있는 앱을 먼저 설치하세요</option>}
+            {workers.map(({ page, release, method, description }) => (
+              <option key={page + method} value={JSON.stringify({ page, release, method })}>
+                {pages.find((p) => p.id === page)?.name} · {description}
+              </option>
+            ))}
+          </Dropdown>
+          <small>이벤트 정보만 전송합니다. 앱 버전이 바뀌면 다시 연결해야 합니다.</small>
+        </label>
+      ) : kind === 'bot' ? (
         <>
           <label>
             담당 봇
@@ -241,7 +262,7 @@ export function ProjectActivity({ project }: { project: string }) {
                     {rule.effect.type === 'bot'
                       ? (state.threads.find((t) => rule.effect.type === 'bot' && t.id === rule.effect.thread)
                           ?.name ?? '봇')
-                      : (state.pages?.find((p) => rule.effect.type === 'append' && p.id === rule.effect.page)
+                      : (state.pages?.find((p) => rule.effect.type !== 'bot' && p.id === rule.effect.page)
                           ?.name ?? '페이지')}{' '}
                     · {enabled ? '사용 중' : '중지됨'}
                   </small>

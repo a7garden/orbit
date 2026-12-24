@@ -3,7 +3,10 @@ import { useOrbit } from '../../web/ui.tsx'
 import { phaseLabels, type Phase, type PageContent } from '../../shared/model.ts'
 
 import { AgentExchange, type Question } from './agent.tsx'
+import { liveChannel } from './live.ts'
+import { cdn } from './contract.ts'
 type Props = {
+  dependencies?: string[]
   setup?: import('./contract.ts').Installation
   network?: string[]
   provider?: string
@@ -17,7 +20,8 @@ type Props = {
 }
 export function AppFrame({
   project,
-  html,
+  html: documentSource,
+  dependencies,
   page,
   preview,
   extension,
@@ -32,6 +36,18 @@ export function AppFrame({
   const port = useRef<MessagePort | null>(null)
   const [status, setStatus] = useState('')
   const [question, ask] = useState<Question>()
+  const imports =
+    network?.includes(cdn) &&
+    dependencies
+      ?.map((dep) =>
+        dep.endsWith('.css')
+          ? '<link rel="stylesheet" href="' + cdn + '/npm/' + dep + '">'
+          : '<script src="' + cdn + '/npm/' + dep + '"></script>',
+      )
+      .join('')
+  const html = imports
+    ? documentSource.replace(/^(\s*<!doctype[^>]*>)?/i, (m) => m + imports)
+    : documentSource
   const frameUrl =
     release && !preview
       ? '/widget-frame?' +
@@ -94,6 +110,7 @@ export function AppFrame({
   const board = page?.definition.kind === 'board'
   const listing = page?.definition.kind === 'runs' || page?.definition.kind === 'threads'
   useEffect(() => {
+    let live: ReturnType<typeof liveChannel> | undefined
     let active = true,
       pending = false
     function ready(e: MessageEvent) {
@@ -107,10 +124,17 @@ export function AppFrame({
         return
       const client = e.ports[0]
       port.current = client
+      if (release && !preview) live = liveChannel(project, id ?? 'home', release, client)
       let sample = latest.current.context
       client.postMessage({ html, context: sample })
       client.onmessage = async ({ data }) => {
         if (!active || !data || typeof data !== 'object') return
+        if (typeof data.live === 'string') {
+          live?.receive(data.live, data.value)
+          if (preview && data.live === 'error' && typeof data.value === 'string')
+            setStatus('실행 오류: ' + data.value.slice(0, 250))
+          return
+        }
         const current = latest.current
         if (typeof data.open === 'string' && current.context.pages.some((p) => p.id === data.open)) {
           current.go('page', data.open)
@@ -281,6 +305,7 @@ export function AppFrame({
     ask(undefined)
     return () => {
       active = false
+      live?.close()
       window.removeEventListener('message', ready)
       port.current?.close()
       port.current = null

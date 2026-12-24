@@ -470,8 +470,37 @@ export class Workspace {
   hasApp(id: string) {
     return !!this.#db.prepare('SELECT 1 FROM project_apps WHERE id=?').get(id)
   }
-  appNetwork(project:string,target:string,release:string){
-   return this.#apps.studio.services.network(project,target,release)
+  pendingCheck(run: string) {
+    const [row] = this.#all<{ draft: string; project: string; version: number }>(
+      'SELECT c.draft,i.project,i.version FROM studio_checks c JOIN isolated_runs i ON c.run=i.run WHERE c.run=? AND c.report IS NULL',
+      run,
+    )
+    if (!row) return
+    const app = this.library(row.project).drafts.find((d) => d.id === row.draft)
+    if (app) return { ...row, app }
+  }
+  recordCheck(id: string, report: import('./server/app-check.ts').CheckReport) {
+    const changed = this.#write(
+      'UPDATE studio_checks SET report=? WHERE draft=? AND report IS NULL',
+      JSON.stringify(report),
+      id,
+    )
+    if (changed) this.#save('studio-revision', randomUUID())
+    return changed
+  }
+  appLive(input: import('zod').infer<typeof import('./server/app-live.ts').liveInput>, signal: AbortSignal) {
+    const { target, project, release } = input
+    return this.#apps.studio.live.connect(
+      input,
+      () =>
+        this.#apps.studio.current(project, target) === release &&
+        (target === 'home' ||
+          this.#all('SELECT 1 FROM project_pages WHERE id=? AND project=?', target, project).length > 0),
+      signal,
+    )
+  }
+  appNetwork(project: string, target: string, release: string) {
+    return this.#apps.studio.services.network(project, target, release)
   }
   library(project: string, page?: string) {
     this.project(project)
@@ -867,6 +896,10 @@ export class Workspace {
           this.#events.page(page.id,'host','plugin-'+c.method,now)
           return JSON.stringify(result)
         }
+        case 'studio.channel':
+        case 'studio.archive':
+        case 'studio.restore':
+        case 'studio.purge':
         case 'studio.import':
         case 'studio.install':
         case 'studio.discard':
@@ -888,6 +921,7 @@ export class Workspace {
         }
         case 'trash.purge':
         case 'trash.restore':
+          this.#save('studio-revision', randomUUID())
           return this.#apps.recover(c.id, c.revision, c.type === 'trash.purge')
         case 'page.create':
         case 'page.rename':
@@ -895,6 +929,8 @@ export class Workspace {
         case 'page.apply':
         case 'page.item':
         case 'page.drop': {
+          if (c.type === 'page.remove' || c.type === 'page.create')
+            this.#save('studio-revision', randomUUID())
           const removed = c.type === 'page.remove' ? this.#apps.page(c.id) : undefined
           const op =
             c.type === 'page.create'
@@ -1085,9 +1121,16 @@ export class Workspace {
           this.#write('UPDATE threads SET paused=? WHERE id=?', Number(c.paused), c.id)
           return c.id
         case 'studio.generate': {
-          if((c.parent&&!c.screen)||(c.screen&&c.app))throw new InputError('앱 초안의 기준을 확인하세요.')
-          if(c.adapt&&(!c.screen||!c.parent))throw new InputError('설치할 앱을 지정하세요.')
-          const source=c.adapt?'@adapt:'+c.parent:c.screen?'@screen:'+(c.parent??''):c.app??null
+          if ((c.parent && !c.screen) || (c.screen && c.app))
+            throw new InputError('앱 초안의 기준을 확인하세요.')
+          if ((c.verify || c.repair) && (!c.screen || c.adapt))
+            throw new InputError('검사할 앱이 필요합니다.')
+          if (c.adapt && (!c.screen || !c.parent)) throw new InputError('설치할 앱을 지정하세요.')
+          const source = c.adapt
+            ? '@adapt:' + c.parent
+            : c.screen
+              ? '@screen:' + (c.parent ?? '')
+              : (c.app ?? null)
           const thread = this.target(c.thread)
           if (thread.project !== c.project || thread.kind === 'room' || thread.archived)
             throw new InputError('같은 프로젝트의 봇 또는 대화를 선택하세요.')
@@ -1105,15 +1148,30 @@ export class Workspace {
           const meta = c.app ? this.plugins(c.project).find((p) => p.id === c.app) : undefined
           if (c.app && !meta) throw new InputError('설치된 플러그인을 선택하세요.')
           const base = meta ? this.pluginRelease(c.project, meta.id, meta.version) : undefined
-          const version = meta ? Number(meta.versions[0].version) + 1 : 1
-          const guide = c.adapt?this.#apps.studio.adapt(c.parent!,{
-            name:c.project,
-            instructions:layers(this.#rules(),this.project(c.project)).map(l=>({label:l.label,instructions:l.instructions.slice(0,3000)})).slice(-12),
-            pages:this.#apps.pages(c.project).slice(0,50).map(p=>p.name)
-          }):c.screen?this.#apps.studio.guide(c.parent):designGuide(base, version)
+          const version = c.repair ? 3 : c.verify ? 2 : meta ? Number(meta.versions[0].version) + 1 : 1
+          const guide = c.adapt
+            ? this.#apps.studio.adapt(c.parent!, {
+                name: c.project,
+                instructions: layers(this.#rules(), this.project(c.project))
+                  .map((l) => ({ label: l.label, instructions: l.instructions.slice(0, 3000) }))
+                  .slice(-12),
+                pages: this.#apps
+                  .pages(c.project)
+                  .slice(0, 50)
+                  .map((p) => p.name),
+              })
+            : c.screen
+              ? this.#apps.studio.guide(c.parent)
+              : designGuide(base, version)
           this.#enqueue(c.request, c.thread, c.prompt, now, undefined, undefined, {
-            title: c.adapt?'앱 맞춤 설치':c.screen?'앱 만들기':'플러그인 초안',
-            guide,
+            title: c.repair
+              ? '앱 오류 수정'
+              : c.adapt
+                ? '앱 맞춤 설치'
+                : c.screen
+                  ? '앱 만들기'
+                  : '플러그인 초안',
+            guide: guide + (c.repair ? this.#apps.studio.repair(c.project, c.repair, c.request) : ''),
             approval: false,
           })
           this.#write(
@@ -1123,7 +1181,7 @@ export class Workspace {
             source,
             version,
           )
-          if(c.screen)this.#save('studio-revision',randomUUID())
+          if (c.screen) this.#save('studio-revision', randomUUID())
           return c.request
         }
         case 'run.delegate': {

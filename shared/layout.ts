@@ -1,3 +1,4 @@
+import { engineNames, forThread } from './preferences.ts'
 import type { View } from './model.ts'
 
 export type ToolTab = 'browser' | 'terminal' | 'shell'
@@ -40,7 +41,9 @@ export function windowTargets(state: View) {
       const destination = { page: 'thread' as const, id: t.id, label: t.name, project: t.project ?? '' }
       add(destination)
       if (t.kind === 'project' && t.project) {
-        add({ ...destination, tool: 'terminal', label: '대화 터미널 · ' + t.name })
+        const engine = forThread(state, t).engine
+        const terminal = engine === 'orbit' ? '대화 터미널' : engineNames[engine]
+        add({ ...destination, tool: 'terminal', label: terminal + ' · ' + t.name })
         add({ ...destination, tool: 'shell', label: '터미널 · ' + t.name })
         add({ ...destination, tool: 'browser', label: '브라우저 · ' + t.name })
       }

@@ -100,6 +100,51 @@ svg.app-art {
   border-radius: 9px;
   padding: 0 13px;
 }
+.studio-verify[aria-pressed='true'] {
+  color: var(--muted);
+  font-size: 12px;
+}
+.studio-entry input {
+  min-width: 0;
+  flex: 1 1 190px;
+}
+.studio-buttons,
+.studio-entry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.studio-entry {
+  margin: 10px 0;
+  --art: 24px;
+}
+.studio-entry span {
+  flex: 1;
+  min-width: 90px;
+  overflow-wrap: anywhere;
+}
+.studio-entry small {
+  display: block;
+  color: var(--muted);
+}
+.app-grid .studio-removing {
+  position: relative;
+}
+.app-grid .studio-removing::after {
+  content: '−';
+  position: absolute;
+  left: calc(50% - 34px);
+  top: 0;
+  background: #c53238;
+  color: white;
+  width: 20px;
+  height: 20px;
+  line-height: 19px;
+  text-align: center;
+  border-radius: 50%;
+  font-weight: 700;
+}
 .app-grid span {
   font-size: 12px;
   line-height: 1.42;
