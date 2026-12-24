@@ -1,26 +1,9 @@
 import { Viewer } from '../studio/library.tsx'
 import { Dropdown } from '../../web/dropdown.tsx'
-import { PackagePreview } from '../records/preview.tsx'
 import { webHost } from '../../web/host.ts'
 import { useEffect, useState } from 'react'
-import {
-  ArrowLeft,
-  ChevronRight,
-  Columns3,
-  History,
-  MessagesSquare,
-  GitPullRequest,
-  PanelsTopLeft,
-  Plus,
-  Trash2,
-} from 'lucide-react'
-import {
-  codingTools,
-  type PageContent,
-  type Project,
-  type ProjectApp,
-  type WorkPage,
-} from '../../shared/model.ts'
+import { ArrowLeft, Trash2 } from 'lucide-react'
+import { codingTools, type PageContent, type Project, type WorkPage } from '../../shared/model.ts'
 import { Icon, useOrbit } from '../../web/ui.tsx'
 import '../../web/pages.css'
 
@@ -45,129 +28,11 @@ function useData<T>(path: string, revision: unknown, updates?: unknown) {
   return { data, failed }
 }
 
-const builtinPages: Record<string, [typeof PanelsTopLeft, string]> = {
-  'boards/tasks': [Columns3, '작업 보드'],
-  'coding/threads': [MessagesSquare, '프로젝트 대화'],
-  'coding/recent': [History, '최근 작업'],
-  'coding/review': [GitPullRequest, '변경 검토'],
-}
 export function ProjectPages({ project }: { project: Project }) {
-  const { state, go } = useOrbit()
-  const [creating, show] = useState(false)
-  const [generation, refresh] = useState(0)
-  const pages = state.pages?.filter((p) => p.project === project.id) ?? []
   return (
-    <section>
-      <div className="subhead">
-        <h2>
-          프로젝트 앱 <small>{pages.length}</small>
-        </h2>
-        <button aria-expanded={creating} onClick={() => show(!creating)}>
-          {creating ? (
-            '취소'
-          ) : (
-            <>
-              <Plus />앱 추가
-            </>
-          )}
-        </button>
-      </div>
-      <Viewer project={project.id} />
-      {creating && (
-        <div className="app-chooser">
-          <PackagePreview key={project.id} project={project.id} installed={() => refresh((i) => i + 1)}>
-            <CreatePage key={generation} project={project.id} />
-          </PackagePreview>
-        </div>
-      )}
-      {pages.map((page) => {
-        const [Symbol, label] = builtinPages[page.app + '/' + page.action] ?? [PanelsTopLeft, '맞춤 앱']
-        return (
-          <button key={page.id} className="link-row project-app" onClick={() => go('page', page.id)}>
-            <span className="app-symbol">
-              <Symbol />
-            </span>
-            <span className="app-name">{page.name}</span>
-            {page.name !== label && <small>{label}</small>}
-            <ChevronRight />
-          </button>
-        )
-      })}
-      {!pages.length && !creating && (
-        <p className="hint">작업 보드를 추가하거나 새 대화에서 필요한 앱을 만들어 달라고 요청하세요.</p>
-      )}
+    <section className="home-apps">
+      <Viewer key={project.id} project={project.id} />
     </section>
-  )
-}
-
-function CreatePage({ project }: { project: string }) {
-  const { execute, go, busy } = useOrbit()
-  const { data, failed } = useData<ProjectApp[]>('apps?' + new URLSearchParams({ project }), project)
-  const [kind, choose] = useState('boards/tasks')
-  const [title, name] = useState('')
-  const [app, action] = kind.split('/')
-  const selected = data?.find((a) => a.id === app)?.actions.find((a) => a.id === action)
-  if (!data || failed)
-    return <p role="status">{failed ? '프로젝트 앱을 불러오지 못했습니다.' : '불러오는 중…'}</p>
-  return (
-    <form
-      className="sdk-page-create"
-      onSubmit={async (e) => {
-        e.preventDefault()
-        if (!selected) return
-        const id = await execute({
-          type: 'page.create',
-          project,
-          app,
-          action,
-          name: title.trim() || selected.name,
-        })
-        if (id) go('page', id)
-      }}
-    >
-      <fieldset>
-        <legend>앱 선택</legend>
-        <div className="sdk-page-types">
-          {data.flatMap((a) =>
-            a.actions.map((item) => {
-              const id = a.id + '/' + item.id
-              const Symbol = builtinPages[id]?.[0] ?? PanelsTopLeft
-              return (
-                <label key={id}>
-                  <input
-                    type="radio"
-                    name="app-kind"
-                    value={id}
-                    checked={kind === id}
-                    onChange={() => choose(id)}
-                  />
-                  <Symbol size={16} />
-                  <span>
-                    {item.name}
-                    {!builtinPages[id] && item.name !== a.name && <small>{a.name}</small>}
-                  </span>
-                </label>
-              )
-            }),
-          )}
-        </div>
-      </fieldset>
-      <div className="sdk-page-name">
-        <label>
-          페이지 이름
-          <input
-            aria-label="앱 페이지 이름"
-            placeholder={selected?.name}
-            value={title}
-            onChange={(e) => name(e.target.value)}
-            maxLength={72}
-          />
-        </label>
-        <button className="primary" disabled={busy || !selected}>
-          추가하고 열기
-        </button>
-      </div>
-    </form>
   )
 }
 
@@ -314,7 +179,7 @@ export function WorkPageView({ page }: { page: WorkPage }) {
         <p>불러오는 중…</p>
       ) : (
         <div inert={!current}>
-          <Viewer project={page.project} page={data}>
+          <Viewer key={page.id} project={page.project} page={data}>
             <PageBody page={data} />
           </Viewer>
         </div>

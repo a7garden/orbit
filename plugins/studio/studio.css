@@ -4,47 +4,217 @@
   display: block;
   background: white;
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: 10px;
 }
 .canvas-host small {
   color: var(--muted);
 }
-.canvas-controls {
+button svg.app-art,
+svg.app-art {
+  width: var(--art, 17px);
+  height: var(--art, 17px);
+  flex: none;
+  display: block;
+  stroke: none;
+  filter: drop-shadow(0 1px 1px #0002);
+}
+.app-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(90px, 100%), 1fr));
+  gap: 16px 8px;
+  margin: 8px 0;
+  --art: 54px;
+}
+.app-grid button,
+.app-icons button {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 4px 0;
   display: flex;
-  justify-content: flex-end;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
-  flex-wrap: wrap;
-  margin-block: 8px;
+  justify-content: flex-start;
+  min-width: 0;
+  align-items: center;
 }
-.canvas-controls strong {
+.app-grid button:is(:hover, :active),
+.app-icons button:hover {
+  background: transparent;
+  box-shadow: none;
+}
+.app-grid button:is(:hover, :focus-visible) svg.app-art {
+  filter: brightness(1.08) drop-shadow(0 3px 4px #0002);
+  transform: translateY(-1px);
+}
+.app-grid span {
+  font-size: 12px;
+  line-height: 1.42;
+  font-weight: 480;
+  letter-spacing: -0.01em;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   overflow-wrap: anywhere;
-  margin-right: auto;
+  white-space: normal;
+  max-width: 100%;
+  color: var(--ink);
 }
-.canvas-editor {
+.app-grid .new-app i {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  border: 1.5px dashed var(--edge);
+  border-radius: 14px;
+  width: var(--art);
+  height: var(--art);
+}
+dialog:has(.app-dialog) {
+  width: min(590px, calc(100vw - 28px));
+}
+.app-dialog {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.app-dialog h3 {
+  font-size: 13px;
+  margin: 0;
+  color: var(--muted);
+  font-weight: 560;
+}
+.app-dialog .canvas-host iframe {
+  height: clamp(180px, 32dvh, 340px);
+}
+.app-dialog .hint {
+  font-size: 12px;
+  margin: 0;
+  color: var(--muted);
+}
+.app-list-heading,
+.app-identity,
+.app-request > div,
+.app-options,
+.app-icons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+}
+.app-list-heading input {
+  width: 45%;
+}
+.app-back,
+.app-pending {
+  justify-self: start;
+  color: var(--muted);
+  padding: 0;
+}
+.app-options {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin: 4px 0 12px;
+}
+.app-options button {
+  font-size: 12px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.app-identity {
+  --art: 44px;
+}
+.app-identity button.plain {
+  padding: 0;
+}
+.app-identity input {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
+  background: none;
+  border-color: transparent;
+}
+.app-identity input:hover {
+  border-color: var(--edge);
+}
+.app-icons {
+  --art: 32px;
+  flex-wrap: wrap;
+  justify-content: start;
+}
+.app-icons button[aria-pressed='true'] {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.app-request {
+  border: 1px solid var(--edge);
+  padding: 12px;
+  border-radius: 14px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  border-block: 1px solid var(--edge);
-  padding: 16px 0;
-}
-.canvas-editor label {
-  display: grid;
   gap: 6px;
 }
-.canvas-editor textarea {
-  width: 100%;
-  min-height: 180px;
-  font:
-    13px/1.55 ui-monospace,
-    monospace;
-  resize: vertical;
+.app-request:focus-within {
+  border-color: var(--muted);
 }
-.canvas-editor :is(input, textarea) {
-  min-width: 0;
-  color: var(--ink);
-  background: transparent;
-  border: 1px solid var(--edge);
-  padding: 8px;
-  border-radius: 6px;
+.app-request textarea,
+.app-request textarea:focus {
+  background: none;
+  resize: vertical;
+  min-height: 50px;
+  max-height: 210px;
+  width: 100%;
+  padding: 0 2px;
+  border: 0;
+  box-shadow: none;
+  outline: none;
+  font: inherit;
+}
+.app-request small {
+  color: var(--muted);
+}
+.app-request .primary {
+  padding: 0;
+  width: 31px;
+  height: 31px;
+  border-radius: 50%;
+  margin-left: auto;
+}
+.app-request .orbit-picker {
+  max-width: 75%;
+}
+.app-dialog summary {
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.app-dialog details textarea {
+  width: 100%;
+  resize: vertical;
+  font:
+    12px/1.5 ui-monospace,
+    monospace;
+  min-height: 150px;
+  margin-block: 10px;
+}
+@media (max-width: 480px) {
+  .app-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    --art: 49px;
+  }
+  .app-identity {
+    --art: 34px;
+  }
+  .app-identity input {
+    padding-inline: 3px;
+    font-size: 14px;
+  }
+  .app-identity .primary {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
 }

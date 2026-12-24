@@ -29,6 +29,16 @@ export class ProjectApps {
       .prepare('SELECT manifest FROM project_apps WHERE project=? ORDER BY id')
       .all(project)
     const apps: ProjectApp[] = [...builtins]
+    const registered = new Set(apps.map((a) => a.id))
+    for (const entry of this.studio.catalog()) {
+      if (registered.has(entry.app)) continue
+      const [app, action] = entry.provider.split('/')
+      const provider = builtins.find((a) => a.id === app)?.actions.find((a) => a.id === action)
+      if (!provider && entry.provider !== 'canvas') throw new InputError('앱 데이터 기능을 찾지 못했습니다.')
+      const view = { ...(provider ?? { kind: 'canvas' as const }), name: entry.name, id: entry.action }
+      apps.push({ id: entry.app, name: entry.name, version: 1, actions: [view] })
+      registered.add(entry.app)
+    }
     for (const row of rows) {
       const raw = JSON.parse(String(row.manifest))
       const app = raw.sdk === 1 ? unpack(raw) : projectApp.parse(raw)
@@ -39,6 +49,7 @@ export class ProjectApps {
   #reserved(id: string) {
     return (
       builtins.some((m) => m.id === id) ||
+      !!this.studio.latest(id, 'main') ||
       !!this.#db
         .prepare(
           'SELECT 1 FROM project_pages p WHERE app=? AND NOT EXISTS (SELECT 1 FROM project_apps a WHERE a.project=p.project AND a.id=p.app)',
@@ -50,21 +61,6 @@ export class ProjectApps {
     if (c.type === 'plugin.install' && this.#reserved(c.manifest.id))
       throw new InputError('내장 앱과 같은 ID입니다.')
     return this.packages.change(c)
-  }
-  canvas(project: string, name: string) {
-    let app = this.list(project).find((a) =>
-      a.actions.some((d) => d.id === 'canvas' && d.kind === 'canvas'),
-    )?.id
-    if (!app) {
-      app = 'canvas-' + randomUUID()
-      this.install(project, {
-        id: app,
-        name: '자유 앱',
-        version: 1,
-        actions: [{ id: 'canvas', name: '빈 캔버스', kind: 'canvas' }],
-      })
-    }
-    return this.change({ type: 'page.create', project, app, action: 'canvas', name })
   }
   install(project: string, manifest: ProjectApp) {
     if (manifest.actions.some((a) => a.kind === 'records' || a.kind === 'extension'))
@@ -112,6 +108,8 @@ export class ProjectApps {
     const row = this.#db.prepare('SELECT * FROM page_trash WHERE id=? AND revision=?').get(id, revision)
     if (!row) throw new InputError('이미 처리된 항목입니다.')
     if (purge) this.#db.prepare('DELETE FROM extension_values WHERE page=?').run(id)
+    if (purge)
+      this.#db.prepare('DELETE FROM studio_states WHERE project=? AND target=?').run(row.project!, id)
     if (purge) this.#db.prepare('DELETE FROM studio_views WHERE project=? AND target=?').run(row.project!, id)
     if (!purge) {
       const { action } = this.#resolve(String(row.project), String(row.app), String(row.action))
@@ -217,6 +215,7 @@ export class ProjectApps {
       this.#db
         .prepare('INSERT INTO project_pages(id,project,app,action,name,revision,items) VALUES(?,?,?,?,?,?,?)')
         .run(id, c.project, c.app, c.action, c.name, randomUUID(), JSON.stringify(state(items)))
+      this.studio.attach(c.project, id, c.app, c.action)
       return id
     }
     const page = this.#stored(c.id)
@@ -316,7 +315,7 @@ export class ProjectApps {
     }
     if (args.op === 'design') {
       const draft = this.studio.propose(project, args)
-      const result = JSON.stringify({ draft, status: 'pending', review: '프로젝트 앱 → 자유 앱 → 초안' })
+      const result = JSON.stringify({ draft, status: 'pending', review: '앱 추가 → 초안 검토' })
       this.#db
         .prepare('INSERT INTO page_tool_receipts(run,task,fingerprint,result) VALUES(?,?,?,?)')
         .run(run, call.task, fingerprint, result)

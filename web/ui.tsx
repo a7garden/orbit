@@ -38,6 +38,7 @@ import { destinations } from './navigation.tsx'
 export type Page = 'setup' | Screen
 import { roomMembers } from '../shared/rooms.ts'
 export type Sheet =
+  | { kind: 'projectSettings'; project: string }
   | { kind: 'room'; room?: Thread; initial?: string[] }
   | { kind: 'model' | 'usage'; thread: Thread }
   | {

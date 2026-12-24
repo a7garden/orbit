@@ -12,7 +12,7 @@ export const frameDocument = `<!doctype html><meta charset="utf-8"><script>
    return new Promise((resolve,reject)=>{
      if (pending.size) return reject(Error('저장 중입니다.'));
      const id=++seq;
-     port.postMessage({id,operation,input,request,revision:orbit.revision});
+     port.postMessage({id,operation,input,request,revision:orbit.revision,stateRevision:orbit.stateRevision});
      pending.set(id,{resolve,reject});
    });
  }

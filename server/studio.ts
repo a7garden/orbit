@@ -39,7 +39,7 @@ export function drafts(db: DatabaseSync, project: string, request?: string) {
   const rows = db
     .prepare(
       `SELECT r.id,r.created,r.prompt,r.phase,r.result,i.app,i.version FROM isolated_runs i JOIN runs r ON r.id=i.run
-  WHERE i.project=? AND i.kind='studio' AND (? IS NULL OR r.id=?) ORDER BY r.rowid DESC LIMIT 12`,
+  WHERE i.project=? AND i.kind='studio' AND coalesce(i.app,'') NOT LIKE '@screen:%' AND (? IS NULL OR r.id=?) ORDER BY r.rowid DESC LIMIT 12`,
     )
     .all(project, request ?? null, request ?? null)
   if (request && !rows.length) throw new InputError('이 프로젝트의 초안을 찾을 수 없습니다.')

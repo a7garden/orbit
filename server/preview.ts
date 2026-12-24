@@ -31,6 +31,12 @@ export async function makePreview(
         reply = '세션 제목 자동 생성'
       } else if (prompt.trim() === '작업 목록 예시') {
         reply = '[작업 목록]\n- [x] 요청 확인\n- [x] 예시 작성\n- [x] 결과 확인'
+      } else if (text.includes('[orbit · App Studio]')) {
+        reply = JSON.stringify({
+          name: '목표 기록 예시',
+          icon: 'chart',
+          html: '<!doctype html><meta charset="utf-8"><style>html{color-scheme:light dark}body{font:16px system-ui;padding:24px;background:Canvas;color:CanvasText}output{display:block;font-size:40px}button{font:inherit;padding:6px 14px}</style>오늘 달성한 목표<output></output><button>달성 기록</button><script>const count=document.querySelector("output");function draw(){count.value=orbit.state.n??0}draw();addEventListener("orbitchange",draw);document.querySelector("button").onclick=()=>orbit.save({n:Number(count.value)+1})</script>',
+        })
       } else if (text.includes('[orbit · Plugin Studio]')) {
         const base = text.split('Base JSON: ')[1]?.split('\n')[0]
         const pkg = base

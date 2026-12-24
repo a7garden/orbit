@@ -26,8 +26,70 @@ import { Phase } from '../activity/operations.tsx'
 import { takeFile } from '../../web/links.tsx'
 import type { WebFacet, Target } from '../../web/host.ts'
 
+import { members, trail } from '../projects/groups.ts'
+function GroupDetails({ id }: { id: string }) {
+  const { state, go } = useOrbit()
+  const path = trail(state.groups, id)
+  const projects = members(state, id)
+  const names = new Set(projects.map((p) => p.id))
+  const threads = state.threads.filter((t) => t.project && names.has(t.project) && !t.archived)
+  const latest = new Map((state.latest ?? state.runs).map((r) => [r.thread, r.created]))
+  const recent = threads
+    .filter((t) => latest.has(t.id))
+    .sort((a, b) => latest.get(b.id)! - latest.get(a.id)!)
+    .slice(0, 5)
+  return (
+    <div className="detail-pane group-details">
+      <section>
+        <h3>그룹 경로</h3>
+        {path.map((g, i) => (
+          <button
+            key={g.id}
+            className="plain"
+            disabled={g.id === id}
+            style={{ paddingLeft: 8 + i * 10 }}
+            onClick={() => go('group', g.id)}
+          >
+            <Folder size={15} />
+            {g.id}
+          </button>
+        ))}
+        <p className="hint">
+          프로젝트 {projects.length} · 대화와 봇 {threads.length}
+        </p>
+      </section>
+      {recent.length > 0 && (
+        <section>
+          <h3>최근 대화</h3>
+          {recent.map((t) => (
+            <button className="plain" key={t.id} onClick={() => go('thread', t.id)}>
+              <span className="truncate">{t.name}</span>
+              <small>{t.project}</small>
+            </button>
+          ))}
+        </section>
+      )}
+      <section>
+        <h3>공유 지침</h3>
+        {path.some((g) => g.instructions) ? (
+          path
+            .filter((g) => g.instructions)
+            .map((g) => (
+              <div key={g.id}>
+                <strong>{g.id}</strong>
+                <p className="copy">{g.instructions}</p>
+              </div>
+            ))
+        ) : (
+          <p className="hint">적용된 그룹 지침이 없습니다.</p>
+        )}
+      </section>
+    </div>
+  )
+}
 function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () => void }) {
-  const { state, edit, go, busy, execute } = useOrbit()
+  const { state, edit, go, busy, execute, page, current } = useOrbit()
+  if (page === 'group' && current) return <GroupDetails id={current} />
   const jobs = state.automations.filter((a) => a.thread === thread?.id && !a.archived)
   const rules = layers(state, project)
   const peers = project
@@ -235,9 +297,14 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
 }
 
 function Activity({ thread, project }: Target) {
-  const { state, edit, earlier } = useOrbit()
+  const { state, edit, earlier, page, current } = useOrbit()
+  const scope = page === 'group' && current ? new Set(members(state, current).map((p) => p.id)) : null
   const ids = new Set(
-    state.threads.filter((t) => (thread ? t.id === thread.id : t.project === project?.id)).map((t) => t.id),
+    state.threads
+      .filter((t) =>
+        thread ? t.id === thread.id : scope ? !!t.project && scope.has(t.project) : t.project === project?.id,
+      )
+      .map((t) => t.id),
   )
   const runs = state.runs.filter((r) => ids.has(r.thread)).reverse()
   return (

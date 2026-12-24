@@ -1,92 +1,261 @@
 .project-page.page {
-  max-width: 860px;
-  padding-block-start: clamp(24px, 5vw, 52px);
+  max-width: 810px;
+  padding: clamp(32px, 6vw, 72px) clamp(20px, 5vw, 58px) 64px;
   container-type: inline-size;
 }
-.project-page .project-hero {
-  align-items: center;
-  padding-bottom: 22px;
-  margin-bottom: 24px;
-  border-bottom: 1px solid var(--line);
-}
-.project-page .project-hero h1 {
-  overflow-wrap: anywhere;
-  line-height: 1.25;
-}
-.project-page .project-path-chip {
-  border: 0;
-  padding: 0;
-  background: none;
-  margin-top: 2px;
-  vertical-align: middle;
-}
-.project-page .project-configure {
-  flex-shrink: 0;
-}
-.project-page .subhead {
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.project-page .subhead h2,
-.project-file-tools summary {
+.home-path,
+.home-path span,
+.home-title,
+.settings-name,
+.settings-path,
+.project-settings nav,
+.group-details button {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.project-page .subhead small,
-.project-file-tools summary small {
+.home-path {
+  flex-wrap: wrap;
+  margin: 0 0 15px;
+  gap: 4px;
+}
+.home-path span {
+  min-width: 0;
+  max-width: 100%;
   color: var(--muted);
+}
+.home-path button.plain {
+  min-height: 22px;
+  padding: 0;
+  color: var(--muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-size: 13px;
-  font-weight: 450;
-  font-variant-numeric: tabular-nums;
 }
-.project-page .project-app {
-  padding: 12px 4px;
-  min-height: 58px;
-  border-top: 0;
-  border-bottom: 1px solid var(--line);
+.home-path button:hover {
+  text-decoration: underline;
+  color: var(--ink);
 }
-.project-page .project-app:hover,
-.project-page .project-chat:hover {
-  background: var(--hover);
+.home-title {
+  gap: 14px;
+  margin: 0 0 36px;
 }
-.project-page .project-app .app-symbol {
-  flex: 0 0 34px;
-  width: 34px;
-  height: 34px;
+.home-title h1 {
+  flex: 1;
+  margin: 0;
+  font-size: clamp(23px, 4cqw, 29px);
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.home-title .home-mark {
+  padding: 0;
+  min-height: 0;
+}
+.home-title .project-mark,
+.group-emblem {
+  width: 46px;
+  height: 46px;
   display: grid;
   place-items: center;
-  border-radius: 9px;
-  background: var(--focus-bg);
-  color: var(--focus);
+  border-radius: 13px;
 }
-.project-app .app-symbol svg {
-  width: 18px;
-  height: 18px;
+.home-title .project-mark svg,
+.group-emblem svg {
+  width: 26px;
+  height: 26px;
 }
-.project-app .app-name {
-  font-weight: 560;
-  min-width: 0;
-  line-height: 1.5;
+.group-emblem {
+  background: var(--hover);
+  color: var(--muted);
 }
-.project-page .project-chat {
+.home-title .icon svg {
+  width: 19px;
+  height: 19px;
+}
+.project-page .subhead {
+  margin: 0 0 14px;
+  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.project-page .subhead h2 {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 630;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.project-page .subhead .actions {
+  gap: 7px;
+}
+.project-page .subhead button.plain {
+  padding: 4px 6px;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.project-page .subhead button.plain:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.project-page .subhead button svg {
+  width: 15px;
+  height: 15px;
+}
+.project-page.page > section + section {
+  margin-top: 30px;
+  padding-top: 25px;
+  border-top: 1px solid var(--line);
+}
+.project-page .project-chat,
+.project-page .home-row {
   border: 0;
-  border-bottom: 1px solid var(--line);
+  border-radius: 9px;
+  margin-inline: -9px;
+  width: calc(100% + 18px);
+  padding: 0 9px;
+}
+.project-page .project-chat:hover,
+.project-page .home-row:hover {
+  background: var(--hover);
+}
+.project-page .project-chat .link-row {
+  padding: 12px 0;
+}
+.project-page .project-chat .link-row:hover {
+  background: none;
+}
+.project-page .project-chat .icon {
+  opacity: 0;
+}
+.project-page .project-chat:is(:hover, :focus-within) .icon {
+  opacity: 1;
 }
 .project-page .hint,
 .app-answer .hint {
   font-size: 13px;
-  line-height: 1.65;
+  line-height: 1.6;
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
-.project-page .app-chooser {
-  border-block: 1px solid var(--line);
-  padding: 4px 0;
+.project-page .home-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding-block: 11px;
+  text-align: left;
+  justify-content: start;
+}
+.home-row b {
+  flex: 1;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.home-row small,
+.home-row > svg {
+  color: var(--muted);
+}
+.home-row .project-mark,
+.home-row > svg:first-child {
+  width: 30px;
+  height: 30px;
+}
+.home-row > svg:first-child {
+  padding: 4px;
+}
+.home-row > svg:last-child {
+  width: 15px;
+}
+.group-details button.plain {
+  justify-content: start;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  padding: 7px 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.group-details button small {
+  margin-left: auto;
+  color: var(--muted);
+}
+.group-details h3 {
+  font-size: 13px;
+  font-weight: 580;
   margin-bottom: 10px;
 }
-.project-page .app-chooser .orbit-picker {
+.group-details .copy {
+  font-size: 13px;
+}
+dialog:has(.project-settings) {
+  width: min(660px, calc(100vw - 28px));
+}
+.project-settings {
   min-width: 0;
-  flex: 1 1 190px;
+  min-height: min(330px, 50dvh);
+}
+.project-settings nav:not(.home-path) {
+  margin-bottom: 8px;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+}
+.project-settings nav button {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 6px 10px;
+}
+.project-settings nav button[aria-pressed='true'] {
+  background: var(--on);
+  color: var(--ink);
+}
+.settings-name {
+  flex-wrap: wrap;
+}
+.settings-name strong {
+  flex: 1;
+  min-width: 70px;
+  overflow-wrap: anywhere;
+}
+.settings-path {
+  margin: 12px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.project-settings h2 {
+  font-size: 15px;
+}
+.project-settings .home-path {
+  margin-bottom: 0;
+}
+.project-file-tools summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+@media (hover: none) {
+  .project-page .project-chat .icon {
+    opacity: 1;
+  }
+}
+@container (width<420px) {
+  .home-title {
+    margin-bottom: 24px;
+  }
+  .project-page .subhead .actions {
+    gap: 0;
+  }
+  .project-page .subhead button.plain {
+    padding-inline: 3px;
+  }
+  .project-page .subhead button svg {
+    width: 13px;
+  }
 }
 .project-settings > section,
 .project-settings .operational {

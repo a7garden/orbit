@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { useOrbit } from '../../web/ui.tsx'
-import type { PageContent } from '../../shared/model.ts'
+import { phaseLabels, type Phase, type PageContent } from '../../shared/model.ts'
 
-type Props = { project: string; html: string; page?: PageContent; preview?: boolean; extension?: boolean }
-export function AppFrame({ project, html, page, preview, extension }: Props) {
+type Props = {
+  provider?: string
+  local?: import('./contract.ts').LocalState
+  release?: string
+  project: string
+  html: string
+  page?: PageContent
+  preview?: boolean
+  extension?: boolean
+}
+export function AppFrame({ project, html, page, preview, extension, local, release, provider }: Props) {
   const { state, execute, go } = useOrbit()
   const frame = useRef<HTMLIFrameElement>(null)
   const port = useRef<MessagePort | null>(null)
@@ -17,8 +26,18 @@ export function AppFrame({ project, html, page, preview, extension }: Props) {
   const context = {
     project,
     pages,
-    items: page?.items ?? [],
-    state: page?.definition.kind === 'canvas' ? page.items[0] : {},
+    columns: page?.definition.kind === 'board' ? page.definition.columns : undefined,
+    instructions: page?.definition.kind === 'prompt' ? page.definition.instructions : undefined,
+    items:
+      preview && provider === 'coding/threads'
+        ? [{ id: 'example', name: '예시 대화' }]
+        : preview && provider === 'coding/recent'
+          ? [{ id: 'example', name: '예시 작업', status: '완료', phase: 'done' }]
+          : page?.definition.kind === 'runs'
+            ? page.items.map((row) => ({ ...row, status: phaseLabels[row.phase as Phase] }))
+            : (page?.items ?? []),
+    state: page?.definition.kind === 'canvas' ? page.items[0] : (local?.value ?? {}),
+    stateRevision: local?.revision ?? null,
     revision: page?.revision,
     preview: !!preview,
     view: preview
@@ -41,6 +60,8 @@ export function AppFrame({ project, html, page, preview, extension }: Props) {
   }, [snapshot])
   const id = page?.id
   const writable = page?.definition.kind === 'canvas'
+  const board = page?.definition.kind === 'board'
+  const listing = page?.definition.kind === 'runs' || page?.definition.kind === 'threads'
   useEffect(() => {
     let active = true,
       pending = false
@@ -55,12 +76,21 @@ export function AppFrame({ project, html, page, preview, extension }: Props) {
         return
       const client = e.ports[0]
       port.current = client
-      client.postMessage({ html, context: latest.current.context })
+      let sample = latest.current.context
+      client.postMessage({ html, context: sample })
       client.onmessage = async ({ data }) => {
         if (!active || !data || typeof data !== 'object') return
         const current = latest.current
         if (typeof data.open === 'string' && current.context.pages.some((p) => p.id === data.open)) {
           current.go('page', data.open)
+          return
+        }
+        if (
+          listing &&
+          typeof data.open === 'string' &&
+          current.context.items.some((r) => (r.thread ?? r.id) === data.open)
+        ) {
+          current.go('thread', data.open)
           return
         }
         if (!Number.isSafeInteger(data.id)) return
@@ -89,17 +119,49 @@ export function AppFrame({ project, html, page, preview, extension }: Props) {
           }
           return
         }
+        if (!preview && !extension && !writable && release && data.operation === 'save') {
+          if (pending || data.stateRevision !== current.context.stateRevision) return reply(false)
+          pending = true
+          try {
+            const ok = !!(await current.execute({
+              type: 'studio.save',
+              project,
+              page: id,
+              release,
+              revision: data.stateRevision,
+              value: data.input,
+            }))
+            setStatus(ok ? '저장됨' : '저장되지 않았습니다.')
+            reply(ok)
+          } finally {
+            pending = false
+          }
+          return
+        }
         if (preview) {
-          if (data.operation === 'save')
-            client.postMessage({ context: { ...current.context, state: data.input } })
-          reply(data.operation === 'save')
+          if (data.operation === 'save') sample = { ...sample, state: data.input }
+          else if (provider === 'boards/tasks' && data.input) {
+            const { item, title, column } = data.input
+            const rows = sample.items as PageContent['items']
+            if (data.operation === 'add')
+              sample = { ...sample, items: [...rows, { id: crypto.randomUUID(), title, column }] }
+            else if (data.operation === 'drop')
+              sample = { ...sample, items: rows.filter((r) => r.id !== item) }
+            else if (data.operation === 'update')
+              sample = { ...sample, items: rows.map((r) => (r.id === item ? { ...r, title, column } : r)) }
+            else return reply(false)
+          } else return reply(false)
+          client.postMessage({ context: sample })
+          reply(true)
           return
         }
         if (
           !id ||
           pending ||
           data.revision !== current.context.revision ||
-          (!extension && (!writable || data.operation !== 'save')) ||
+          (!extension &&
+            !(writable && data.operation === 'save') &&
+            !(board && ['add', 'update', 'drop'].includes(data.operation))) ||
           typeof data.operation !== 'string'
         ) {
           reply(false)
@@ -110,13 +172,21 @@ export function AppFrame({ project, html, page, preview, extension }: Props) {
         let ok = false
         try {
           const input = JSON.parse(JSON.stringify(data.input))
-          ok = !!(await current.execute({
-            type: 'page.apply',
-            id,
-            revision: data.revision,
-            operation: data.operation,
-            input,
-          }))
+          ok =
+            board && data.operation === 'drop'
+              ? !!(await current.execute({
+                  type: 'page.drop',
+                  id,
+                  revision: data.revision,
+                  item: input.item,
+                }))
+              : !!(await current.execute({
+                  type: 'page.apply',
+                  id,
+                  revision: data.revision,
+                  operation: data.operation,
+                  input,
+                }))
         } catch {
           ok = false
         }
@@ -135,7 +205,7 @@ export function AppFrame({ project, html, page, preview, extension }: Props) {
       port.current?.close()
       port.current = null
     }
-  }, [html, id, preview, extension, writable, project])
+  }, [html, id, preview, extension, writable, project, board, listing, release, provider])
   return (
     <div className="canvas-host">
       <iframe

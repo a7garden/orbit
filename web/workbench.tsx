@@ -12,7 +12,7 @@ import {
   matches,
   currentDevice,
 } from './preferences.ts'
-import { MessageSquare, Search, Minimize2, Maximize2, X } from 'lucide-react'
+import { MessageSquare, Search, X } from 'lucide-react'
 import { ErrorNote, Dialog, Icon, useOrbit } from './ui.tsx'
 import { UpdateNotice } from './update.tsx'
 import { WorkspaceTabs, useWindowTabs } from './workspace.tsx'
@@ -119,7 +119,7 @@ export function Workbench({
   windowLabel: string
   children: ReactNode
 }) {
-  const { sheet, state, edit, focus, tool, go } = useOrbit()
+  const { sheet, state, edit, focus, tool, go, page } = useOrbit()
   const tabbed = !!project && thread?.kind === 'project'
   const { tabs } = useWindowTabs()
   const initialSurface = () =>
@@ -133,8 +133,8 @@ export function Workbench({
   const [owner, setOwner] = useState(thread?.id)
   const startTerminal = !tabbed && initial === 'terminal'
   const [choosing, ask] = useState(initial === 'ask')
-  const enabled = !!(thread || project)
-  const home: Tool = thread ? 'info' : 'files'
+  const enabled = !!(thread || project || page === 'group')
+  const home: Tool = thread || page === 'group' || page === 'project' ? 'info' : 'files'
   const [panel, setPanel] = useState<Tool | null>(() =>
     startTerminal ? 'terminal' : !enabled || innerWidth < 1100 || preference('panel') === 'off' ? null : home,
   )
@@ -310,7 +310,7 @@ export function Workbench({
     preference(isTool ? 'toolWidth' : 'width', String(px))
   }
   const dockWidth = Math.max(MIN_DOCK_WIDTH, Math.min(maxDock, isTool ? toolWidth : width))
-  const showAllTabLabels = wide || dockWidth >= 356 || available.length <= 3
+  const showAllTabLabels = wide || dockWidth >= 300 || available.length <= 3
   const dockOpen = enabled && !!panel
 
   const topbarControls = enabled ? (
@@ -320,21 +320,6 @@ export function Workbench({
           <Search />
         </Icon>
       )}
-      {!dockOpen &&
-        actions.map(({ id, title }) => {
-          const Symbol = webHost.get('panel', id).icon
-          const held = retained.includes(id)
-          return (
-            <Icon
-              key={id}
-              label={held ? title + ' (세션 유지 중)' : title}
-              className={'icon' + (held ? ' retained' : '')}
-              onClick={() => select(id)}
-            >
-              <Symbol />
-            </Icon>
-          )
-        })}
       {!dockOpen && (
         <button
           type="button"
@@ -473,41 +458,36 @@ export function Workbench({
                 </>
               )}
               <div className="dock-tabs" role="tablist" aria-label="패널 보기">
-                {available.map(({ id, title: label }) => {
-                  const Symbol = webHost.get('panel', id).icon
-                  const activeTab = panel === id
-                  const shortLabel = shortTabLabels[id] ?? label
-                  const showLabel = activeTab || showAllTabLabels
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      role="tab"
-                      aria-selected={activeTab}
-                      aria-label={label + ' 패널'}
-                      title={label}
-                      className={
-                        'plain dock-tab' +
-                        (activeTab ? ' active' : '') +
-                        (showLabel ? ' labeled' : ' compact-icon') +
-                        (retained.includes(id) && !activeTab ? ' retained' : '')
-                      }
-                      onClick={() => select(id)}
-                    >
-                      <Symbol />
-                      {showLabel && <span>{shortLabel}</span>}
-                    </button>
-                  )
-                })}
+                {available
+                  .filter((p) => p.id !== 'browser' && p.id !== 'terminal')
+                  .map(({ id, title: label }) => {
+                    const Symbol = webHost.get('panel', id).icon
+                    const activeTab = panel === id
+                    const shortLabel = shortTabLabels[id] ?? label
+                    const showLabel = activeTab || showAllTabLabels
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab}
+                        aria-label={label + ' 패널'}
+                        title={label}
+                        className={
+                          'plain dock-tab' +
+                          (activeTab ? ' active' : '') +
+                          (showLabel ? ' labeled' : ' compact-icon') +
+                          (retained.includes(id) && !activeTab ? ' retained' : '')
+                        }
+                        onClick={() => select(id)}
+                      >
+                        <Symbol />
+                        {showLabel && <span>{shortLabel}</span>}
+                      </button>
+                    )
+                  })}
               </div>
               <div className="dock-header-actions">
-                <Icon
-                  className="icon enlarge"
-                  label={wide ? '분할 보기' : '패널 확대'}
-                  onClick={() => expand(!wide)}
-                >
-                  {wide ? <Minimize2 /> : <Maximize2 />}
-                </Icon>
                 <button
                   type="button"
                   className="sidebar-toggle"

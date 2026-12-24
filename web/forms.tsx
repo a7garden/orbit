@@ -6,6 +6,8 @@ import { SearchMessages, Delegate } from './search.tsx'
 import { newAgentSurface } from '../shared/preferences.ts'
 import { openAs, surfaceValue } from './preferences.ts'
 import { RoomForm } from './rooms.tsx'
+import { trail } from '../plugins/projects/groups.ts'
+import { ProjectSettings } from '../plugins/projects/projects.tsx'
 import { ModelDialog, Usage } from './pi-controls.tsx'
 import { useState, type FormEvent } from 'react'
 import { autoIcon } from '../shared/identity.ts'
@@ -139,6 +141,7 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
   })
   const [botName, setBotName] = useState('')
   if (s.kind === 'search') return <SearchMessages thread={s.thread} initial={s.query} />
+  if (s.kind === 'projectSettings') return <ProjectSettings id={s.project} />
   if (s.kind === 'delegate') return <Delegate run={s.run} />
   if (s.kind === 'room') return <RoomForm room={s.room} initial={s.initial} />
   if (s.kind === 'model') return <ModelDialog thread={s.thread} />
@@ -160,7 +163,15 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
   if (s.kind === 'run') return <RunDetail id={s.id} />
   if (s.kind === 'automation') return <AutomationForm sheet={s} />
   const groupOptions = state.groups.map((g) => (
-    <option key={g.id} value={g.id} disabled={s.kind === 'group' && s.group?.id === g.id}>
+    <option
+      key={g.id}
+      value={g.id}
+      disabled={
+        s.kind === 'group' &&
+        !!s.group &&
+        trail(state.groups, g.id).some((parent) => parent.id === s.group?.id)
+      }
+    >
       {g.id}
     </option>
   ))

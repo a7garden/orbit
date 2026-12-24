@@ -111,6 +111,8 @@ export const command = z.discriminatedUnion('type', [
   ...agentCommands,
   z.strictObject({
     type: z.literal('studio.generate'),
+    screen: z.boolean().optional(),
+    parent: z.uuid().optional(),
     request: id,
     project: name,
     thread: id,
@@ -347,6 +349,7 @@ export type View = {
   global: string
   groups: Group[]
   packs: Pack[]
+  appIcons?: Record<string, string>
   studioRevision?: string
   pages?: WorkPage[]
   trash?: (WorkPage & { removed: number })[]

@@ -104,7 +104,7 @@ export function createAPI(
       return c.json({ error: '확장 요청을 확인하세요.' }, 400)
     return c.json({ value: await requestExtension(page, c.req.param('method'), input) })
   })
-  app.get('/api/studio', (c) => c.json(engine.library(c.req.query('project') ?? '')))
+  app.get('/api/studio', (c) => c.json(engine.library(c.req.query('project') ?? '', c.req.query('page'))))
   app.get('/api/studio/:id', (c) => c.json(engine.design(c.req.param('id'))))
   app.post('/api/plugins/preview', bodyLimit({ maxSize: 65536 }), async (c) => {
     if (c.req.header('Content-Type')?.split(';')[0] !== 'application/json')

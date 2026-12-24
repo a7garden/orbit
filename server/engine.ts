@@ -174,8 +174,8 @@ export class Engine {
   drafts(project: string, request?: string) {
     return this.#db.drafts(project, request)
   }
-  library(project: string) {
-    return this.#db.library(project)
+  library(project: string, page?: string) {
+    return this.#db.library(project, page)
   }
   design(id: string) {
     return this.#db.design(id)

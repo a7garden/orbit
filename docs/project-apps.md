@@ -8,13 +8,13 @@ Orbit에서 **앱**은 사용할 수 있는 기능을 등록하고, **작업 페
 
 참조한 배포본은 `@earendil-works/pi-roam@1.11.0`이다. [Apps](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/apps.md)의 App은 전역 UI이며, 프로젝트 같은 장소에서 어느 앱으로 열지 정한다. 장소에 속한 실제 작업물은 Thing이고 View가 이를 표시한다. [Coding](https://github.com/earendil-works/pi/blob/main/apps/roam/plugins/coding/README.md)은 프로젝트 종류와 세션 작업 화면을 등록한다. [Harness](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/harness.md)는 세션 워커에서 Durable을 열고, [Coding tools](https://github.com/earendil-works/pi/blob/main/apps/roam/plugins/tools/README.md)는 위치별 설정에 따라 도구를 제공한다. `pi.coding` 자체가 모델을 구동하는 CLI는 아니다.
 
-Orbit은 이 역할 분리를 참고해 직접 구현했다. `server/project-apps.ts`가 앱과 작업물의 저장·조회, `plugins/work-pages/pages.tsx`가 화면, `server/durable.ts`가 기본 에이전트의 실행과 코딩 도구 등록을 담당한다. Roam 서버나 플러그인 바이너리를 사용하지 않는다. [자유 앱](free-apps.md)은 별도의 샌드박스에서 HTML을 실행한다. 프로젝트 홈과 각 페이지에 서로 다른 화면을 지정할 수 있다. 서버 확장은 호스트 시작 시 별도로 지정한다.
+Orbit은 이 역할 분리를 참고해 직접 구현했다. `server/project-apps.ts`가 앱과 작업물의 저장·조회, `plugins/work-pages/pages.tsx`가 화면, `server/durable.ts`가 기본 에이전트의 실행과 코딩 도구 등록을 담당한다. Roam 서버나 플러그인 바이너리를 사용하지 않는다. [앱](app-platform.md)은 별도의 샌드박스에서 HTML을 실행한다. 프로젝트 홈과 각 페이지에 서로 다른 화면을 지정할 수 있다. 서버 확장은 호스트 시작 시 별도로 지정한다.
 
 ## 앱 등록과 사용
 
 입력 필드와 목록을 직접 정의하려면 [프로젝트 플러그인 SDK](plugin-sdk.md)를 사용한다. 아래 `app install` 방식은 기존 기능을 조합하는 앱용이다. SDK 전용 `records`는 패키지 검토와 버전 검사를 거쳐 설치한다.
 
-별도 설치 없이 `coding`과 `boards`를 사용할 수 있다. 프로젝트 홈의 **앱 추가**에서 유형을 선택한다. [봇이 제안한 앱](plugin-sdk.md#대화에서-앱-제안-받기)은 대화 안에서 미리 볼 수 있다. 프로젝트 이름 `Moonlight`는 예시다. 소스에서는 `orbit` 대신 `npm run --silent cli --`를 쓴다.
+별도 설치 없이 `coding`과 `boards`를 사용할 수 있다. 프로젝트 홈의 **앱 추가**에서 아이콘을 선택하거나 에이전트에게 새 앱을 요청한다. [봇이 제안한 앱](plugin-sdk.md#대화에서-앱-제안-받기)은 대화 안에서 미리 볼 수 있다. 프로젝트 이름 `Moonlight`는 예시다. 소스에서는 `orbit` 대신 `npm run --silent cli --`를 쓴다.
 
 ```sh
 orbit apps Moonlight
@@ -54,15 +54,15 @@ orbit thing apply ID REVISION add --json '{"title":"로그인 확인","column":0
 
 `project.move`는 프로젝트 `id`의 소속 `group`만 변경한다. `null`은 그룹에서 꺼내며 홈 프로젝트는 그룹에 넣을 수 없다. 폴더와 공유 규칙은 유지되고 새 그룹의 지침을 상속한다.
 
-프로젝트 **설정 → 정보와 지침 편집**에서 개별 지침을 저장한다. `project.add`와 `project.edit`의 선택 필드 `instructions`는 최대 12,000자다. 생략하면 유지하고 빈 문자열로 지운다. 전체 → 상위·하위 그룹 → 공유 규칙 다음에 이 프로젝트의 일반 대화와 봇에 적용한다. 원본 폴더나 AGENTS.md를 수정하지 않는다.
+프로젝트 **설정 → 일반 → 정보와 지침 편집**에서 개별 지침을 저장한다. `project.add`와 `project.edit`의 선택 필드 `instructions`는 최대 12,000자다. 생략하면 유지하고 빈 문자열로 지운다. 전체 → 상위·하위 그룹 → 공유 규칙 다음에 이 프로젝트의 일반 대화와 봇에 적용한다. 원본 폴더나 AGENTS.md를 수정하지 않는다.
 
 ## 봇의 작업 페이지 권한
 
-편집 권한이 있는 봇은 `orbit_update({op:"design",name,html})`으로 [검토용 초안](free-apps.md)을 만들 수 있다. 게시와 화면 전환은 페이지 도구로 할 수 없다.
+편집 권한이 있는 봇은 `orbit_update({op:"design",name,html})`으로 [검토용 초안](app-platform.md)을 만들 수 있다. 게시와 화면 전환은 페이지 도구로 할 수 없다.
 
 SDK 앱은 [패키지별 접근 권한](plugin-sdk.md#ai-초안과-권한)으로 프로젝트 권한을 더 좁힐 수 있다.
 
-프로젝트 **설정 → 봇의 앱 접근 권한**에서 바꾼다. 기본값은 **허용 안 함**이다. 프로젝트별 설정이며 해당 프로젝트의 직접 요청을 받는 Durable 봇과 프로젝트 대화에만 적용한다. 기존 SDK 대화, 외부 CLI, 단체방, 자동화, 네이티브 앱 요청, 미리보기에는 이 도구를 제공하지 않는다.
+프로젝트 **설정 → 권한 → 봇의 앱 접근 권한**에서 바꾼다. 기본값은 **허용 안 함**이다. 프로젝트별 설정이며 해당 프로젝트의 직접 요청을 받는 Durable 봇과 프로젝트 대화에만 적용한다. 기존 SDK 대화, 외부 CLI, 단체방, 자동화, 네이티브 앱 요청, 미리보기에는 이 도구를 제공하지 않는다.
 
 | 설정 | 봇이 사용할 수 있는 기능 |
 | --- | --- |

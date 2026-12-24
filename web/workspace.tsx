@@ -45,6 +45,7 @@ import { createPortal } from 'react-dom'
 import { AgentMark, TabChoices } from './tab-choices.tsx'
 import { sessionTabs } from '../shared/session-tabs.ts'
 import { type View } from '../shared/model.ts'
+import { AppIcon } from '../plugins/studio/icons.tsx'
 import { Context, Icon, useOrbit } from './ui.tsx'
 import { ProjectMark } from './marks.tsx'
 import { Body } from './screens.tsx'
@@ -531,6 +532,8 @@ export function WorkspaceTabs({ label, actions }: { label: string; actions: HTML
                   >
                     {t.page === 'project' ? (
                       <ProjectMark project={state.projects.find((p) => p.id === t.id)!} />
+                    ) : t.page === 'page' ? (
+                      <AppIcon icon={state.appIcons?.[t.id] ?? state.pages?.find((p) => p.id === t.id)?.app ?? t.id} />
                     ) : engine ? (
                       <AgentMark engine={engine} />
                     ) : (

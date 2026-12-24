@@ -1,19 +1,10 @@
 import { createContext, useContext, useEffect, useState, type DragEvent, type ReactNode } from 'react'
-import {
-  ChevronRight,
-  ChevronsDownUp,
-  ChevronsUpDown,
-  FolderPlus,
-  House,
-  Layers3,
-  PanelsTopLeft,
-  Rows2,
-  Plus,
-} from 'lucide-react'
+import { ChevronRight, ChevronsDownUp, FolderPlus, House, Layers3, Rows2, Plus } from 'lucide-react'
 import type { Group, Project } from '../../shared/model.ts'
 import { Icon, useOrbit, type Page } from '../../web/ui.tsx'
 import { preference } from '../../web/device.tsx'
 import { useDevice } from '../../web/preferences.ts'
+import { AppIcon } from '../studio/icons.tsx'
 import { ProjectMark } from '../../web/marks.tsx'
 import { windowTargets, projectResume } from '../../shared/layout.ts'
 import { Pane } from '../../web/pane.tsx'
@@ -193,7 +184,13 @@ function ProjectBranch({ project: p }: { project: Project }) {
             </NavItem>
           ))}
           {pages.map((item) => (
-            <NavItem key={item.id} page="page" id={item.id} label={item.name} icon={<PanelsTopLeft />} />
+            <NavItem
+              key={item.id}
+              page="page"
+              id={item.id}
+              label={item.name}
+              icon={<AppIcon icon={state.appIcons?.[item.id] ?? item.app} />}
+            />
           ))}
         </div>
       )}
@@ -293,9 +290,9 @@ export function Projects({ title, all, now }: SectionProps) {
     sessions.set(row.t.project, children)
   }
   const { state, edit } = useOrbit()
-  function expand(all: boolean) {
-    for (const p of state.projects) preference('project:' + p.id, all ? 'open' : 'closed')
-    for (const g of state.groups) preference('group:' + g.id, all ? 'open' : 'closed')
+  function collapse() {
+    for (const p of state.projects) preference('project:' + p.id, 'closed')
+    for (const g of state.groups) preference('group:' + g.id, 'closed')
     window.dispatchEvent(new Event('orbit-tree'))
   }
   const { hidden } = useDevice()
@@ -307,11 +304,8 @@ export function Projects({ title, all, now }: SectionProps) {
       count={visibleCount}
       buttons={
         <>
-          <Icon label="프로젝트 모두 접기" onClick={() => expand(false)}>
+          <Icon label="프로젝트 모두 접기" onClick={collapse}>
             <ChevronsDownUp />
-          </Icon>
-          <Icon label="프로젝트 모두 펼치기" onClick={() => expand(true)}>
-            <ChevronsUpDown />
           </Icon>
           <Icon label="그룹 추가" onClick={() => edit({ kind: 'group' })}>
             <FolderPlus />

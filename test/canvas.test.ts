@@ -37,6 +37,68 @@ function setup(t: TestContext) {
 const project = 'A'
 const name = 'Tracker'
 const html = '<button>Start</button>'
+test('provided and authored apps share editable releases, page creation, scoped state and versions', (t) => {
+  const { db, access, bridge, path } = setup(t)
+  const base = db.library(project).releases.find((d) => d.app === 'boards')!
+  assert.equal(base.action, 'tasks')
+  const page = db.execute({ type: 'page.create', project, app: base.app, action: base.action, name })
+  assert.equal(db.library(project).bindings[page], base.id)
+  access('read')
+  const source = JSON.parse(
+    bridge().invoke({ type: 'page-tool', task: 8, tool: 'orbit_pages', args: { source: page } }),
+  )
+  assert.equal(source.id, base.id)
+  const release = db.execute({
+    type: 'studio.publish',
+    project,
+    name,
+    html: source.html + '<!-- edited -->',
+    parent: base.id,
+  })
+  const entry = db.library('B').releases.find((d) => d.id === release)!
+  assert.notEqual(entry.app, base.app)
+  assert.equal(db.search('B', name, 0).apps.find((a) => a.id === entry.app)?.actions[0].kind, 'board')
+  const other = db.execute({ type: 'page.create', project: 'B', app: entry.app, action: entry.action, name })
+  assert.equal(db.library('B').bindings[other], release)
+  const save = {
+    type: 'studio.save',
+    project: 'B',
+    page: other,
+    release,
+    revision: null,
+    value: { layout: 'tree' },
+  } as const
+  db.execute(save)
+  assert.throws(() => db.execute(save))
+  assert.throws(() => db.execute({ ...save, project: 'A' }))
+  assert.deepEqual(db.library('B', other).local.value, { layout: 'tree' })
+  assert.deepEqual(db.library(project, page).local.value, {})
+  db.execute({
+    type: 'page.apply',
+    id: other,
+    revision: db.page(other).revision,
+    operation: 'add',
+    input: { title: 'A', column: 0 },
+  })
+  const next = db.execute({ type: 'studio.publish', project, name, html, parent: release })
+  const reopened = new Workspace(path)
+  try {
+    assert.equal(reopened.library('B').bindings[other], release)
+    const fresh = reopened.execute({
+      type: 'page.create',
+      project,
+      app: entry.app,
+      action: entry.action,
+      name,
+    })
+    assert.equal(reopened.library(project).bindings[fresh], next)
+    assert.equal(reopened.page(other).items[0].title, 'A')
+    assert.deepEqual(reopened.page(fresh).items, [])
+    assert.equal(reopened.library(project).bindings[page], base.id)
+  } finally {
+    reopened.close()
+  }
+})
 test('frame is isolated and cannot read host data directly', async (t) => {
   const { db, root } = setup(t)
   const host = '127.0.0.1:47821'
@@ -72,7 +134,7 @@ test('design proposal needs approval, is private and idempotent, and cannot load
   const { draft } = JSON.parse(result)
   assert.throws(() => db.design(draft))
   assert.throws(() => db.execute({ type: 'studio.publish', project: 'B', draft, name, html }))
-  assert.equal(db.library(project).releases.length, 0)
+  assert.ok(!db.library(project).releases.some((d) => d.name === name))
   assert.throws(() => editor.invoke({ ...call, task: 2, args: { ...call.args, folder: '/tmp' } }))
   const release = db.execute({ type: 'studio.publish', project, draft, name, html })
   assert.equal(db.library(project).drafts.length, 0)

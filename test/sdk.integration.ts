@@ -216,7 +216,26 @@ test(
       const next = await generate(draft.manifest.id)
       assert.equal(next.manifest.version, 2)
       assert.equal(db.plugins('Moonlight')[0].version, 1)
-      assert.deepEqual(seen, [0, 0])
+      const request = crypto.randomUUID()
+      const complete = once(switches, 'done', { signal: AbortSignal.timeout(24000) })
+      await engine.execute({
+        type: 'studio.generate',
+        screen: true,
+        project: 'Moonlight',
+        thread: target.id,
+        request,
+        prompt: 'Create an app',
+      })
+      await complete
+      const app = db.library('Moonlight').drafts[0]
+      assert.equal(app.name, '목표 기록 예시')
+      assert.equal(app.icon, 'chart')
+      assert.equal(
+        db.library('Moonlight').releases.some((r) => r.id === app.id),
+        false,
+      )
+      assert.equal(db.drafts('Moonlight').length, 2)
+      assert.deepEqual(seen, [0, 0, 0])
     } finally {
       await engine.close()
       db.close()
@@ -495,7 +514,7 @@ test(
       await send('edit')
       assert.match(replies.at(-1)!, /pending/)
       assert.equal(db.library('Test').drafts[0].name, 'Dashboard')
-      assert.equal(db.library('Test').releases.length, 0)
+      assert.ok(!db.library('Test').releases.some((d) => d.name === 'Dashboard'))
       calls.push({
         name: 'orbit_update',
         args: { op: 'item', id: page.id, revision: page.revision, title: 'Login', column: 1 },

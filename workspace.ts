@@ -118,6 +118,7 @@ export class Workspace {
       (bot) => this.#context(bot),
     )
     this.#db.exec(readFileSync(new URL('./server/schema.sql', import.meta.url), 'utf8'))
+    this.#apps.studio.initialize()
     const columns = new Set(this.#all<{ name: string }>('PRAGMA table_info(runs)').map((c) => c.name))
     for (const field of [
       'native_app TEXT',
@@ -468,9 +469,9 @@ export class Workspace {
   hasApp(id: string) {
     return !!this.#db.prepare('SELECT 1 FROM project_apps WHERE id=?').get(id)
   }
-  library(project: string) {
+  library(project: string, page?: string) {
     this.project(project)
-    return this.#apps.studio.library(project)
+    return this.#apps.studio.library(project, page)
   }
   design(id: string) {
     return this.#apps.studio.release(id)
@@ -679,6 +680,7 @@ export class Workspace {
       quota: JSON.parse(this.#setting('quota') ?? 'null') ?? undefined,
       earlier,
       ...this.#rules(),
+      appIcons:this.#apps.studio.icons(),
       studioRevision: this.#setting('studio-revision') ?? undefined,
       pages: this.#apps.pages(),
       trash: this.#apps.trash(),
@@ -855,14 +857,17 @@ export class Workspace {
             operation: c.enabled.join(',') || 'off',
           })
           return c.project
+        case 'studio.save':
         case 'studio.open':
         case 'studio.publish':
         case 'studio.dismiss':
         case 'studio.bind': {
           this.project(c.project)
+          if (c.type === 'studio.save' && c.page && this.#apps.page(c.page).definition.kind === 'canvas')
+            throw new InputError('페이지 저장 작업을 사용하세요.')
           this.#save('studio-revision', randomUUID())
-          return this.#apps.studio.change(c, (name) => {
-            const id = this.#apps.canvas(c.project, name)
+          return this.#apps.studio.change(c, (name, app, action) => {
+            const id = this.#apps.change({ type: 'page.create', project: c.project, name, app, action })
             this.#events.page(id, 'host', '@create', now)
             return id
           })
@@ -1066,6 +1071,8 @@ export class Workspace {
           this.#write('UPDATE threads SET paused=? WHERE id=?', Number(c.paused), c.id)
           return c.id
         case 'studio.generate': {
+          if((c.parent&&!c.screen)||(c.screen&&c.app))throw new InputError('앱 초안의 기준을 확인하세요.')
+          const source=c.screen?'@screen:'+(c.parent??''):c.app??null
           const thread = this.target(c.thread)
           if (thread.project !== c.project || thread.kind === 'room' || thread.archived)
             throw new InputError('같은 프로젝트의 봇 또는 대화를 선택하세요.')
@@ -1073,7 +1080,7 @@ export class Workspace {
             `SELECT r.id FROM isolated_runs i JOIN runs r ON r.id=i.run WHERE i.run=? AND i.project=? AND i.kind='studio' AND i.app IS ? AND r.thread=? AND r.prompt=?`,
             c.request,
             c.project,
-            c.app ?? null,
+            source,
             c.thread,
             c.prompt,
           )
@@ -1084,9 +1091,9 @@ export class Workspace {
           if (c.app && !meta) throw new InputError('설치된 플러그인을 선택하세요.')
           const base = meta ? this.pluginRelease(c.project, meta.id, meta.version) : undefined
           const version = meta ? Number(meta.versions[0].version) + 1 : 1
-          const guide = designGuide(base, version)
+          const guide = c.screen?this.#apps.studio.guide(c.parent):designGuide(base, version)
           this.#enqueue(c.request, c.thread, c.prompt, now, undefined, undefined, {
-            title: '플러그인 초안',
+            title: c.screen?'앱 만들기':'플러그인 초안',
             guide,
             approval: false,
           })
@@ -1094,9 +1101,10 @@ export class Workspace {
             "INSERT INTO isolated_runs(run,project,kind,app,version) VALUES(?,?,'studio',?,?)",
             c.request,
             c.project,
-            c.app ?? null,
+            source,
             version,
           )
+          if(c.screen)this.#save('studio-revision',randomUUID())
           return c.request
         }
         case 'run.delegate': {
@@ -1582,6 +1590,10 @@ export class Workspace {
           'finished:' + id,
           !isolated,
         )
+      if(isolated?.kind==='studio'&&project){
+        if(phase==='done')this.#apps.studio.complete(id,project,result)
+        this.#save('studio-revision',randomUUID())
+      }
       if (isolated?.kind === 'event') this.#write('UPDATE event_effects SET status=? WHERE run=?', phase, id)
     }
     return changed
