@@ -49,6 +49,7 @@ export function WindowTabs({
   const { sheet, state, page, current } = useOrbit()
   const { layout } = useWindowTabs()
   const bot = page === 'thread' && state.threads.some((t) => t.id === current && t.kind === 'staff')
+  const [actions, setActions] = useState<HTMLDivElement | null>(null)
   const drag = useRef<HTMLSpanElement>(null)
   useNativeGrip(drag, gripActive && !sheet)
   return (
@@ -70,8 +71,9 @@ export function WindowTabs({
           aria-hidden
         />
       )}
-      {layout && !bot && <WorkspaceTabs label={label} />}
+      {layout && !bot && <WorkspaceTabs label={label} actions={actions} />}
       <span ref={drag} className="drag-zone" aria-hidden />
+      <div className="window-controls" ref={setActions} />
       {controls && <div className="window-controls">{controls}</div>}
     </header>
   )
@@ -177,7 +179,7 @@ export function Workbench({
   }, [focus])
   useEffect(() => {
     if (!thread || thread.archived || focus || choosing) return
-    if (tool !== 'browser')
+    if (tool !== 'browser' && tool !== 'shell')
       chooseSurface(thread.id, tool === 'terminal' || panel === 'terminal' ? 'terminal' : 'chat')
   }, [thread?.id, thread?.archived, panel, focus, choosing, tool])
 

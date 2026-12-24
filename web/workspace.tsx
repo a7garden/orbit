@@ -12,7 +12,7 @@ import {
   ArrowLeftRight,
   Columns2,
   Rows2,
-  PanelTopClose,
+  Search,
   Plus,
   X,
   MessagesSquare,
@@ -41,7 +41,8 @@ import { askConfirm } from './confirm.ts'
 import { currentDevice, matches } from './preferences.ts'
 import { engineNames, forThread } from '../shared/preferences.ts'
 import { openMenu, type Action } from './context-menu.tsx'
-import { TabChoices } from './tab-choices.tsx'
+import { createPortal } from 'react-dom'
+import { AgentMark, TabChoices } from './tab-choices.tsx'
 import { sessionTabs } from '../shared/session-tabs.ts'
 import { type View } from '../shared/model.ts'
 import { Context, Icon, useOrbit } from './ui.tsx'
@@ -59,6 +60,7 @@ function load(key: string): unknown {
 }
 const symbols = {
   terminal: TerminalSquare,
+  shell: TerminalSquare,
   browser: Globe,
   project: FolderClosed,
   thread: MessagesSquare,
@@ -166,7 +168,7 @@ function Surface({
         }}
       >
         {target.tool ? (
-          webHost.get('panel', target.tool).render({
+          webHost.get('panel', target.tool === 'shell' ? 'terminal' : target.tool).render({
             thread,
             project: root.state.projects.find((p) => p.id === thread?.project),
             select: () => {},
@@ -259,7 +261,7 @@ function useWindowWorkspace(focusSurface: Focus) {
     const from = location.hash
     if (
       currentDevice().confirmClose &&
-      keys.some((key) => targets.get(key)?.tool === 'terminal') &&
+      keys.some((key) => ['shell', 'terminal'].includes(targets.get(key)?.tool ?? '')) &&
       !(await askConfirm('세션과 터미널 탭을 닫을까요? 로컬 셸은 종료되며 에이전트 작업은 계속됩니다.'))
     ) return
     if (location.hash !== from) return
@@ -275,7 +277,7 @@ function useWindowWorkspace(focusSurface: Focus) {
   function dispatch(action: LayoutAction) {
     if (
       action.type === 'close' &&
-      targets.get(action.key)?.tool === 'terminal' &&
+      ['shell', 'terminal'].includes(targets.get(action.key)?.tool ?? '') &&
       currentDevice().confirmClose
     ) {
       const key = action.key
@@ -324,7 +326,7 @@ export function WorkspaceProvider({ children, focusSurface, discardDrafts }: {
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
 }
 
-export function WorkspaceTabs({ label }: { label: string }) {
+export function WorkspaceTabs({ label, actions }: { label: string; actions: HTMLDivElement | null }) {
   const { state, page, current, edit } = useOrbit()
   const {
     tabs: windowTabs,
@@ -387,7 +389,8 @@ export function WorkspaceTabs({ label }: { label: string }) {
   useEffect(() => {
     if (!menu) return
     const close = (e: PointerEvent) => {
-      if (!toolbar.current?.contains(e.target as Node)) show(undefined)
+      if (!toolbar.current?.contains(e.target as Node) && !actions?.contains(e.target as Node))
+        show(undefined)
     }
     const escape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') show(undefined)
@@ -402,7 +405,7 @@ export function WorkspaceTabs({ label }: { label: string }) {
       if (document.activeElement === document.body && button?.isConnected)
         button.focus({ preventScroll: true })
     }
-  }, [menu])
+  }, [menu, actions])
   function change(action: LayoutAction) {
     show(undefined)
     apply(action)
@@ -451,10 +454,13 @@ export function WorkspaceTabs({ label }: { label: string }) {
                 Symbol = symbols[t.tool ?? t.page]
               const thread = t.page === 'thread' && state.threads.find((thread) => thread.id === t.id)
               const engine =
-                thread && thread.kind !== 'room' && !t.tool
-                  ? engineNames[forThread(state, thread).engine]
+                thread && thread.kind !== 'room' && (!t.tool || t.tool === 'terminal')
+                  ? forThread(state, thread).engine
                   : undefined
-              const status = t.page === 'thread' && t.tool !== 'browser' ? statuses.get(t.id) : undefined
+              const status =
+                t.page === 'thread' && t.tool !== 'browser' && t.tool !== 'shell'
+                  ? statuses.get(t.id)
+                  : undefined
               return (
                 <div
                   key={k}
@@ -509,7 +515,12 @@ export function WorkspaceTabs({ label }: { label: string }) {
                   <button
                     className="plain"
                     aria-current={k === here ? 'page' : undefined}
-                    title={[t.project !== t.label ? t.project : null, t.label, engine, status]
+                    title={[
+                      t.project !== t.label ? t.project : null,
+                      t.label,
+                      engine && engineNames[engine],
+                      status,
+                    ]
                       .filter(Boolean)
                       .join(' · ')}
                     onDoubleClick={() => {
@@ -520,6 +531,8 @@ export function WorkspaceTabs({ label }: { label: string }) {
                   >
                     {t.page === 'project' ? (
                       <ProjectMark project={state.projects.find((p) => p.id === t.id)!} />
+                    ) : engine ? (
+                      <AgentMark engine={engine} />
                     ) : (
                       <Symbol />
                     )}
@@ -546,28 +559,100 @@ export function WorkspaceTabs({ label }: { label: string }) {
               <Icon label="작업 탭 열기" aria-expanded={menu === 'open'} onClick={() => open('open')}>
                 <Plus />
               </Icon>
-              {split ? (
-                <Icon label="분할 해제" onClick={() => change({ type: 'join' })}>
-                  <PanelTopClose />
-                </Icon>
-              ) : (
-                <Icon label="작업 영역 분할" disabled={!other} onClick={() => separate('columns')}>
-                  {stacked ? <Rows2 /> : <Columns2 />}
-                </Icon>
-              )}
-              <Icon label="작업 영역 관리" aria-expanded={menu === 'manage'} onClick={() => open('manage')}>
-                <Ellipsis />
-              </Icon>
+              {actions &&
+                createPortal(
+                  <div className="ws-management">
+                    <Icon
+                      label="작업 영역 관리"
+                      aria-expanded={menu === 'manage'}
+                      onClick={() => open('manage')}
+                    >
+                      <Ellipsis />
+                    </Icon>
+                    {menu === 'manage' && (
+                      <div className="ws-pop" role="dialog" aria-label="배치 옵션">
+                        <button
+                          className="plain"
+                          disabled={!order}
+                          onClick={() => change({ type: 'move', key: focus, before: tabs[order - 1] })}
+                        >
+                          탭 왼쪽으로 이동
+                        </button>
+                        <button
+                          className="plain"
+                          disabled={order === tabs.length - 1}
+                          onClick={() =>
+                            change({ type: 'move', key: focus, before: tabs[order + 2] ?? null })
+                          }
+                        >
+                          탭 오른쪽으로 이동
+                        </button>
+                        <button
+                          className="plain"
+                          disabled={!other || width < 690}
+                          onClick={() => separate('columns')}
+                        >
+                          <Columns2 />
+                          좌우 분할
+                        </button>
+                        <button className="plain" disabled={!other} onClick={() => separate('rows')}>
+                          <Rows2 />
+                          상하 분할
+                        </button>
+                        {split && (
+                          <button className="plain" onClick={() => change({ type: 'join' })}>
+                            분할 해제
+                          </button>
+                        )}
+                        {split && (
+                          <button className="plain" onClick={() => change({ type: 'swap' })}>
+                            <ArrowLeftRight />
+                            위치 교환
+                          </button>
+                        )}
+                        <button className="plain" onClick={() => change({ type: 'reset' })}>
+                          이 프로젝트에서 현재 탭만 남기기
+                        </button>
+                      </div>
+                    )}
+                  </div>,
+                  actions,
+                )}
               {menu === 'open' && (
-                <div className="ws-pop" role="dialog" aria-label="작업 탭 선택">
-                  <input
-                    type="search"
-                    autoFocus
-                    value={query}
-                    placeholder="탭, 에이전트, 터미널, 브라우저 검색"
-                    aria-label="작업 탭 검색"
-                    onChange={(e) => search(e.target.value)}
-                  />
+                <div
+                  className="ws-pop ws-create"
+                  role="dialog"
+                  aria-label="작업 탭 선택"
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || !['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key))
+                      return
+                    const list = Array.from(
+                      e.currentTarget.querySelectorAll<HTMLElement>('input,button.plain:not(:disabled)'),
+                    )
+                    const index = list.indexOf(e.target as HTMLElement)
+                    if (index < 0) return
+                    if (e.key === 'Enter') {
+                      if (index === 0) {
+                        e.preventDefault()
+                        list[1]?.click()
+                      }
+                      return
+                    }
+                    e.preventDefault()
+                    list[(index + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus()
+                  }}
+                >
+                  <label className="ws-filter">
+                    <Search />
+                    <input
+                      type="search"
+                      autoFocus
+                      value={query}
+                      placeholder="에이전트, 도구, 탭 검색"
+                      aria-label="작업 탭 검색"
+                      onChange={(e) => search(e.target.value)}
+                    />
+                  </label>
                   {project && (
                     <TabChoices
                       project={project}
@@ -576,6 +661,7 @@ export function WorkspaceTabs({ label }: { label: string }) {
                       close={() => show(undefined)}
                     />
                   )}
+                  <div className="ws-section ws-existing">탭 전환</div>
                   {[...available.values()]
                     .filter(
                       (t) =>
@@ -585,10 +671,14 @@ export function WorkspaceTabs({ label }: { label: string }) {
                     .map((t) => {
                       const k = address(t),
                         Symbol = symbols[t.tool ?? t.page]
+                      const thread =
+                        t.page === 'thread' &&
+                        (!t.tool || t.tool === 'terminal') &&
+                        state.threads.find((row) => row.id === t.id && row.kind !== 'room')
                       return (
                         <div className="ws-pick" key={k}>
                           <button className="plain" onClick={() => change({ type: 'open', key: k })}>
-                            <Symbol />
+                            {thread ? <AgentMark engine={forThread(state, thread).engine} /> : <Symbol />}
                             <span className="truncate">{t.label}</span>
                           </button>
                           {k !== focus && (
@@ -602,45 +692,9 @@ export function WorkspaceTabs({ label }: { label: string }) {
                         </div>
                       )
                     })}
-                </div>
-              )}
-              {menu === 'manage' && (
-                <div className="ws-pop" role="dialog" aria-label="배치 옵션">
-                  <button
-                    className="plain"
-                    disabled={!order}
-                    onClick={() => change({ type: 'move', key: focus, before: tabs[order - 1] })}
-                  >
-                    탭 왼쪽으로 이동
-                  </button>
-                  <button
-                    className="plain"
-                    disabled={order === tabs.length - 1}
-                    onClick={() => change({ type: 'move', key: focus, before: tabs[order + 2] ?? null })}
-                  >
-                    탭 오른쪽으로 이동
-                  </button>
-                  <button
-                    className="plain"
-                    disabled={!other || width < 690}
-                    onClick={() => separate('columns')}
-                  >
-                    <Columns2 />
-                    좌우 분할
-                  </button>
-                  <button className="plain" disabled={!other} onClick={() => separate('rows')}>
-                    <Rows2 />
-                    상하 분할
-                  </button>
-                  {split && (
-                    <button className="plain" onClick={() => change({ type: 'swap' })}>
-                      <ArrowLeftRight />
-                      위치 교환
-                    </button>
-                  )}
-                  <button className="plain" onClick={() => change({ type: 'reset' })}>
-                    이 프로젝트에서 현재 탭만 남기기
-                  </button>
+                  <span className="ws-no-results" role="status">
+                    검색 결과가 없습니다.
+                  </span>
                 </div>
               )}
             </>

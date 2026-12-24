@@ -11,25 +11,63 @@ import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 
 import { currentDevice } from '../../web/preferences.ts'
-import { consumeShell, wantsShell } from '../../web/preferences.ts'
+import { consumeShell, wantsShell, requestedShellTab, clearShellTab } from '../../web/preferences.ts'
 import { savedTerminal, fontStack } from '../../web/terminal-settings.tsx'
-export default function Console({ id, close }: { id: string; close?: () => void }) {
+type Props = { id: string; close?: () => void }
+export default function Console(props: Props) {
+  const { tool } = useOrbit()
+  return tool === 'shell' ? <ShellTab {...props} /> : <ConnectedConsole {...props} />
+}
+function ShellTab({ id, close }: Props) {
+  const { state, go } = useOrbit()
+  const thread = state.threads.find((t) => t.id === id)
+  const allowed =
+    thread?.kind === 'project' &&
+    forThread(state, thread).tools.includes('bash') &&
+    state.tools?.localShell &&
+    location.hostname === '127.0.0.1'
+  const [active, start] = useState(() => requestedShellTab(id))
+  useEffect(() => {
+    function open() {
+      if (!requestedShellTab(id)) return
+      clearShellTab(id)
+      start(true)
+    }
+    open()
+    window.addEventListener('orbit-shell-tab', open)
+    return () => window.removeEventListener('orbit-shell-tab', open)
+  }, [id])
+  if (!allowed || !active)
+    return (
+      <div className="empty">
+        {allowed ? (
+          <button onClick={() => start(true)}>로컬 셸 열기</button>
+        ) : (
+          <button onClick={() => go('settings', 'terminal')}>로컬 셸 권한 확인</button>
+        )}
+      </div>
+    )
+  return <ConnectedConsole id={id} close={close} shellOnly />
+}
+function ConnectedConsole({ id, close, shellOnly = false }: Props & { shellOnly?: boolean }) {
   const element = useRef<HTMLDivElement>(null)
   const { state } = useOrbit()
   const thread = state.threads.find((t) => t.id === id)
-  const enabled = !!(
-    state.tools?.localShell &&
-    location.hostname === '127.0.0.1' &&
-    thread &&
-    thread.kind !== 'room' &&
-    forThread(state, thread).tools.includes('bash')
-  )
+  const enabled =
+    !shellOnly &&
+    !!(
+      state.tools?.localShell &&
+      location.hostname === '127.0.0.1' &&
+      thread &&
+      thread.kind !== 'room' &&
+      forThread(state, thread).tools.includes('bash')
+    )
   const [local, selectShell] = useState<string | undefined>(() =>
     enabled && wantsShell(id) ? id : undefined,
   )
   useEffect(() => {
     function open() {
-      if (!wantsShell(id)) return
+      if (shellOnly || !wantsShell(id)) return
       consumeShell(id)
       if (enabled) selectShell(id)
     }
@@ -37,7 +75,7 @@ export default function Console({ id, close }: { id: string; close?: () => void 
     window.addEventListener('orbit-terminal-open', open)
     return () => window.removeEventListener('orbit-terminal-open', open)
   }, [id, enabled])
-  const shell = enabled && local === id
+  const shell = shellOnly || (enabled && local === id)
   const [closed, end] = useState('')
   const [note, say] = useState('')
   const [searching, show] = useState(false)

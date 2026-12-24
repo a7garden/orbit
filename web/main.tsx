@@ -31,6 +31,7 @@ import { watchEdges } from './scrollbars.ts'
 import { ProviderUsage } from './provider-usage.tsx'
 import { RailLists } from './rail.tsx'
 
+import { newAgentSurface } from '../shared/preferences.ts'
 import type { ToolTab } from '../shared/layout.ts'
 function route() {
   const [p, key, focus] = location.hash.slice(1).split('/')
@@ -39,7 +40,9 @@ function route() {
       return {
         page: p as Page,
         tool:
-          p === 'thread' && (focus === 'terminal' || focus === 'browser') ? (focus as ToolTab) : undefined,
+          p === 'thread' && (focus === 'terminal' || focus === 'browser' || focus === 'shell')
+            ? (focus as ToolTab)
+            : undefined,
         current: key ? decodeURIComponent(key) : undefined,
         focus: p === 'thread' && /^[a-f0-9-]{36}$/.test(focus) ? focus : undefined,
       }
@@ -557,10 +560,7 @@ function App() {
     if (s?.kind === 'session' && s.project && !s.configure) {
       const project = s.project
       const surface =
-        s.surface ??
-        state?.projects.find((p) => p.id === project)?.policy?.surface ??
-        state?.policy?.surface ??
-        'chat'
+        s.surface ?? newAgentSurface(state?.policy, state?.projects.find((p) => p.id === project)?.policy)
       const from = location.hash
       setSheet(null)
       void execute({ type: 'project.session', project }).then((id) => {

@@ -6,7 +6,14 @@ import { EngineFields } from '../../web/engines.tsx'
 import { useOrbit } from '../../web/ui.tsx'
 import { AgentPreferences, usePi } from '../../web/pi-controls.tsx'
 import { active, codingTools, type CodingTool, type Thread } from '../../shared/model.ts'
-import { forThread, type HostPolicy, type Override, type Surface } from '../../shared/preferences.ts'
+import {
+  engines,
+  engineNames,
+  forThread,
+  type HostPolicy,
+  type Override,
+  type Surface,
+} from '../../shared/preferences.ts'
 import { chooseSurface } from '../../web/preferences.ts'
 import { ProjectTools } from '../work-pages/pages.tsx'
 import { Access } from '../../web/device.tsx'
@@ -336,6 +343,7 @@ function ModelChoice({
 }
 
 export function Sessions() {
+  const { state } = useOrbit()
   const { policy, busy, save } = useHost()
   return (
     <>
@@ -350,13 +358,35 @@ export function Sessions() {
 
       <Group title="세션 열기 및 창 보호">
         <Segmented
-          title="새 세션 열기"
-          hint="새 세션을 만들 때 다른 방식을 직접 지정할 수도 있습니다."
+          title="에이전트 열기 방식"
+          hint="터미널은 같은 대화를 명령줄에서 엽니다. 일반 셸은 새 탭 메뉴의 터미널로 여세요."
           value={policy.surface}
           options={surfaces}
           disabled={busy}
           change={(v) => void save({ surface: v as Surface })}
         />
+        <details className="settings-card-pad">
+          <summary>에이전트별로 선택</summary>
+          {engines.options
+            .filter(
+              (id) => id === 'orbit' || state.tools?.engines?.includes(id) || policy.agentSurfaces?.[id],
+            )
+            .map((id) => (
+              <Choice
+                key={id}
+                title={engineNames[id]}
+                disabled={busy}
+                value={policy.agentSurfaces?.[id] ?? ''}
+                options={[['', '기본값 · ' + (policy.surface === 'chat' ? '채팅' : '터미널')], ...surfaces]}
+                change={(v) => {
+                  const agentSurfaces = { ...policy.agentSurfaces }
+                  if (v) agentSurfaces[id] = v as Surface
+                  else delete agentSurfaces[id]
+                  void save({ agentSurfaces })
+                }}
+              />
+            ))}
+        </details>
         <Choice
           title="기존 세션 다시 열기"
           value={policy.reopen}

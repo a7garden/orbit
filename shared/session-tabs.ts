@@ -2,7 +2,9 @@ import type { View } from './model.ts'
 
 export function sessionTabs(tabs: readonly string[], id: string) {
   const key = 'thread/' + id
-  return tabs.filter((k) => k === key || k === key + '/terminal' || k === key + '/browser')
+  return tabs.filter(
+    (k) => k === key || k === key + '/terminal' || k === key + '/shell' || k === key + '/browser',
+  )
 }
 
 // Empty threads back model selection and tool panels, but are not conversation history.

@@ -210,6 +210,17 @@ export function lastSurface(id: string) {
   }
 }
 // Only a deliberate terminal open may use the preferred shell. Never restore from a URL or saved layout.
+let shellTab: string | undefined
+export function requestShellTab(id: string) {
+  shellTab = id
+  window.dispatchEvent(new Event('orbit-shell-tab'))
+}
+export function requestedShellTab(id: string) {
+  return shellTab === id
+}
+export function clearShellTab(id: string) {
+  if (shellTab === id) shellTab = undefined
+}
 let requestedShell: string | undefined
 export function requestTerminal(id: string) {
   if (!device.shellDefault) return
@@ -224,7 +235,7 @@ export function consumeShell(id: string) {
 }
 const oneTime = new Map<string, Surface>()
 export function openAs(id: string, surface: Surface) {
-  if (surface === 'terminal') requestTerminal(id)
+  // Agent terminals always use the conversation client, even when local shells are enabled.
   oneTime.set(id, surface)
 }
 export function requestedSurface(id: string) {

@@ -38,7 +38,10 @@ test('browser, terminal and chat retain independent keys but share only their ow
   const chat = 'thread/' + thread,
     terminal = chat + '/terminal',
     browser = chat + '/browser'
-  const original = windowLayout([chat, terminal, browser], targets, chat, null).layout!
+  const shell = chat + '/shell'
+  assert.equal(targets.get(shell)?.tool, 'shell')
+  assert.equal(targets.get(shell)?.project, targets.get(terminal)?.project)
+  const original = windowLayout([chat, terminal, browser, shell], targets, chat, null).layout!
   for (const [x, y, edge, axis, visible] of [
     [0.05, 0.5, 'left', 'columns', [browser, chat]],
     [0.95, 0.5, 'right', 'columns', [chat, browser]],

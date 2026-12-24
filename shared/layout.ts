@@ -1,6 +1,6 @@
 import type { View } from './model.ts'
 
-export type ToolTab = 'browser' | 'terminal'
+export type ToolTab = 'browser' | 'terminal' | 'shell'
 export type Destination = { tool?: ToolTab; page: 'project' | 'page' | 'thread'; id: string; label: string }
 export type Layout = {
   tabs: string[]
@@ -40,7 +40,8 @@ export function windowTargets(state: View) {
       const destination = { page: 'thread' as const, id: t.id, label: t.name, project: t.project ?? '' }
       add(destination)
       if (t.kind === 'project' && t.project) {
-        add({ ...destination, tool: 'terminal', label: '터미널 · ' + t.name })
+        add({ ...destination, tool: 'terminal', label: '대화 터미널 · ' + t.name })
+        add({ ...destination, tool: 'shell', label: '터미널 · ' + t.name })
         add({ ...destination, tool: 'browser', label: '브라우저 · ' + t.name })
       }
     }

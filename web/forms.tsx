@@ -3,6 +3,7 @@ import { askConfirm } from './confirm.ts'
 import { EngineFields, type Selection } from './engines.tsx'
 import { forThread } from '../shared/preferences.ts'
 import { SearchMessages, Delegate } from './search.tsx'
+import { newAgentSurface } from '../shared/preferences.ts'
 import { openAs, surfaceValue } from './preferences.ts'
 import { RoomForm } from './rooms.tsx'
 import { ModelDialog, Usage } from './pi-controls.tsx'
@@ -427,7 +428,7 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
     const surface = surfaceValue(field(data, 'surface'))
     if (s.kind === 'session') {
       const project = state.projects.find((p) => p.id === (s.project || field(data, 'project')))
-      openAs(id, surface ?? project?.policy?.surface ?? state.policy?.surface ?? 'chat')
+      openAs(id, surface ?? newAgentSurface(state.policy, project?.policy))
     }
     if (s.kind === 'staff' && s.inviteToRoom) edit({ kind: 'room', initial: [s.inviteToRoom, id] })
     else if (s.kind === 'session' || s.kind === 'staff') go('thread', id)

@@ -144,9 +144,111 @@
 .ws-tools:empty {
   display: none;
 }
-.ws-pop input {
+.ws-management {
+  position: relative;
+}
+.ws-management .ws-pop {
+  width: min(230px, calc(100vw - 32px));
+}
+.ws-create {
+  width: min(322px, calc(100vw - 32px));
+  max-height: min(65vh, 520px);
+  gap: 1px;
+}
+.ws-create .plain {
+  min-height: 32px;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+.ws-create .ws-tools .plain,
+.ws-create .ws-pick .plain {
+  flex: 1;
+}
+.ws-create .plain:focus-visible {
+  background: var(--hover);
+  outline-offset: -2px;
+}
+.ws-filter {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 0 9px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+  color: var(--muted);
+}
+.ws-filter svg {
+  width: 15px;
+  flex: none;
+}
+.ws-filter input[type='search'] {
   font-size: 13px;
-  margin-bottom: 6px;
+  padding: 8px 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  min-width: 0;
+  width: 100%;
+}
+.ws-filter:focus-within {
+  color: var(--ink);
+}
+.ws-section,
+.ws-no-results,
+.ws-create small {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.ws-section,
+.ws-no-results {
+  padding: 6px 9px;
+}
+.ws-existing {
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+  padding-top: 9px;
+}
+.ws-existing:not(:has(~ .ws-pick)),
+.ws-create:has(button) .ws-no-results {
+  display: none;
+}
+.ws-create small {
+  margin-left: auto;
+}
+.agent-mark {
+  display: block;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+}
+.ws-create .agent-mark {
+  width: 17px;
+  height: 17px;
+}
+.ws-create .ws-pick .icon {
+  opacity: 0;
+  pointer-events: none;
+}
+.ws-pick:hover .icon,
+.ws-pick:focus-within .icon {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .ws-create .ws-pick .icon {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (min-width: 761px) {
+  .ws-create {
+    right: auto;
+    left: max(0px, calc(100% - 322px));
+  }
 }
 .ws-grid {
   display: grid;

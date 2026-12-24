@@ -9,7 +9,7 @@ import { once } from 'node:events'
 import { Workspace } from '../workspace.ts'
 import { command } from '../shared/model.ts'
 import { windowThreads, sessionTabs } from '../shared/session-tabs.ts'
-import { openingSurface, defaults, forThread } from '../shared/preferences.ts'
+import { newAgentSurface, openingSurface, defaults, forThread } from '../shared/preferences.ts'
 import type { AgentRuntime } from '../server/runtime.ts'
 import { Engine } from '../server/engine.ts'
 import { createAPI } from '../server/api.ts'
@@ -89,7 +89,7 @@ test('only this window sees an unsent session; the first send makes it discovera
   send()
   assert.ok(visible().includes(id))
   const key = 'thread/' + id
-  const related = [key, key + '/browser', key + '/terminal']
+  const related = [key, key + '/browser', key + '/terminal', key + '/shell']
   assert.deepEqual(sessionTabs(['page/' + id, ...related, key + '2'], id), related)
 })
 test('partial host policy changes persist, validate strictly and cannot reset unrelated values', (t) => {
@@ -120,6 +120,24 @@ test('partial host policy changes persist, validate strictly and cannot reset un
     second.close()
   }
 })
+test('agent launch preference follows the selected engine, with explicit project overrides first', (t) => {
+  const { db } = setup(t)
+  const save = (agentSurfaces: unknown) =>
+    db.execute(command.parse({ type: 'preferences.host', patch: { agentSurfaces } }))
+  save({ codex: 'terminal' })
+  const id = db.execute({ type: 'project.session', project: 'P', engine: 'codex' })
+  const view = db.view('pi')
+  const thread = view.threads.find((row) => row.id === id)!
+  assert.equal(newAgentSurface(view.policy, undefined, 'claude'), 'chat')
+  assert.equal(newAgentSurface(view.policy, { engine: 'codex' }), 'terminal')
+  assert.equal(newAgentSurface(view.policy, { surface: 'chat' }, 'codex'), 'chat')
+  assert.equal(forThread(view, thread).surface, 'terminal')
+  assert.throws(() => save({ codex: 'shell' }))
+  assert.throws(() => save({ unknown: 'chat' }))
+  save({})
+  assert.equal(forThread(db.view('pi'), thread).surface, 'chat')
+})
+
 test('opening precedence: explicit, previous if enabled, thread, project, host; archive never opens a terminal', (t) => {
   const { db, a, external } = setup(t)
   db.execute({ type: 'preferences.host', patch: { surface: 'terminal' } })

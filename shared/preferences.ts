@@ -31,6 +31,7 @@ export const hostPolicy = z.strictObject({
   computer: computer.optional(),
   onboarded: z.boolean().optional(),
   surface: surface,
+  agentSurfaces: z.partialRecord(engines, surface).optional(),
   reopen: z.enum(['last', 'default', 'ask']),
   model: modelKey.nullable(),
   tools: tools,
@@ -96,6 +97,14 @@ export const policyCommands = [
   }),
 ] as const
 
+export function newAgentSurface(
+  host: HostPolicy = defaults,
+  project?: Override,
+  engine = project?.engine ?? host.engine ?? 'orbit',
+): Surface {
+  return project?.surface ?? host.agentSurfaces?.[engine] ?? host.surface
+}
+
 export function resolvePolicy(
   host: HostPolicy,
   project?: Override,
@@ -106,7 +115,9 @@ export function resolvePolicy(
   return {
     engine: thread?.engine ?? project?.engine ?? host.engine ?? 'orbit',
     computer: thread?.computer ?? project?.computer ?? host.computer ?? 'cua',
-    surface: thread?.surface ?? project?.surface ?? host.surface,
+    surface:
+      thread?.surface ??
+      newAgentSurface(host, project, thread?.engine ?? project?.engine ?? host.engine ?? 'orbit'),
     model: thread?.model ?? project?.model ?? host.model,
     tools: host.tools.filter((t) =>
       [projectTools, project?.tools, thread?.tools].every((list) => !list || list.includes(t)),

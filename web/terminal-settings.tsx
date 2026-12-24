@@ -63,7 +63,7 @@ export function TerminalImports({ preview }: { preview?: (s: TerminalPreview) =>
   const keys = Object.keys(data.herdr) as PaneCommand[]
   const active = device.shellDefault && data.shell !== 'off'
   const canShell = data.shell !== 'unavailable'
-  if (!preview && !data.styles.length && !keys.length && !data.prompt && !active) return null
+  if (!preview && !data.styles.length && !keys.length && !canShell) return null
   function apply(s: TerminalPreview) {
     if (preview) return preview(s)
     const json = JSON.stringify(terminalStyle.parse({ ...savedTerminal(), ...s.style }))
@@ -128,11 +128,11 @@ export function TerminalImports({ preview }: { preview?: (s: TerminalPreview) =>
           </button>
         </div>
       ))}
-      {canShell && (preview || data.prompt || active) && (
+      {canShell && (
         <div>
           <span>
-            {data.prompt ? data.prompt + ' 프롬프트 감지됨' : '로컬 셸'}
-            <small>{active ? '새 터미널의 기본값' : '새 터미널에서 셸 프로필 사용'}</small>
+            로컬 셸{data.prompt ? ' · ' + data.prompt : ''}
+            <small>{active ? '대화 도구의 기본 터미널' : '터미널에서 이 컴퓨터의 셸 프로필 사용'}</small>
           </span>
           <button type="button" disabled={busy} className="btn-sm" onClick={() => void toggle(data.shell)}>
             {active ? '사용 중지' : '사용하기'}
