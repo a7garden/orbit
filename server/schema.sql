@@ -45,6 +45,19 @@ CREATE TABLE IF NOT EXISTS studio_versions (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, html TEXT NOT NULL,
   parent TEXT REFERENCES studio_versions(id), draft TEXT REFERENCES projects(id), created INTEGER NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS studio_archived (
+  app TEXT NOT NULL, action TEXT NOT NULL, token TEXT NOT NULL, PRIMARY KEY(app,action)
+) STRICT;
+CREATE TABLE IF NOT EXISTS studio_checks (
+  draft TEXT PRIMARY KEY REFERENCES studio_versions(id) ON DELETE CASCADE,
+  run TEXT UNIQUE, report TEXT, repair TEXT
+) STRICT;
+CREATE TABLE IF NOT EXISTS studio_channels (
+  source TEXT PRIMARY KEY, catalog TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS studio_sources (
+  id TEXT PRIMARY KEY REFERENCES studio_versions(id) ON DELETE CASCADE, source TEXT NOT NULL, version TEXT NOT NULL
+) STRICT;
 CREATE TABLE IF NOT EXISTS studio_features (
   id TEXT PRIMARY KEY REFERENCES studio_versions(id) ON DELETE CASCADE, spec TEXT NOT NULL
 ) STRICT;

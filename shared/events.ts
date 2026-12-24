@@ -30,6 +30,7 @@ export const rule = z
     thread: id.optional(),
     when: z.strictObject({ field, equals: scalar }).optional(),
     effect: z.discriminatedUnion('type', [
+      z.strictObject({ type: z.literal('plugin'), page: id, method: appKey, release: id }),
       z.strictObject({
         type: z.literal('bot'),
         thread: id,

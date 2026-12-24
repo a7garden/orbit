@@ -12,6 +12,7 @@
     },
     {
       "id": "record",
+      "background": true,
       "description": "한 건 기록하고 누적값 반환",
       "body": "store.count=(store.count??0)+1; return store.count",
       "agent": true

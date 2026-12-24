@@ -27,9 +27,18 @@ export const frameDocument = `<!doctype html><meta charset="utf-8"><script>
      pending.set(id,{resolve,reject});
    });
  }
- const orbit={ask:prompt=>apply('ask',prompt,'agent'),apply:(operation,input)=>apply(operation,input),request:(method,input)=>apply(method,input,true),save:value=>apply('save',value),open:id=>port.postMessage({open:id})};
+ let peers=[];
+ const watchers=new Set();
+ const presence={
+   watch(fn){watchers.add(fn);port.postMessage({live:'watch'});fn(peers);return ()=>watchers.delete(fn)},
+   set(value){port.postMessage({live:'set',value})}
+ };
+ const orbit={presence,ask:prompt=>apply('ask',prompt,'agent'),apply:(operation,input)=>apply(operation,input),request:(method,input)=>apply(method,input,true),save:value=>apply('save',value),open:id=>port.postMessage({open:id})};
  port.onmessage = ({data})=>{
-   if(data.reply){
+   if(data.peers){
+     peers=data.peers;
+     for(const fn of watchers)fn(peers);
+   } else if(data.reply){
      const p=pending.get(data.reply);
      pending.delete(data.reply);
      if(p) data.ok?p.resolve(data.value):p.reject(Error('요청을 처리하지 못했거나 취소했습니다.'));
@@ -38,6 +47,9 @@ export const frameDocument = `<!doctype html><meta charset="utf-8"><script>
      if(typeof data.html==='string'){
        document.open();
        window.orbit=orbit;
+       const log=value=>port.postMessage({live:'error',value:String(value).slice(0,400)});
+       addEventListener('error',e=>log(e.message||'리소스 로드 실패'));
+       addEventListener('unhandledrejection',e=>log(e.reason));
        document.write(data.html);
        document.close();
      } else dispatchEvent(new Event('orbitchange'));

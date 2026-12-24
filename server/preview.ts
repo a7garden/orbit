@@ -37,6 +37,15 @@ export async function makePreview(
           settings: { unit: '건' },
           initial: { n: 0 },
         })
+      } else if (
+        text.includes('[orbit · App Studio]') &&
+        prompt.includes('[test:repair]') &&
+        !text.includes('Fix the failures in the following draft.')
+      ) {
+        reply = JSON.stringify({
+          name: '오류 예시',
+          html: '<button onclick="missingHandler()">검사</button>',
+        })
       } else if (text.includes('[orbit · App Studio]')) {
         reply = JSON.stringify({
           name: '목표 기록 예시',

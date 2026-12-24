@@ -9,6 +9,7 @@
   "scripts": {
     "test": "node --test test/*.test.ts",
     "plugins": "node scripts/plugins.mjs",
+    "app": "node scripts/orbit-app.mjs",
     "check": "node scripts/plugins.mjs --check && tsc --noEmit",
     "format": "prettier --write workspace.ts 'server/**/*.ts' 'shared/**/*.ts' 'web/**/*.{tsx,css}' 'test/*.ts' 'plugins/*/*.{ts,tsx,json}' '!plugins/generated/**' scripts/plugins.mjs",
     "build": "node scripts/plugins.mjs --check && vite build",

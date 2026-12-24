@@ -9,6 +9,7 @@ import { builtins } from '../server/thing-host.ts'
 import { installExtension } from '../server/extensions.ts'
 import { createAPI } from '../server/api.ts'
 import { Engine } from '../server/engine.ts'
+import { fetchPackage, fetchChannel, packageURL } from '../server/app-sources.ts'
 
 function setup(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'orbit-canvas-'))
@@ -37,6 +38,199 @@ function setup(t: TestContext) {
 const project = 'A'
 const name = 'Tracker'
 const html = '<button>Start</button>'
+test('removal, catalog retirement and destructive purge are independent and preserve unrelated copies', (t) => {
+  const { db, path } = setup(t)
+  const release = db.execute({ type: 'studio.publish', project, name, html })
+  const copy = db.execute({ type: 'studio.publish', project, name, html, parent: release, copy: true })
+  const page = db.execute({ type: 'studio.open', project, name, release })
+  const other = db.execute({ type: 'studio.open', project: 'B', name, release })
+  db.execute({
+    type: 'page.apply',
+    id: page,
+    revision: db.page(page).revision,
+    operation: 'save',
+    input: { n: 7 },
+  })
+  const trash = (id: string) => {
+    db.execute({ type: 'page.remove', id, revision: db.page(id).revision })
+    const r = db.view('preview').trash!.find((r) => r.id === id)!
+    return { id, revision: r.revision }
+  }
+  const first = trash(page)
+  db.execute({ type: 'studio.archive', project, release })
+  const token = db.library('B').archived[0].token
+  assert.equal(db.page(other).name, name)
+  const purge = { type: 'studio.purge', project, token, release } as const
+  assert.throws(() => db.execute(purge))
+  db.execute({ type: 'studio.restore', project, token, release })
+  assert.deepEqual(db.library(project).archived, [])
+  db.execute({ type: 'trash.restore', ...first })
+  assert.deepEqual(db.page(page).items, [{ n: 7 }])
+  assert.throws(() => db.execute({ type: 'trash.purge', ...first }))
+  db.execute({ type: 'trash.purge', ...trash(page) })
+  const last = trash(other)
+  db.execute({ type: 'studio.archive', project, release })
+  const next = db.library(project).archived[0].token
+  assert.throws(() => db.execute({ ...purge, token: next }), /휴지통/)
+  db.execute({ type: 'trash.purge', ...last })
+  assert.throws(() => db.execute(purge))
+  db.execute({ ...purge, token: next })
+  const fresh = new Workspace(path)
+  try {
+    assert.throws(() => fresh.design(release))
+    assert.equal(fresh.design(copy).html, html)
+    const provided = fresh.library(project).releases.find((r) => r.app === 'boards')!
+    fresh.execute({ type: 'studio.archive', project, release: provided.id })
+    assert.throws(
+      () =>
+        fresh.execute({ ...purge, release: provided.id, token: fresh.library(project).archived[0].token }),
+      /제공 앱/,
+    )
+  } finally {
+    fresh.close()
+  }
+})
+test('a reviewed remote update is a new version, not an implicit switch, and package hooks never run', async (t) => {
+  const { db } = setup(t)
+  const source = 'github:studio/sample#main'
+  assert.equal(packageURL(source), 'https://raw.githubusercontent.com/studio/sample/main/orbit.json')
+  assert.equal(
+    packageURL('npm:@studio/tracker@2.3.1'),
+    'https://cdn.jsdelivr.net/npm/@studio/tracker@2.3.1/orbit.json',
+  )
+  for (const bad of [
+    'https://localhost/',
+    'github:org/../config',
+    'npm:../private',
+    'npm:x?token=1',
+    'npm:@org/p@next',
+  ])
+    assert.throws(() => packageURL(bad))
+  const raw = { sdk: 'orbit-app/1', name, html, dependencies: ['chart.js@4.4.3/dist/chart.umd.js'] }
+  const mock = (value: unknown) => async (_url: unknown, init?: RequestInit) => {
+    assert.equal(init?.redirect, 'error')
+    return Response.json(value)
+  }
+  const catalog = await fetchChannel(
+    source,
+    mock({ sdk: 'orbit-catalog/1', name: 'Example', apps: [{ source, name, description: 'Example app' }] }),
+  )
+  db.execute({ type: 'studio.channel', project, source, catalog })
+  assert.deepEqual(db.library('B').channels[source], catalog)
+  assert.throws(() => db.design(source))
+  await assert.rejects(
+    fetchChannel(source, mock({ ...catalog, apps: [{ ...catalog.apps[0], source: 'http://private' }] })),
+  )
+  db.execute({ type: 'studio.channel', project, source, catalog: null })
+  assert.deepEqual(db.library('B').channels, {})
+  await assert.rejects(fetchPackage(source, mock({ ...raw, postinstall: 'exit 1' })))
+  await assert.rejects(fetchPackage(source, mock({ ...raw, dependencies: ['../foo.js'] })))
+  const remote = await fetchPackage(source, mock(raw))
+  const review = (parent?: string, bundle = remote.bundle) =>
+    db.execute({ type: 'studio.import', source, project, parent, bundle })
+  const approve = (draft: string) => {
+    const d = db.library(project).drafts.find((r) => r.id === draft)!
+    return db.execute({
+      type: 'studio.publish',
+      project,
+      name: d.name,
+      html: d.html,
+      dependencies: d.dependencies,
+      draft,
+      parent: d.parent ?? undefined,
+    })
+  }
+  const release = approve(review())
+  assert.equal(db.library(project).sources[source].version, remote.version)
+  assert.deepEqual(db.design(release).origins, ['https://cdn.jsdelivr.net'])
+  const id = db.execute({ type: 'studio.open', project, name, release })
+  db.execute({
+    type: 'page.apply',
+    id,
+    revision: db.page(id).revision,
+    operation: 'save',
+    input: { count: 4 },
+  })
+  const next = { ...remote.bundle, html: '<p>Next</p>' }
+  const a = review(release, next),
+    b = review(release, next)
+  const update = approve(a)
+  assert.throws(() => approve(b), /최신/)
+  assert.equal(db.library(project).bindings[id], release)
+  db.execute({ type: 'studio.bind', project, page: id, release: update, previous: release })
+  assert.deepEqual(db.page(id).items, [{ count: 4 }])
+  db.execute({ type: 'studio.bind', project, page: id, release, previous: update })
+  assert.equal(db.design(release).html, html)
+})
+test('approved event workers receive metadata once and stop when their release changes', (t) => {
+  const { db } = setup(t)
+  const methods = [
+    {
+      id: 'record',
+      description: 'count',
+      background: true,
+      body: 'store.n=(store.n??0)+1;store.topic=input.event.topic',
+    },
+    { id: 'read', description: 'read', body: 'return store' },
+  ]
+  const release = db.execute({ type: 'studio.publish', project, name, html, methods })
+  const page = db.execute({ type: 'studio.open', project, name, release })
+  assert.equal(db.library(project).workers[0].method, 'record')
+  const effect = { type: 'plugin', page, method: 'record', release } as const
+  const rule = { name: 'Count changes', topic: 'page.changed', effect } as const
+  const add = { type: 'rule.add', project, rule, request: crypto.randomUUID() } as const
+  assert.throws(() => db.execute({ ...add, project: 'B' }))
+  assert.throws(() => db.execute({ ...add, rule: { ...rule, effect: { ...effect, method: 'read' } } }))
+  db.execute(add)
+  const id = db.execute({ type: 'studio.open', project, name, release })
+  const save = () =>
+    db.execute({ type: 'page.apply', operation: 'save', revision: db.page(id).revision, input: { n: 2 }, id })
+  const read = (r: string) =>
+    JSON.parse(
+      db.execute({
+        type: 'studio.invoke',
+        input: null,
+        method: 'read',
+        id: page,
+        revision: db.page(page).revision,
+        release: r,
+      }),
+    ).value
+  save()
+  assert.deepEqual(read(release), { n: 1, topic: 'page.changed' })
+  const next = db.execute({ type: 'studio.publish', project, parent: release, name, html, methods })
+  db.execute({ type: 'studio.bind', project, page, release: next, previous: release })
+  save()
+  assert.deepEqual(read(next), { n: 1, topic: 'page.changed' })
+})
+test('live peers and device errors stay scoped to one active binding, and disconnect cleans up', async (t) => {
+  const { db, bridge, access } = setup(t)
+  const release = db.execute({ type: 'studio.publish', project, name, html })
+  const target = db.execute({ type: 'studio.open', project, name, release })
+  const other = db.execute({ type: 'studio.open', project, name, release })
+  const controller = new AbortController()
+  const a = { type: 'watch', project, release, target, frame: crypto.randomUUID() } as const
+  const b = { ...a, frame: crypto.randomUUID() }
+  const stream = db.appLive(a, controller.signal)!.getReader()
+  const read = async () => JSON.parse(new TextDecoder().decode((await stream.read()).value))
+  assert.equal((await read()).length, 1)
+  const second = db.appLive(b, controller.signal)!.getReader()
+  assert.equal((await read()).length, 2)
+  db.appLive({ ...b, type: 'set', value: { x: 2 } }, controller.signal)
+  assert.deepEqual((await read())[1].value, { x: 2 })
+  assert.throws(() => db.appLive({ ...b, target: other, type: 'set', value: 1 }, controller.signal))
+  assert.throws(() => db.appLive({ ...b, type: 'set', value: 'x'.repeat(5000) }, controller.signal))
+  db.appLive({ ...a, type: 'error', value: 'runtime failed' }, controller.signal)
+  access('read')
+  const source = (id: string) =>
+    JSON.parse(bridge().invoke({ type: 'page-tool', task: 1, tool: 'orbit_pages', args: { source: id } }))
+  assert.deepEqual(source(target).runtimeErrors, ['runtime failed'])
+  assert.deepEqual(source(other).runtimeErrors, [])
+  await second.cancel()
+  assert.equal((await read()).length, 1)
+  controller.abort()
+  assert.equal((await stream.read()).done, true)
+})
 test('project-local installation applies only the reviewed plan and survives restart', (t) => {
   const { db, path } = setup(t)
   const release = db.execute({ type: 'studio.publish', project, name, html })
@@ -92,6 +286,18 @@ test('project-local installation applies only the reviewed plan and survives res
     assert.deepEqual(reopened.page(source).items, [{ private: 'never-copy-this' }])
     assert.equal(reopened.design(release).html, html)
     assert.equal(reopened.library(project, source).setup, undefined)
+    const next = reopened.execute({
+      type: 'studio.publish',
+      project: target,
+      parent: release,
+      name,
+      html: '<p>New version</p>',
+    })
+    reopened.execute({ type: 'studio.bind', project: target, page: id, release: next, previous: release })
+    assert.deepEqual(reopened.library(target, id).setup?.settings, spec.settings)
+    assert.equal(reopened.library(target, id).setup?.html, undefined)
+    reopened.execute({ type: 'studio.bind', project: target, page: id, release, previous: next })
+    assert.equal(reopened.library(target, id).setup?.html, spec.html)
     assert.deepEqual(
       Object.values(reopened.library(project).used).find((v) => v.length === 2),
       ['A', 'B'],

@@ -115,7 +115,12 @@ export class ProjectApps {
     if (!purge) {
       const { action } = this.#resolve(String(row.project), String(row.app), String(row.action))
       const offline = action.kind === 'extension' && JSON.parse(String(row.definition)).version === 0
-      if (!offline && JSON.stringify(action) !== row.definition)
+      const saved = JSON.parse(String(row.definition))
+      // A catalog title may change while this instance is in the trash.
+      const compatible =
+        this.studio.latest(String(row.app), String(row.action)) &&
+        JSON.stringify({ ...action, name: saved.name }) === row.definition
+      if (!offline && !compatible && JSON.stringify(action) !== row.definition)
         throw new InputError('삭제할 때의 앱 버전과 구성이 필요합니다.')
       this.#db
         .prepare(
@@ -313,7 +318,10 @@ export class ProjectApps {
           .prepare('SELECT release FROM studio_views WHERE project=? AND target=?')
           .get(project, parsed.data.source)
         if (!row) throw new InputError('연결된 앱이 없습니다.')
-        return JSON.stringify(this.studio.release(String(row.release)))
+        return JSON.stringify({
+          ...this.studio.release(String(row.release)),
+          runtimeErrors: this.studio.live.errors(project, parsed.data.source, String(row.release)),
+        })
       }
       if ('actions' in parsed.data) return JSON.stringify(this.actions(scoped(parsed.data.id), true, grants))
       const { offset = 0 } = parsed.data
