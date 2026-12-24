@@ -46,7 +46,7 @@ export function UpdateManager({ children }: { children: ReactNode }) {
   const editing = !!sheet || busy || draft || page === 'settings' || page === 'setup'
 
   async function runApply() {
-    if (!target || locked) return
+    if (!target || locked || sheet || busy || hasDrafts()) return
     if (!mac || !native || native === target) {
       location.reload()
       return
@@ -93,7 +93,7 @@ export function UpdateManager({ children }: { children: ReactNode }) {
   function applyNow() {
     if (!target) return
     accept(target)
-    if (!draft && !busy) void runApply()
+    if (!draft && !busy && !sheet) void runApply()
   }
 
   return (

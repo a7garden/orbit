@@ -86,9 +86,7 @@ function Sidebar({
   return (
     <aside
       className={
-        'navigation-shell' +
-        (open ? ' is-open' : ' is-collapsed') +
-        (resizing ? ' is-resizing' : '')
+        'navigation-shell' + (open ? ' is-open' : ' is-collapsed') + (resizing ? ' is-resizing' : '')
       }
       style={!compact ? ({ '--sidebar-width': width + 'px' } as React.CSSProperties) : undefined}
       inert={!open || undefined}
@@ -152,10 +150,7 @@ function Sidebar({
                   <Symbol />
                   <span className="truncate">{title}</span>
                   {notice && (
-                    <span
-                      className={'nav-pill' + (urgent ? ' urgent' : '')}
-                      aria-label={notice}
-                    >
+                    <span className={'nav-pill' + (urgent ? ' urgent' : '')} aria-label={notice}>
                       {count ?? ''}
                     </span>
                   )}
@@ -648,10 +643,7 @@ function App() {
             data-shell-card=""
           >
             {!compact && (
-              <div
-                ref={leftClusterRef}
-                className={'titlebar-left' + (open ? '' : ' is-floating')}
-              >
+              <div ref={leftClusterRef} className={'titlebar-left' + (open ? '' : ' is-floating')}>
                 <span className="traffic-light-pad" aria-hidden />
                 <button
                   type="button"
@@ -701,24 +693,20 @@ function App() {
               />
             )}
             <WorkspaceProvider key={state.mode} focusSurface={focusSurface}>
-            <Workbench
-              key={project ? 'workspace:' + project.id : page + '-' + current}
-              thread={thread}
-              project={project}
-              sidebarOpen={open}
-              compact={compact}
-              collapsedLeftWidth={collapsedLeftWidth}
-              toggleSidebar={() => toggleSidebar()}
-              connected={connected}
-              onRefresh={refresh}
-              windowLabel={
-                page === 'history'
-                  ? labels[page]
-                  : workPage?.name || current || labels[page]
-              }
-            >
-              {project ? <ProjectWorkspace /> : <Body />}
-            </Workbench>
+              <Workbench
+                key={project ? 'workspace:' + project.id : page + '-' + current}
+                thread={thread}
+                project={project}
+                sidebarOpen={open}
+                compact={compact}
+                collapsedLeftWidth={collapsedLeftWidth}
+                toggleSidebar={() => toggleSidebar()}
+                connected={connected}
+                onRefresh={refresh}
+                windowLabel={page === 'history' ? labels[page] : workPage?.name || current || labels[page]}
+              >
+                {project ? <ProjectWorkspace /> : <Body />}
+              </Workbench>
             </WorkspaceProvider>
             {sheet && <Forms sheet={sheet} key={sheet.kind} />}
           </div>

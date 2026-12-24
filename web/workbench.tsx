@@ -448,11 +448,7 @@ export function Workbench({
                   )}
                   <b className="window-label truncate">{thread?.name ?? windowLabel}</b>
                   {thread && panel === 'terminal' && (
-                    <button
-                      type="button"
-                      className="plain dock-chat-return"
-                      onClick={() => select(null)}
-                    >
+                    <button type="button" className="plain dock-chat-return" onClick={() => select(null)}>
                       <MessageSquare />
                       <span>채팅으로 전환</span>
                     </button>

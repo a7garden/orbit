@@ -223,7 +223,7 @@ const items = [
     Activity,
     Diagnostics,
     '오류 호스트 상태 점검 연결 복구 업데이트 자동 배포 최근 실패',
-    '실행 환경 연결 진단, 자동 배포 파이프라인 세부 상태와 최근 실패 기록을 점검합니다.',
+    '실행 환경과 자동 배포 상태, 최근 실패 기록을 확인합니다.',
   ],
   [
     'Orbit',
@@ -449,9 +449,7 @@ export function Settings() {
             title="버전 및 업데이트 상태 확인"
           >
             <img src="/axis.svg" alt="" />
-            <span className="truncate">
-              orbit {state.release?.version ?? '0.6.0'}
-            </span>
+            <span className="truncate">orbit {state.release?.version ?? ''}</span>
             <small>
               {state.mode === 'pi' ? '로컬 Pi' : state.mode === 'preview' ? '미리보기' : '관리 전용'}
             </small>

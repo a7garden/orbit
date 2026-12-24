@@ -293,7 +293,11 @@ export function createAPI(
         } catch {}
         try {
           const rej = JSON.parse(await readFile(join(updatesRoot, 'rejected.json'), 'utf8'))
-          if (/^[0-9a-f]{40}$/.test(rej.revision) && typeof rej.reason === 'string' && /^[a-z0-9-]{1,72}$/.test(rej.reason)) {
+          if (
+            /^[0-9a-f]{40}$/.test(rej.revision) &&
+            typeof rej.reason === 'string' &&
+            /^[a-z0-9-]{1,72}$/.test(rej.reason)
+          ) {
             update.rejected = { revision: rej.revision, reason: rej.reason }
           }
         } catch {}

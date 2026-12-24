@@ -9,7 +9,7 @@ import {
   Sparkles,
   TriangleAlert,
 } from 'lucide-react'
-import { Icon, useOrbit } from '../../web/ui.tsx'
+import { useOrbit } from '../../web/ui.tsx'
 import { useClientUpdate } from '../../web/update.tsx'
 import { configure, useDevice } from '../../web/preferences.ts'
 import { mac } from '../../web/device.tsx'
@@ -175,7 +175,7 @@ export function UpdateManagementCard({ detailed = false }: { detailed?: boolean 
   const { connections, rollout, checking, error, refresh } = useHostUpdateStatus()
   const [showPipeline, setShowPipeline] = useState(detailed)
 
-  const version = state.release?.version ?? '0.6.0'
+  const version = state.release?.version
   const revision = state.release?.revision
   const reported = connections?.update
   const updater = connections?.updater
@@ -207,11 +207,11 @@ export function UpdateManagementCard({ detailed = false }: { detailed?: boolean 
   } else if (rollout?.held) {
     badgeTone = 'info'
     badgeLabel = '버전 전환 중'
-    statusLine = '호스트가 새 빌드로 무중단 교체를 진행하고 있습니다.'
+    statusLine = '호스트를 새 버전으로 교체하고 있습니다.'
   } else if (isPreview) {
     badgeTone = 'muted'
     badgeLabel = '미리보기 환경'
-    statusLine = '임시 샌드박스에서 실행 중입니다. 운영 호스트에서는 원격·로컬 main 일치 시 자동 갱신됩니다.'
+    statusLine = '미리보기에서는 자동 업데이트를 실행하지 않습니다.'
   } else if (mapped && reported) {
     badgeTone = mapped.tone
     badgeLabel = mapped.label
@@ -219,10 +219,10 @@ export function UpdateManagementCard({ detailed = false }: { detailed?: boolean 
   } else if (isInstalled) {
     if (updater?.enrolled) {
       badgeTone = updater.agentInstalled ? 'ok' : 'warn'
-      badgeLabel = updater.agentInstalled ? '자동 배포 대기' : '에이전트 중지됨'
+      badgeLabel = updater.agentInstalled ? '자동 배포 대기' : '자동 점검 설정 확인 필요'
       statusLine = updater.agentInstalled
         ? '자동 배포가 등록되어 있습니다. 첫 점검 기록을 기다리고 있습니다.'
-        : '자동 배포 설정은 있으나 LaunchAgent가 비활성 상태입니다.'
+        : '자동 배포는 등록됐지만 LaunchAgent 설정 파일이 없습니다.'
     } else {
       badgeTone = 'muted'
       badgeLabel = '수동 업데이트'
@@ -230,27 +230,31 @@ export function UpdateManagementCard({ detailed = false }: { detailed?: boolean 
     }
   }
 
-  if (error) {
-    statusLine = error
+  if (!clientUpdate?.pending && !connections && isInstalled) {
+    badgeTone = error ? 'warn' : 'muted'
+    badgeLabel = error ? '상태 확인 실패' : '확인 중'
+    statusLine = error || '호스트에서 최근 점검 결과를 읽고 있습니다.'
+  } else if (error) {
+    statusLine += ' ' + error
   }
 
-  const gateSummary = rollout
-    ? rollout.held
-      ? '교체 잠금 활성'
-      : rollout.working || rollout.panels > 0
-        ? [rollout.working ? '작업 실행 중' : '', rollout.panels > 0 ? `열린 패널 ${rollout.panels}개` : '']
-            .filter(Boolean)
-            .join(' · ') + ' (유휴 시 교체)'
-        : '즉시 교체 가능 (유휴 상태)'
-    : '확인 중…'
+  const gateSummary = !isInstalled
+    ? '해당 없음'
+    : rollout
+      ? rollout.held
+        ? '교체 잠금 활성'
+        : rollout.working || rollout.panels > 0
+          ? [rollout.working ? '작업 실행 중' : '', rollout.panels > 0 ? `열린 패널 ${rollout.panels}개` : '']
+              .filter(Boolean)
+              .join(' · ') + ' (유휴 시 교체)'
+          : '유휴 상태'
+      : '확인 중…'
 
   return (
     <Group
       title="업데이트 및 버전 관리"
       description={
-        detailed
-          ? '호스트의 자동 배포 파이프라인 상태와 이 기기의 앱 재시작 동작을 관리합니다.'
-          : undefined
+        detailed ? '호스트의 배포 상태를 확인하고 이 기기에서 새 버전을 적용할 시점을 정합니다.' : undefined
       }
     >
       <div className="update-hero-row" data-settings-row="">
@@ -260,7 +264,9 @@ export function UpdateManagementCard({ detailed = false }: { detailed?: boolean 
         <div className="update-hero-main">
           <div className="update-title-row">
             <b>orbit {version}</b>
-            <code className="rev-chip">{revision ? revision.slice(0, 8) : isPreview ? 'preview' : 'dev'}</code>
+            <code className="rev-chip">
+              {revision ? revision.slice(0, 8) : isPreview ? 'preview' : 'dev'}
+            </code>
             <span className={'update-pill tone-' + badgeTone}>
               {badgeTone === 'ok' ? (
                 <CheckCircle2 />
@@ -292,13 +298,6 @@ export function UpdateManagementCard({ detailed = false }: { detailed?: boolean 
           </p>
         </div>
         <div className="update-hero-actions">
-          <Icon
-            label="업데이트 상태 새로고침"
-            disabled={checking}
-            onClick={() => void refresh()}
-          >
-            <RefreshCw className={checking ? 'spin' : ''} />
-          </Icon>
           {clientUpdate?.pending && !clientUpdate.locked && !clientUpdate.failed ? (
             <button
               type="button"
@@ -309,12 +308,8 @@ export function UpdateManagementCard({ detailed = false }: { detailed?: boolean 
               지금 적용
             </button>
           ) : (
-            <button
-              type="button"
-              className="btn-sm"
-              disabled={checking}
-              onClick={() => void refresh()}
-            >
+            <button type="button" className="btn-sm" disabled={checking} onClick={() => void refresh()}>
+              <RefreshCw className={checking ? 'spin' : ''} aria-hidden />
               상태 확인
             </button>
           )}
@@ -333,11 +328,17 @@ export function UpdateManagementCard({ detailed = false }: { detailed?: boolean 
               <b>
                 {isPreview
                   ? '미리보기 제외'
-                  : updater?.enrolled
-                    ? updater.agentInstalled
-                      ? '등록됨 (2분 주기)'
-                      : '등록됨 (중지 상태)'
-                    : '미등록'}
+                  : !isInstalled
+                    ? '해당 없음'
+                    : !updater
+                      ? error
+                        ? '확인 실패'
+                        : '확인 중'
+                      : updater.enrolled
+                        ? updater.agentInstalled
+                          ? '등록됨 (설정 주기 2분)'
+                          : '등록됨 (설정 파일 없음)'
+                        : '미등록'}
               </b>
             </div>
             <div>
@@ -359,8 +360,9 @@ export function UpdateManagementCard({ detailed = false }: { detailed?: boolean 
           </div>
           {reported?.rejected && (
             <p className="update-alert-note" role="alert">
-              최근 보류된 커밋: <code>{reported.rejected.revision.slice(0, 8)}</code> ({reported.rejected.reason}
-              ) — 수정 커밋을 푸시하거나 <code>orbit update</code>로 다시 점검할 수 있습니다.
+              최근 보류된 커밋: <code>{reported.rejected.revision.slice(0, 8)}</code> (
+              {reported.rejected.reason}) — 수정 커밋을 푸시하거나 <code>orbit update</code>로 다시 점검할 수
+              있습니다.
             </p>
           )}
           <div className="update-cli-bar">
@@ -375,10 +377,10 @@ export function UpdateManagementCard({ detailed = false }: { detailed?: boolean 
       )}
 
       <Segmented
-        title="업데이트 후 앱 다시 열기 미루기"
+        title="업데이트 후 앱 다시 열기"
         hint={
           device.deferReload
-            ? '호스트는 백그라운드에서 갱신하고, 이 기기의 창과 Mac 앱은 직접 적용을 누를 때 다시 엽니다.'
+            ? '호스트는 백그라운드에서 갱신하고, 이 기기의 창과 Mac 앱은 ‘지금 적용’을 누를 때 다시 엽니다.'
             : '작성 중인 초안이나 열린 터미널·브라우저가 없을 때 새 버전으로 자동 전환합니다.'
         }
         value={device.deferReload ? 'manual' : 'auto'}
@@ -391,8 +393,8 @@ export function UpdateManagementCard({ detailed = false }: { detailed?: boolean 
 
       {detailed && (
         <Row
-          title="무중단 검증 및 롤백 보호"
-          hint="이 Mac의 로컬 main과 개인 Gitea의 main이 일치하고 타입·단위·SDK·패키지 검증을 통과한 빌드만 적용합니다. 직전 2세대의 앱·호스트·DB 사본을 보존하고 오류 시 자동 복구합니다."
+          title="배포 전 검증과 복구"
+          hint="이 Mac의 로컬 main과 개인 Gitea의 main이 일치하고 타입·단위·SDK·패키지 검증을 통과한 빌드만 적용합니다. 교체 전 앱·호스트·DB 사본을 최대 두 세대까지 보존합니다."
         >
           <span className="settings-meta-badge">
             <ShieldCheck />
