@@ -11,7 +11,7 @@ export function navigation() {
 type Actions = Pick<ReturnType<typeof useOrbit>, 'go' | 'showThreads'>
 export function destinations({ go, showThreads }: Actions) {
   const sidebar = {
-    threads: { icon: MessagesSquare, run: showThreads, commandTitle: '사이드바에서 스레드 찾기' },
+    threads: { icon: MessagesSquare, run: showThreads, commandTitle: '열린 대화 찾기' },
   }
   return [
     ...navigation().map((item) => ({

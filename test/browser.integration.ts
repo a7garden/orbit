@@ -67,6 +67,22 @@ test(
       await browser.attach(socket, id, manualOnly)
       await ready
       return {
+        async pick() {
+          const request = crypto.randomUUID()
+          return new Promise<string>((resolve, reject) => {
+            const timeout = setTimeout(() => reject(Error('Element selection timed out')), 5000)
+            function read(data: Buffer, binary: boolean) {
+              if (binary) return
+              const state: BrowserState = JSON.parse(data.toString())
+              if (state.picked?.request !== request && state.canPick) return
+              clearTimeout(timeout)
+              client.off('message', read)
+              resolve(state.picked?.path ?? '')
+            }
+            client.on('message', read)
+            client.send(JSON.stringify({ action: 'pick', x: 0.025, y: 0.035, request }))
+          })
+        },
         async manual(enabled: boolean) {
           const updated = new Promise<void>((resolve) => {
             function read(data: Buffer, binary: boolean) {
@@ -106,7 +122,9 @@ test(
         { type: 'checkbox', name: 'Show', selected: false },
       ],
     })
+    assert.match(await panel.pick(), /^body:nth-of-type\(1\) > h1:nth-of-type\(1\)$/)
     await panel.manual(true)
+    assert.equal(await panel.pick(), '')
     await assert.rejects(inspect())
     assert.equal(await instruction(), '')
     await panel.manual(false)

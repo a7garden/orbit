@@ -829,7 +829,8 @@ test('host notifications require opt-in, honor quiet time and mute rules, and do
 test('settings search handles aliases, whitespace and safe project file links', () => {
   assert.deepEqual(matchFields('terminal', '터미널', '스크롤백'), ['기록 줄 수'])
   assert.deepEqual(matchFields('storage', '데이터 및 백업', '보관기간'), ['백업 보관 기간'])
-  assert.ok(matchFields('sessions', '세션 및 실행 방식', '매번 선택').includes('기존 세션 다시 열기'))
+  assert.ok(matchFields('sessions', '대화 및 실행 방식', '매번 선택').includes('기존 대화 다시 열기'))
+  assert.ok(matchFields('sessions', '대화 및 실행 방식', '기존 세션').includes('기존 대화 다시 열기'))
   assert.deepEqual(projectLink('/tmp/p', 'file:///tmp/p/src/main.ts#L1'), ['src', 'main.ts'])
   for (const s of [
     '../secret',

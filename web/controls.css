@@ -186,6 +186,9 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.less-motion #orbit-hint:popover-open {
+  animation: none;
+}
 @media (prefers-reduced-motion: reduce) {
   #orbit-hint:popover-open {
     animation: none;
@@ -559,6 +562,9 @@ dialog[data-closing]::backdrop {
 }
 .tab-state[data-status='확인 필요'] {
   background: var(--red);
+}
+.tab-state[data-status='답변 대기'] {
+  background: var(--focus);
 }
 .tab-state[data-status='승인 대기'] {
   background: var(--warn);

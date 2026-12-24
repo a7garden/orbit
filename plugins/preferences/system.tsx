@@ -1,7 +1,16 @@
 import { askConfirm } from '../../web/confirm.ts'
 import { useEffect, useState } from 'react'
 import { Dropdown } from '../../web/dropdown.tsx'
-import { BarChart3, ArrowUpRight, Copy, Check as CheckIcon, PanelTop, RefreshCw, Search, Sparkles } from 'lucide-react'
+import {
+  BarChart3,
+  ArrowUpRight,
+  Copy,
+  Check as CheckIcon,
+  PanelTop,
+  RefreshCw,
+  Search,
+  Sparkles,
+} from 'lucide-react'
 import { useOrbit, Avatar } from '../../web/ui.tsx'
 import { mac, Environment } from '../../web/device.tsx'
 import { Language } from '../../web/language.tsx'
@@ -104,7 +113,10 @@ export function General() {
   return (
     <>
       <Group title="언어">
-        <Row title="표시 언어" hint="이 기기의 Orbit 화면에만 적용됩니다. 대화와 프로젝트 내용은 변경되지 않습니다.">
+        <Row
+          title="표시 언어"
+          hint="이 기기의 Orbit 화면에만 적용됩니다. 대화와 프로젝트 내용은 변경되지 않습니다."
+        >
           <Language />
         </Row>
       </Group>
@@ -112,7 +124,7 @@ export function General() {
       <Group title="작업 공간 바로가기">
         <NavRow
           icon={<PanelTop />}
-          title="기본 세션"
+          title="기본 대화 방식"
           hint="채팅과 터미널은 같은 Pi 대화 기록을 공유합니다."
           summary={state.policy?.surface === 'terminal' ? '터미널' : '채팅'}
           onClick={() => go('settings', 'sessions')}
@@ -174,11 +186,7 @@ function ConnectedClientsCard() {
             <span className="settings-meta-badge">{info.machine}</span>
           </Row>
           {info.clients.map((v, i) => (
-            <Row
-              key={i}
-              title={v.kind}
-              hint={new Date(v.since).toLocaleString('ko-KR') + '부터 연결됨'}
-            >
+            <Row key={i} title={v.kind} hint={new Date(v.since).toLocaleString('ko-KR') + '부터 연결됨'}>
               <span className={'settings-meta-badge' + (v.remote ? ' is-remote' : '')}>
                 {v.remote ? '원격 접속' : '로컬'}
               </span>
@@ -347,10 +355,10 @@ export function StoragePage() {
 
   async function prune(id: string) {
     if (
-      !await askConfirm(
+      !(await askConfirm(
         new Date(Number(id.split('-')[1])).toLocaleString('ko-KR') +
           ' 백업만 영구 삭제할까요? 복원할 수 없습니다.',
-      )
+      ))
     )
       return
     wait(true)
@@ -382,9 +390,9 @@ export function StoragePage() {
   async function manage(action: 'backup' | 'restore' | 'export') {
     if (
       action === 'restore' &&
-      !await askConfirm(
+      !(await askConfirm(
         '선택한 백업을 새 폴더로 복원할까요? 현재 데이터는 그대로 유지하며 복원본의 자동화는 일시 정지됩니다.',
-      )
+      ))
     )
       return
     say('')
@@ -419,9 +427,7 @@ export function StoragePage() {
     }
   }
 
-  const usedTotal = info
-    ? info.database + info.transcripts + info.staff + info.profiles + info.backups
-    : 0
+  const usedTotal = info ? info.database + info.transcripts + info.staff + info.profiles + info.backups : 0
 
   return (
     <>
@@ -511,7 +517,11 @@ export function StoragePage() {
           ]}
         />
         <Row title="수동 백업" hint="백업이 진행되는 동안에는 새 작업을 시작하지 않습니다.">
-          <button className="btn-sm" onClick={() => manage('backup')} disabled={pending || !info || info.busy}>
+          <button
+            className="btn-sm"
+            onClick={() => manage('backup')}
+            disabled={pending || !info || info.busy}
+          >
             지금 백업
           </button>
         </Row>
@@ -611,7 +621,11 @@ export function Archived() {
       >
         {archived.length ? (
           archived.map((t) => (
-            <Row key={t.id} title={t.name} hint={t.kind === 'room' ? '단체방' : t.kind === 'staff' ? '봇' : '세션'}>
+            <Row
+              key={t.id}
+              title={t.name}
+              hint={t.kind === 'room' ? '단체방' : t.kind === 'staff' ? '봇' : '대화'}
+            >
               <div className="option-inline">
                 <button className="btn-sm plain" onClick={() => go('thread', t.id)}>
                   <Avatar thread={t} />
@@ -670,7 +684,9 @@ export function Archived() {
                 <button
                   className="btn-sm"
                   disabled={busy}
-                  onClick={() => void execute({ type: 'trash.restore', id: page.id, revision: page.revision })}
+                  onClick={() =>
+                    void execute({ type: 'trash.restore', id: page.id, revision: page.revision })
+                  }
                 >
                   복원
                 </button>
@@ -678,7 +694,11 @@ export function Archived() {
                   className="btn-sm danger-btn"
                   disabled={busy}
                   onClick={async () => {
-                    if (await askConfirm(page.name + ' 페이지와 모든 항목을 영구 삭제할까요? 되돌릴 수 없습니다.'))
+                    if (
+                      await askConfirm(
+                        page.name + ' 페이지와 모든 항목을 영구 삭제할까요? 되돌릴 수 없습니다.',
+                      )
+                    )
                       void execute({ type: 'trash.purge', id: page.id, revision: page.revision })
                   }}
                 >

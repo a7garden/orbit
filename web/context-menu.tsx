@@ -220,10 +220,10 @@ export function ContextMenus() {
       } else if (thread.kind === 'room')
         items.push(['단체방 설정', () => edit({ kind: 'room', room: thread })])
       else items.push(['이름 변경', () => edit({ kind: 'rename', thread })])
-      copy(thread.id, '세션 ID 복사')
+      copy(thread.id, '대화 ID 복사')
       notifications('thread:' + thread.id)
       if (workspace && sessionTabs(workspace.tabs, thread.id).length)
-        items.push(['세션 닫기', () => workspace.closeSession(thread.id)])
+        items.push(['대화 탭 닫기', () => workspace.closeSession(thread.id)])
     } else if (project) {
       items.push(
         ['프로젝트 홈', () => go('project', project.id)],
@@ -251,7 +251,7 @@ export function ContextMenus() {
     }
     if (!items.length && target.closest('.navigation-shell')) {
       items.push(
-        ['새 세션', () => edit({ kind: 'session' })],
+        ['새 대화', () => edit({ kind: 'session' })],
         ['봇 추가', () => edit({ kind: 'staff' })],
         ['프로젝트 추가', () => edit({ kind: 'project' })],
       )

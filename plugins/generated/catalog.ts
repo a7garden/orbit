@@ -3,7 +3,7 @@ export const catalog = [
   {"id":"activity","version":1,"order":10,"requires":["bots"],"contributes":[{"slot":"page","id":"inbox","title":"받은함","activity":"top"},{"slot":"page","id":"history","title":"작업 기록","label":"전체 작업 기록","activity":"top","slash":"history"}]},
   {"id":"bots","version":1,"order":20,"requires":[],"contributes":[{"slot":"sidebar","id":"bots","title":"봇"}]},
   {"id":"projects","version":1,"order":30,"requires":["work-pages","activity"],"contributes":[{"slot":"sidebar","id":"projects","title":"프로젝트"},{"slot":"page","id":"project","title":"프로젝트"},{"slot":"page","id":"group","title":"그룹"}]},
-  {"id":"threads","version":1,"order":40,"requires":["projects","bots"],"contributes":[{"slot":"sidebar","id":"threads","title":"스레드","slash":"threads"},{"slot":"page","id":"thread","title":"대화"}]},
+  {"id":"threads","version":1,"order":40,"requires":["projects","bots"],"contributes":[{"slot":"sidebar","id":"threads","title":"열린 대화","slash":"threads"},{"slot":"page","id":"thread","title":"대화"}]},
   {"id":"automation","version":1,"order":50,"requires":["threads"],"contributes":[{"slot":"page","id":"automation","title":"자동화","activity":"top"}]},
   {"id":"preferences","version":1,"order":60,"requires":[],"contributes":[{"slot":"tool","id":"orbit_mcp","access":"mcp"},{"slot":"page","id":"usage","title":"사용량","activity":"bottom"},{"slot":"page","id":"settings","title":"설정","activity":"bottom","shortcut":"⌘,","slash":"settings"}]},
   {"id":"inspector","version":1,"order":70,"requires":["threads"],"contributes":[{"slot":"panel","id":"info","title":"정보"},{"slot":"panel","id":"files","title":"파일","requires":"project"},{"slot":"panel","id":"history","title":"작업 기록"}]},

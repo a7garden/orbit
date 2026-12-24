@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react'
 import { preference } from './device.tsx'
 
 export function Pane({
+  id,
   title,
   count,
   buttons,
@@ -14,6 +15,7 @@ export function Pane({
   working = 0,
   focus = 0,
 }: {
+  id: 'bots' | 'projects' | 'threads'
   title: string
   count?: number
   buttons: ReactNode
@@ -24,7 +26,12 @@ export function Pane({
   working?: number
   focus?: number
 }) {
-  const [expanded, set] = useState(() => preference('pane:' + title) !== 'closed')
+  const [expanded, set] = useState(
+    () =>
+      (preference('pane:' + id) ??
+        preference('pane:' + title) ??
+        (id === 'threads' ? preference('pane:' + '스레드') : null)) !== 'closed',
+  )
   useEffect(() => {
     if (focus) set(true)
   }, [focus])
@@ -51,7 +58,7 @@ export function Pane({
             const root = event.currentTarget.closest('.rail-lists') as
               (HTMLElement & { startViewTransition?: (callback: () => void) => unknown }) | null
             const toggle = () => {
-              preference('pane:' + title, expanded ? 'closed' : 'open')
+              preference('pane:' + id, expanded ? 'closed' : 'open')
               set(!expanded)
             }
             if (

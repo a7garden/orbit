@@ -287,7 +287,8 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
                 />
                 {s.project.id !== state.homeProject && (
                   <small>
-                    폴더를 옮겼다면 새 경로를 입력하세요. 진행 중인 대화가 없어야 하고, 기존 대화는 새 폴더에서 이어집니다.
+                    폴더를 옮겼다면 새 경로를 입력하세요. 진행 중인 대화가 없어야 하고, 기존 대화는 새
+                    폴더에서 이어집니다.
                   </small>
                 )}
               </label>
@@ -353,7 +354,7 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
       )
       break
     case 'session':
-      title = s.project ? '프로젝트 대화 시작' : '새 세션'
+      title = s.project ? '프로젝트 대화 시작' : '새 대화'
       save = '대화 시작'
       fields = (
         <>
@@ -366,14 +367,16 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
             <label>
               작업 위치
               <Dropdown name="project" defaultValue={state.homeProject ?? ''}>
-                <option value="">개인 세션 · 전용 폴더</option>
+                <option value="">개인 대화 · 전용 폴더</option>
                 {state.projects.map((p) => (
                   <option key={p.id}>{p.id}</option>
                 ))}
               </Dropdown>
-              <small>{state.homeProject
-                ? `${state.homeProject}에서는 폴더를 연결하지 않고도 일상적인 작업을 시작할 수 있습니다.`
-                : '기존 봇 대화와 분리된 새 Pi 세션을 사용합니다.'}</small>
+              <small>
+                {state.homeProject
+                  ? `${state.homeProject}에서는 폴더를 연결하지 않고도 일상적인 작업을 시작할 수 있습니다.`
+                  : '기존 봇 대화와 분리된 새 Pi 세션을 사용합니다.'}
+              </small>
             </label>
           )}
           {s.configure || !state.policy?.autoTitle ? (
@@ -387,7 +390,7 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
               />
             </label>
           ) : (
-            <small>AI가 첫 메시지를 요약해 세션 이름을 정합니다.</small>
+            <small>AI가 첫 메시지를 요약해 대화 이름을 정합니다.</small>
           )}
           <label>
             열기 방식
@@ -448,7 +451,10 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
     if (s.kind === 'project' && s.project) {
       const folder = field(data, 'folder')
       // Relocate first: a refused path leaves the other edits unapplied.
-      if (folder !== s.project.folder && !(await execute({ type: 'project.relocate', id: s.project.id, folder })))
+      if (
+        folder !== s.project.folder &&
+        !(await execute({ type: 'project.relocate', id: s.project.id, folder }))
+      )
         return
     }
     const id = await execute(command)
@@ -617,9 +623,9 @@ function AutomationForm({ sheet: s }: { sheet: Extract<Sheet, { kind: 'automatio
               type="button"
               onClick={async () => {
                 if (
-                  await askConfirm(
+                  (await askConfirm(
                     a.name + ' 자동화를 보관할까요? 대기 중인 요청을 취소하고 기존 기록은 보존합니다.',
-                  ) &&
+                  )) &&
                   (await execute({ type: 'automation.archive', id: a.id, archived: true }))
                 )
                   edit(null)

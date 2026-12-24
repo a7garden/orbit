@@ -12,7 +12,9 @@ import {
   matches,
   currentDevice,
 } from './preferences.ts'
-import { MessageSquare, Search, X } from 'lucide-react'
+import { openMenu, type Action } from './context-menu.tsx'
+import { openChanges } from './links.tsx'
+import { MessageSquare, PanelsTopLeft, Search, X } from 'lucide-react'
 import { ErrorNote, Dialog, Icon, useOrbit } from './ui.tsx'
 import { UpdateNotice } from './update.tsx'
 import { WorkspaceTabs, useWindowTabs } from './workspace.tsx'
@@ -298,8 +300,11 @@ export function Workbench({
         thread &&
         currentDevice().confirmClose &&
         ((thread.kind !== 'room' && forThread(state, thread).engine !== 'orbit') ||
-          state.runs.some((r) => r.thread === thread.id && ['running', 'starting', 'queued'].includes(r.phase)))
-      ) || await askConfirm('터미널 연결을 닫을까요? 로컬 셸과 CLI는 종료됩니다. Orbit 채팅 작업은 계속됩니다.')
+          state.runs.some(
+            (r) => r.thread === thread.id && ['running', 'starting', 'queued'].includes(r.phase),
+          ))
+      ) ||
+      (await askConfirm('터미널 연결을 닫을까요? 로컬 셸과 CLI는 종료됩니다. Orbit 채팅 작업은 계속됩니다.'))
     )
   }
 
@@ -319,6 +324,26 @@ export function Workbench({
       {thread && (
         <Icon label="현재 대화에서 찾기" onClick={() => edit({ kind: 'search', thread: thread.id })}>
           <Search />
+        </Icon>
+      )}
+      {thread && (
+        <Icon
+          label="도구 열기"
+          aria-haspopup="menu"
+          onClick={(e) => {
+            const menu: Action[] = available.map((p) => [p.title, () => select(p.id)])
+            if (project) {
+              if (state.tools?.localShell || state.tools?.canEnableShell)
+                menu.push(['Git 변경사항', () => openChanges(project.id), true])
+              const run = state.runs.findLast((r) => r.thread === thread.id && state.reviews?.includes(r.id))
+              if (run && location.hostname === '127.0.0.1')
+                menu.push(['최근 실행 비교', () => openChanges(project.id, run.id)])
+              menu.push(['프로젝트 앱', () => go('project', project.id), true])
+            }
+            openMenu(e.nativeEvent, menu)
+          }}
+        >
+          <PanelsTopLeft />
         </Icon>
       )}
       {!dockOpen && (

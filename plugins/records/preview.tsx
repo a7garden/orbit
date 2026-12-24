@@ -236,7 +236,7 @@ export function PackagePreview({
           </div>
           <div className="sdk-manual" hidden={mode !== 'json'}>
             <label>
-              플러그인 JSON
+              데이터 앱 JSON
               <textarea
                 rows={7}
                 placeholder="SDK 1 JSON을 붙여 넣으세요."

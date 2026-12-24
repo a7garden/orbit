@@ -7,7 +7,7 @@
     {
       "slot": "sidebar",
       "id": "threads",
-      "title": "스레드",
+      "title": "열린 대화",
       "slash": "threads"
     },
     {

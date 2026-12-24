@@ -90,7 +90,7 @@ export const roleOf = (thread: Thread) =>
         ? '봇'
         : thread.project
           ? '프로젝트 대화'
-          : '개인 세션'
+          : '개인 대화'
 
 export function Avatar({ thread }: { thread: Thread }) {
   const { state } = useOrbit()
@@ -340,12 +340,12 @@ export function Switcher() {
         const isWaiting = state.runs.some((r) => r.thread === t.id && r.phase === 'approval')
         return {
           id: 'thread-' + t.id,
-          group: t.kind === 'room' ? '단체방' : t.kind === 'staff' ? '봇' : '세션',
+          group: t.kind === 'room' ? '단체방' : t.kind === 'staff' ? '봇' : '프로젝트 대화',
           label: t.name,
           meta:
             t.kind === 'room'
               ? '참여 봇 ' + t.members?.length
-              : (t.project ?? (t.main ? '메인 봇' : t.kind === 'staff' ? '전용 폴더' : '개인 세션')),
+              : (t.project ?? (t.main ? '메인 봇' : t.kind === 'staff' ? '전용 폴더' : '개인 대화')),
           status: isRunning ? ('running' as const) : isWaiting ? ('approval' as const) : undefined,
           icon: <Avatar thread={t} />,
           click: () => go('thread', t.id),
@@ -377,7 +377,7 @@ export function Switcher() {
     {
       id: 'act-session',
       group: '만들기',
-      label: '새 세션 시작',
+      label: '새 대화 시작',
       icon: <Plus />,
       click: () => edit({ kind: 'session' }),
     },
@@ -506,10 +506,14 @@ export function Switcher() {
   )
 }
 
-export function Review({ run }: { run: Run }) {
+export function Review({ run, redirect }: { run: Run; redirect?: () => void }) {
   const { execute, edit, busy, state } = useOrbit()
   async function decide(decision: 'approve' | 'reject') {
-    if (await execute({ type: 'run.review', id: run.id, revision: run.revision, decision })) edit(null)
+    if (await execute({ type: 'run.review', id: run.id, revision: run.revision, decision })) {
+      edit(null)
+      return true
+    }
+    return false
   }
   const thread = state.threads.find((t) => t.id === run.thread)!
   const grants = forThread(state, thread)
@@ -538,8 +542,19 @@ export function Review({ run }: { run: Run }) {
           {run.parent_run ? ' · 위임 ' + run.depth + '단계' : ''}
         </p>
         <div className="actions">
+          {redirect && (
+            <button
+              className="plain"
+              disabled={busy}
+              onClick={async () => {
+                if (await decide('reject')) redirect()
+              }}
+            >
+              거절하고 문구 수정
+            </button>
+          )}
           <button disabled={busy} onClick={() => void decide('reject')}>
-            반려
+            거절
           </button>
           <button
             className="primary"

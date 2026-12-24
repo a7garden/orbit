@@ -264,8 +264,11 @@ function useWindowWorkspace(focusSurface: Focus) {
     if (
       currentDevice().confirmClose &&
       keys.some((key) => ['shell', 'terminal'].includes(targets.get(key)?.tool ?? '')) &&
-      !(await askConfirm('세션과 터미널 탭을 닫을까요? 로컬 셸과 CLI는 종료됩니다. Orbit 채팅 작업은 계속됩니다.'))
-    ) return
+      !(await askConfirm(
+        '대화와 터미널 탭을 닫을까요? 로컬 셸과 CLI는 종료됩니다. Orbit 채팅 작업은 계속됩니다.',
+      ))
+    )
+      return
     if (location.hash !== from) return
     const kept = tabs.filter((key) => !keys.includes(key))
     setOrder(kept)
@@ -284,9 +287,11 @@ function useWindowWorkspace(focusSurface: Focus) {
     ) {
       const key = action.key
       const from = location.hash
-      void askConfirm('터미널 탭을 닫을까요? 로컬 셸과 CLI는 종료됩니다. Orbit 채팅 작업은 계속됩니다.').then((ok) => {
-        if (ok && location.hash === from) change({ type: 'close', key })
-      })
+      void askConfirm('터미널 탭을 닫을까요? 로컬 셸과 CLI는 종료됩니다. Orbit 채팅 작업은 계속됩니다.').then(
+        (ok) => {
+          if (ok && location.hash === from) change({ type: 'close', key })
+        },
+      )
       return
     }
     change(action)
@@ -312,7 +317,11 @@ const WorkspaceContext = createContext<ReturnType<typeof useWindowWorkspace> | n
 export function useWindowTabs() {
   return useContext(WorkspaceContext)!
 }
-export function WorkspaceProvider({ children, focusSurface, discardDrafts }: {
+export function WorkspaceProvider({
+  children,
+  focusSurface,
+  discardDrafts,
+}: {
   children: ReactNode
   focusSurface: Focus
   discardDrafts: (ids: string[]) => void
@@ -429,7 +438,7 @@ export function WorkspaceTabs({ label, actions }: { label: string; actions: HTML
         <b className="window-label truncate">{conversation?.name ?? label}</b>
       )}
       {!layout && conversation && (
-        <Icon label="새 세션" onClick={() => edit({ kind: 'session' })}>
+        <Icon label="새 대화" onClick={() => edit({ kind: 'session' })}>
           <Plus />
         </Icon>
       )}
@@ -534,7 +543,9 @@ export function WorkspaceTabs({ label, actions }: { label: string; actions: HTML
                     {t.page === 'project' ? (
                       <ProjectMark project={state.projects.find((p) => p.id === t.id)!} />
                     ) : t.page === 'page' ? (
-                      <AppIcon icon={state.appIcons?.[t.id] ?? state.pages?.find((p) => p.id === t.id)?.app ?? t.id} />
+                      <AppIcon
+                        icon={state.appIcons?.[t.id] ?? state.pages?.find((p) => p.id === t.id)?.app ?? t.id}
+                      />
                     ) : engine ? (
                       <AgentMark engine={engine} />
                     ) : (

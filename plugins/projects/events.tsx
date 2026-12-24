@@ -1,21 +1,15 @@
 import { Dropdown } from '../../web/dropdown.tsx'
 import { useState } from 'react'
 import { triggers, rule, type Topic, type ProjectEvent, type Subscription } from '../../shared/events.ts'
-import type { ProjectApp } from '../../shared/model.ts'
+import { phaseLabels, type ProjectApp } from '../../shared/model.ts'
 import { useOrbit, Time } from '../../web/ui.tsx'
 import { useResource } from '../../web/resource.ts'
 import './events.css'
 
 const outcome: Record<string, string> = {
   blocked: '조건 또는 연결 확인 필요',
-  approval: '승인 대기',
+  ...phaseLabels,
   pending: '진행 중인 요청에 합침',
-  queued: '대기 중',
-  running: '실행 중',
-  done: '완료',
-  failed: '실패',
-  cancelled: '취소',
-  rejected: '반려',
 }
 const labels: Record<string, string> = {
   ...triggers,
@@ -196,7 +190,7 @@ function RuleForm({ project, close }: { project: string; close: () => void }) {
           <label>
             대상 페이지
             <Dropdown value={dest?.id ?? ''} onChange={(e) => append(e.target.value)} required>
-              {!records.length && <option value="">다른 플러그인 페이지가 필요합니다</option>}
+              {!records.length && <option value="">다른 데이터 앱 페이지가 필요합니다</option>}
               {records.map((p) => (
                 <option value={p.id} key={p.id}>
                   {p.name}

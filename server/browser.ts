@@ -75,7 +75,8 @@ class Space {
       void this.#state('요청을 처리하지 못했습니다. 주소와 페이지 상태를 확인하세요.')
     })
   }
-  async #state(info?: string) {
+  async #state(info?: string, picked?: BrowserState['picked']) {
+    const revision = this.#revision
     const ws = this.#socket
     if (!ws) return
     const pages = this.#context.pages()
@@ -85,7 +86,17 @@ class Space {
       pages.map(async (p) => ({ url: p.url(), title: await p.title().catch(() => '') })),
     )
     if (ws.readyState === WebSocket.OPEN && ws === this.#socket && this.#page === pages[current]) {
-      ws.send(JSON.stringify({ tabs, current, info, manual: this.#manual } satisfies BrowserState))
+      const canPick = this.canControl
+      ws.send(
+        JSON.stringify({
+          tabs,
+          current,
+          info,
+          manual: this.#manual,
+          canPick,
+          picked: canPick && revision === this.#revision ? picked : undefined,
+        } satisfies BrowserState),
+      )
     }
   }
   async #switch(page: Page) {
@@ -260,6 +271,37 @@ class Space {
         if (input.initial && page.url() !== 'about:blank') return
         await page.goto(webURL(input.url), { waitUntil: 'commit' })
         break
+      case 'pick': {
+        // Only a structural selector, never page text, attributes, form data or URL parameters.
+        if (!this.canControl) return this.#state()
+        const revision = this.#revision
+        const path = await page.evaluate(
+          ({ x, y }) => {
+            let element: Element | null = document.elementFromPoint(innerWidth * x, innerHeight * y)
+            if (!element || element.closest('input,textarea,[contenteditable],iframe')) return ''
+            const parts: string[] = []
+            while (element && element !== document.documentElement && parts.length < 12) {
+              const tag = element.localName
+              if (!/^[a-z][a-z0-9-]{0,48}$/.test(tag)) return ''
+              let index = 1
+              for (let child = element.previousElementSibling; child; child = child.previousElementSibling) {
+                if (child.localName === tag) index++
+                if (index > 10000) return ''
+              }
+              parts.unshift(tag + ':nth-of-type(' + index + ')')
+              element = element.parentElement
+            }
+            return parts.join(' > ')
+          },
+          { x: input.x, y: input.y },
+        )
+        if (revision !== this.#revision || !this.canControl || page !== this.#page) return
+        const valid =
+          typeof path === 'string' &&
+          path.length <= 900 &&
+          path.split(' > ').every((part) => /^[a-z][a-z0-9-]{0,48}:nth-of-type\([1-9]\d{0,4}\)$/.test(part))
+        return this.#state(undefined, { request: input.request, path: valid ? path : '' })
+      }
       case 'click':
         await page.mouse.click(input.x * this.#size.width, input.y * this.#size.height)
         break

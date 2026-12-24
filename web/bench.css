@@ -1055,9 +1055,63 @@ aside.dock-shell.is-resizing {
 .file-entry:hover {
   background: color-mix(in srgb, var(--ink) 5.5%, transparent);
 }
+.detail-pane .context-summary > div,
+.context-usage > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  min-height: 26px;
+}
+.context-summary > div > span {
+  flex: 1;
+}
+.context-summary > div > svg {
+  flex: none;
+  color: var(--muted);
+}
+.context-summary .context-usage.plain {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 4px 0;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+.context-usage > span {
+  justify-content: space-between;
+}
+.context-usage > small {
+  color: var(--muted);
+}
+.review-panel {
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+.review-panel .turn-review {
+  max-width: 100%;
+  margin: 8px 0;
+}
+.review-panel .turn-review button {
+  white-space: normal;
+  text-align: start;
+}
+.patch [data-change='add'] {
+  color: var(--ok);
+}
+.patch [data-change='remove'] {
+  color: var(--red);
+}
 .file-entry .file-copy {
+  display: flex;
+  align-items: center;
   opacity: 0;
   transition: opacity 0.12s ease;
+}
+@media (hover: none) {
+  .file-entry.is-file .file-copy {
+    opacity: 1;
+  }
 }
 .file-entry:hover .file-copy,
 .file-entry:focus-within .file-copy {

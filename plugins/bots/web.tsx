@@ -74,6 +74,7 @@ function Bots({ title, all, now }: SectionProps) {
   const bots = members.filter(({ t }) => t.name.toLowerCase().includes(query?.trim().toLowerCase() ?? ''))
   return (
     <Pane
+      id="bots"
       title={title}
       preview={members.length > 0 && <BotStrip bots={members} />}
       count={members.length}

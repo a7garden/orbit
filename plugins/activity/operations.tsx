@@ -373,7 +373,7 @@ export function Operations({ history = false }: { history?: boolean }) {
             <h2>빠른 이어가기</h2>
             <div className="actions">
               <button className="plain" onClick={() => edit({ kind: 'session' })}>
-                <Plus />새 세션
+                <Plus />새 대화
               </button>
               <button className="plain" onClick={() => edit({ kind: 'staff' })}>
                 <Plus />봇 추가
@@ -386,7 +386,12 @@ export function Operations({ history = false }: { history?: boolean }) {
               const isRunning = activeRuns.some((r) => r.thread === t.id)
               const isWaiting = awaiting.some((r) => r.thread === t.id)
               return (
-                <button key={t.id} data-thread={t.id} className="resume-card" onClick={() => go('thread', t.id)}>
+                <button
+                  key={t.id}
+                  data-thread={t.id}
+                  className="resume-card"
+                  onClick={() => go('thread', t.id)}
+                >
                   <div className="resume-top">
                     <Avatar thread={t} />
                     <b className="truncate">{botLabel(t)}</b>
@@ -398,7 +403,9 @@ export function Operations({ history = false }: { history?: boolean }) {
                       <Time at={latest.created} />
                     ) : null}
                   </div>
-                  <small className="truncate">{latest?.title || latest?.prompt || botRole(t) || t.project}</small>
+                  <small className="truncate">
+                    {latest?.title || latest?.prompt || botRole(t) || t.project}
+                  </small>
                 </button>
               )
             })}

@@ -33,6 +33,7 @@ export const browserInput = z.discriminatedUnion('action', [
   z.strictObject({ action: z.enum(['back', 'forward', 'reload', 'new']) }),
   z.strictObject({ action: z.enum(['switch', 'close']), index: z.int().min(0).max(16) }),
   z.strictObject({ action: z.literal('click'), ...position }),
+  z.strictObject({ action: z.literal('pick'), ...position, request: z.uuid() }),
   z.strictObject({
     action: z.literal('wheel'),
     ...position,
@@ -63,7 +64,14 @@ export const browserInput = z.discriminatedUnion('action', [
 ])
 export type BrowserInput = z.infer<typeof browserInput>
 export type TabInfo = { title: string; url: string }
-export type BrowserState = { manual?: boolean; tabs: TabInfo[]; current: number; info?: string }
+export type BrowserState = {
+  canPick?: boolean
+  picked?: { request: string; path: string }
+  manual?: boolean
+  tabs: TabInfo[]
+  current: number
+  info?: string
+}
 const control = {
   role: z.enum(['button', 'link', 'tab', 'checkbox', 'radio']),
   name: z.string().min(1).max(256),

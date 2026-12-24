@@ -66,23 +66,32 @@ function NavItem({
 }) {
   const { state, page, current, go } = useOrbit()
   const drag = useContext(ProjectDrag)
-  const movable = target === 'project' && id !== state.homeProject && drag
-    ? state.projects.find((p) => p.id === id)
-    : undefined
+  const movable =
+    target === 'project' && id !== state.homeProject && drag
+      ? state.projects.find((p) => p.id === id)
+      : undefined
   const activePage = target === page && id === current
   return (
     <button
       className="nav"
       draggable={movable ? true : undefined}
-      onDragStart={movable && drag ? (e) => {
-        e.dataTransfer.effectAllowed = 'move'
-        e.dataTransfer.setData(projectType, movable.id)
-        drag.start(movable)
-      } : undefined}
-      onDragEnd={movable && drag ? () => {
-        drag.start(null)
-        drag.hover(undefined)
-      } : undefined}
+      onDragStart={
+        movable && drag
+          ? (e) => {
+              e.dataTransfer.effectAllowed = 'move'
+              e.dataTransfer.setData(projectType, movable.id)
+              drag.start(movable)
+            }
+          : undefined
+      }
+      onDragEnd={
+        movable && drag
+          ? () => {
+              drag.start(null)
+              drag.hover(undefined)
+            }
+          : undefined
+      }
       aria-current={activePage ? 'page' : undefined}
       onClick={() => {
         if (target === 'project' && id) {
@@ -157,7 +166,12 @@ function ProjectBranch({ project: p }: { project: Project }) {
         ) : (
           <span className="tree-spacer" aria-hidden />
         )}
-        <NavItem page="project" id={p.id} label={homeLabel(p.id, state.homeProject)} icon={p.id === state.homeProject && !p.icon ? <House /> : <ProjectMark project={p} />}>
+        <NavItem
+          page="project"
+          id={p.id}
+          label={homeLabel(p.id, state.homeProject)}
+          icon={p.id === state.homeProject && !p.icon ? <House /> : <ProjectMark project={p} />}
+        >
           {!expanded && count > 0 && <span className="tree-count">{count}</span>}
         </NavItem>
         <Icon label={p.id + ' 새 대화'} onClick={() => edit({ kind: 'session', project: p.id })}>
@@ -278,7 +292,11 @@ function Folders({ parent = null }: { parent?: string | null }) {
 
 function UngroupTarget() {
   const drop = useProjectDrop(null)
-  return <div className="project-ungroup" {...drop}>그룹 밖으로 이동</div>
+  return (
+    <div className="project-ungroup" {...drop}>
+      그룹 밖으로 이동
+    </div>
+  )
 }
 
 export function Projects({ title, all, now }: SectionProps) {
@@ -302,6 +320,7 @@ export function Projects({ title, all, now }: SectionProps) {
   return (
     <Pane
       compact
+      id="projects"
       title={title}
       count={visibleCount}
       buttons={

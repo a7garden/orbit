@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Annotate } from './annotation.tsx'
 import { X } from 'lucide-react'
 import type { Run } from '../shared/model.ts'
 import { Dialog, Icon } from './ui.tsx'
@@ -7,10 +8,12 @@ export function PhotoTile({
   slot,
   source,
   remove,
+  annotate,
 }: {
   slot: number
   source: File | string
   remove?: () => void
+  annotate?: (file: File) => void
 }) {
   const tile = useRef<HTMLButtonElement>(null)
   const [url, set] = useState('')
@@ -75,7 +78,18 @@ export function PhotoTile({
       )}
       {open && url && (
         <Dialog title={label} close={() => show(false)}>
-          <img className="photo-large" src={url} alt={label} />
+          {annotate ? (
+            <Annotate
+              url={url}
+              label={label}
+              apply={(file) => {
+                annotate(file)
+                show(false)
+              }}
+            />
+          ) : (
+            <img className="photo-large" src={url} alt={label} />
+          )}
         </Dialog>
       )}
     </div>

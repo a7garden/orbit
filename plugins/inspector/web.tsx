@@ -16,14 +16,19 @@ import {
   Search,
   Settings2,
 } from 'lucide-react'
-import { type Project, type FileListView, layers, active, repeatLabel } from '../../shared/model.ts'
+import { railState, tabStatuses } from '../../shared/sidebar.ts'
+import { WorkStatus } from '../../web/work-status.tsx'
+import { type Project, type FileListView, layers, repeatLabel } from '../../shared/model.ts'
 import { roleOf, Avatar, Icon, Time, useOrbit } from '../../web/ui.tsx'
 import { RoomInfo } from '../../web/rooms.tsx'
 import { ProjectMark } from '../../web/marks.tsx'
 import { ThreadTools } from '../threads/chat.tsx'
 import { CopyText } from '../../web/reply.tsx'
 import { Phase } from '../activity/operations.tsx'
-import { takeFile } from '../../web/links.tsx'
+import { ContextSummary } from './summary.tsx'
+import { TurnReview } from '../threads/review.tsx'
+import { fileReference, fileType, insertReference } from '../threads/references.ts'
+import { takeChanges, takeFile } from '../../web/links.tsx'
 import { GitCompare } from 'lucide-react'
 import { Changes } from './changes.tsx'
 import type { WebFacet, Target } from '../../web/host.ts'
@@ -97,8 +102,7 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
   const peers = project
     ? state.threads.filter((t) => t.project === project.id && !t.archived && t.id !== thread?.id)
     : []
-  const isRunning = thread ? state.runs.some((r) => r.thread === thread.id && active(r.phase)) : false
-  const isWaiting = thread ? state.runs.some((r) => r.thread === thread.id && r.phase === 'approval') : false
+  const status = thread && tabStatuses(state).get(thread.id)
   return (
     <div className="detail-pane">
       {thread && (
@@ -108,31 +112,16 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
             <div>
               <b>{thread.name}</b>
               <small className="detail-status">
-                <span
-                  className={
-                    'status-dot ' +
-                    (thread.archived
-                      ? 'offline'
-                      : thread.paused
-                        ? 'preview'
-                        : isRunning
-                          ? 'running'
-                          : isWaiting
-                            ? 'preview'
-                            : 'live')
-                  }
-                  aria-hidden
-                />
                 {roleOf(thread)} ·{' '}
-                {thread.archived
-                  ? '보관됨'
-                  : thread.paused
-                    ? '일시 정지'
-                    : isRunning
-                      ? '작업 중'
-                      : isWaiting
-                        ? '승인 대기'
-                        : '대기 중'}
+                {thread.archived ? (
+                  '보관됨'
+                ) : thread.paused ? (
+                  <WorkStatus status={railState.paused} />
+                ) : status ? (
+                  <WorkStatus status={status} />
+                ) : (
+                  '유휴 상태'
+                )}
               </small>
             </div>
             {thread.kind === 'room' ? (
@@ -160,7 +149,9 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
                 disabled={busy}
                 onClick={async () => {
                   if (
-                    await askConfirm('이 세션을 보관할까요? 기록은 설정의 보관함에서 복원할 수 있습니다.') &&
+                    (await askConfirm(
+                      '이 대화를 보관할까요? 기록은 설정의 보관함에서 복원할 수 있습니다.',
+                    )) &&
                     (await execute({ type: 'session.archive', id: thread.id, archived: true }))
                   )
                     go('settings', 'archived')
@@ -178,6 +169,7 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
           </div>
         </section>
       )}
+      {project && <ContextSummary thread={thread} project={project} />}
       {thread?.main === 1 && <Team />}
       {thread?.kind === 'room' && <RoomInfo room={thread} />}
       <section>
@@ -208,7 +200,7 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
             {thread?.kind === 'room'
               ? '단체방 전용 폴더'
               : thread?.kind === 'project'
-                ? '세션 전용 폴더'
+                ? '대화 전용 폴더'
                 : '봇 전용 폴더'}
           </p>
         )}
@@ -264,9 +256,7 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
       )}
       <section>
         <h3>
-          <span>
-            적용 지침 {rules.length > 0 && <span className="count-pill">{rules.length}</span>}
-          </span>
+          <span>적용 지침 {rules.length > 0 && <span className="count-pill">{rules.length}</span>}</span>
           <Icon
             label="지침 설정"
             onClick={() => (project ? edit({ kind: 'project', project }) : go('settings', 'rules'))}
@@ -316,7 +306,12 @@ function Activity({ thread, project }: Target) {
         {runs.length > 0 && <span className="count-pill">{runs.length}</span>}
       </div>
       {runs.map((r) => (
-        <button className="plain activity-card" data-turn={r.id} key={r.id} onClick={() => edit({ kind: 'run', id: r.id })}>
+        <button
+          className="plain activity-card"
+          data-turn={r.id}
+          key={r.id}
+          onClick={() => edit({ kind: 'run', id: r.id })}
+        >
           <span>
             <Phase run={r} />
             <Time at={r.created} />
@@ -339,8 +334,14 @@ function Activity({ thread, project }: Target) {
   )
 }
 
-function Files({ project }: { project: Project }) {
+function Files({ project, thread }: Target & { project: Project }) {
   const { state } = useOrbit()
+  const [review, setReview] = useState('')
+  const reviewed =
+    location.hostname === '127.0.0.1' &&
+    thread &&
+    state.reviews?.includes(review) &&
+    state.runs.some((r) => r.thread === thread.id && r.id === review)
   const [showChanges, toggleChanges] = useState(false)
   const [path, set] = useState<string[]>([])
   const [list, load] = useState<FileListView>()
@@ -353,8 +354,15 @@ function Files({ project }: { project: Project }) {
 
   useEffect(() => {
     const open = () => {
+      const change = takeChanges(project.id)
+      if (change) {
+        setReview(change === 'git' ? '' : change)
+        toggleChanges(change === 'git')
+        return
+      }
       const file = takeFile(project.id)
       if (file) {
+        setReview('')
         toggleChanges(false)
         set(file.slice(0, -1))
         selectFile(file.at(-1) ?? '')
@@ -391,6 +399,21 @@ function Files({ project }: { project: Project }) {
 
   const q = filter.trim().toLowerCase()
   const entries = q ? list?.entries.filter((e) => e.name.toLowerCase().includes(q)) : list?.entries
+  if (reviewed)
+    return (
+      <div className="folder-panel">
+        <header className="folder-toolbar">
+          <Icon label="파일 목록으로 돌아가기" onClick={() => setReview('')}>
+            <ChevronLeft />
+          </Icon>
+          <b>변경 비교</b>
+        </header>
+        <div className="folder-entries review-panel">
+          <small>{state.runs.find((r) => r.id === review)?.prompt.slice(0, 100)}</small>
+          <TurnReview key={review} id={review} panel thread={thread.id} />
+        </div>
+      </div>
+    )
   if (showChanges)
     return (
       <div className="folder-panel">
@@ -505,6 +528,13 @@ function Files({ project }: { project: Project }) {
           ) : (
             <div
               className="file-entry is-file"
+              draggable
+              onDragStart={(e) => {
+                const relative = [...path, item.name].join('/')
+                e.dataTransfer.effectAllowed = 'copy'
+                e.dataTransfer.setData(fileType, JSON.stringify({ project: project.id, path: relative }))
+                e.dataTransfer.setData('text/plain', relative)
+              }}
               data-relative={[...path, item.name].join('/')}
               key={item.name}
             >
@@ -513,6 +543,16 @@ function Files({ project }: { project: Project }) {
                 {item.name}
               </span>
               <span className="file-copy">
+                {thread && !thread.archived && !thread.paused && thread.kind !== 'room' && (
+                  <Icon
+                    label="대화에 경로 추가"
+                    onClick={() =>
+                      insertReference(thread.id, fileReference([...path, item.name].join('/')) + ' ')
+                    }
+                  >
+                    <span aria-hidden>@</span>
+                  </Icon>
+                )}
                 <CopyText text={[...path, item.name].join('/')} label="상대 경로 복사" />
               </span>
             </div>
@@ -557,6 +597,10 @@ export default {
       ),
     },
     history: { icon: History, render: (props) => <Activity {...props} /> },
-    files: { icon: FolderOpen, render: ({ project }) => project && <Files project={project} /> },
+    files: {
+      icon: FolderOpen,
+      render: ({ project, thread }) =>
+        project && <Files key={project.id} project={project} thread={thread} />,
+    },
   },
 } satisfies WebFacet

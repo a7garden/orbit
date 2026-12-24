@@ -154,6 +154,15 @@
 .model-pick svg {
   color: var(--muted);
 }
+.model-pick .reasoning-value {
+  font-size: 11px;
+  color: var(--muted);
+}
+@container chat (width < 460px) {
+  .model-pick .reasoning-value {
+    display: none;
+  }
+}
 .model-pick[aria-expanded='true'] {
   anchor-name: --model-trigger;
 }
@@ -193,6 +202,88 @@ dialog:has(.model-filter) .dialog-content {
   border-bottom: 1px solid var(--edge);
   padding: 5px 40px 5px 12px;
   color: var(--muted);
+}
+.model-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.model-choice {
+  display: flex;
+  gap: 2px;
+}
+.model-list .model-choice .plain:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.model-list .model-choice .pin-model {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
+  color: var(--muted);
+}
+.model-list .pin-model[aria-pressed='true'] {
+  color: var(--warn);
+  background: transparent;
+}
+.model-list .pin-model[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.model-list h3,
+.reasoning-levels legend {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--muted);
+  margin: 6px 10px 3px;
+}
+.reasoning-levels {
+  display: none;
+}
+@media (min-width: 780px) and (min-height: 540px) {
+  dialog:has(.reasoning-levels) {
+    width: min(542px, calc(100vw - 24px));
+  }
+  .model-columns:has(.reasoning-levels) {
+    grid-template-columns: minmax(0, 1fr) 144px;
+  }
+  .model-columns:has(.reasoning-levels) + .model-reasoning {
+    display: none;
+  }
+  .model-columns .reasoning-levels {
+    border: 0;
+    margin: 0;
+    box-shadow: inset 1px 0 var(--line);
+    padding: 4px;
+    display: block;
+    min-width: 0;
+    max-height: min(44dvh, 310px);
+    overflow: auto;
+  }
+  .reasoning-levels legend {
+    float: left;
+  }
+  .model-columns .reasoning-levels label {
+    flex-direction: row;
+    clear: both;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 7px 10px;
+    font-size: 13px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .reasoning-levels label:hover {
+    background: var(--hover);
+  }
+  .reasoning-levels label:has(:checked) {
+    background: var(--on);
+  }
+  .reasoning-levels input[type='radio'] {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    accent-color: var(--ink);
+  }
 }
 .model-filter > svg {
   width: 15px;
@@ -375,9 +466,27 @@ dialog:has(.model-filter) .dialog-content {
   width: 12px;
   height: 12px;
 }
-dialog:has(> .dialog-content > .photo-large) {
+dialog:has(> .dialog-content > .photo-large),
+dialog:has(.photo-markup) {
   width: fit-content;
   max-width: calc(100vw - 24px);
+}
+.photo-markup canvas.photo-large {
+  width: auto;
+  height: auto;
+  max-height: 60dvh;
+  cursor: crosshair;
+  touch-action: none;
+}
+.photo-markup .actions {
+  margin-top: 10px;
+  flex-wrap: wrap;
+  justify-content: end;
+}
+.photo-markup .actions span {
+  font-size: 12px;
+  margin-right: auto;
+  color: var(--muted);
 }
 .photo-large {
   display: block;

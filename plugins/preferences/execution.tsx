@@ -54,7 +54,8 @@ function Tools({
         ))}
       </div>
       <small>
-        다음 요청부터 적용됩니다. 셸 실행은 파일도 읽고 쓸 수 있으며, 도구 제한은 운영체제 샌드박스가 아닙니다.
+        다음 요청부터 적용됩니다. 셸 실행은 파일도 읽고 쓸 수 있으며, 도구 제한은 운영체제 샌드박스가
+        아닙니다.
       </small>
     </div>
   )
@@ -74,7 +75,7 @@ export function Scope({ topic }: { topic: Topic }) {
         (t) =>
           [
             't:' + t.id,
-            (t.kind === 'staff' ? '봇' : t.kind === 'room' ? '단체방' : '세션') + ' · ' + t.name,
+            (t.kind === 'staff' ? '봇' : t.kind === 'room' ? '단체방' : '대화') + ' · ' + t.name,
           ] as [string, string],
       ),
   ]
@@ -217,9 +218,17 @@ export function Scope({ topic }: { topic: Topic }) {
             <>
               <Row
                 title="코딩 도구"
-                hint={local?.tools ? '이 대화에서 추가로 도구를 제한하고 있습니다.' : '상위 설정을 그대로 따릅니다.'}
+                hint={
+                  local?.tools
+                    ? '이 대화에서 추가로 도구를 제한하고 있습니다.'
+                    : '상위 설정을 그대로 따릅니다.'
+                }
               >
-                <button className="btn-sm" disabled={busy || !local?.tools} onClick={() => void save({ tools: null })}>
+                <button
+                  className="btn-sm"
+                  disabled={busy || !local?.tools}
+                  onClick={() => void save({ tools: null })}
+                >
                   상위 설정 사용
                 </button>
               </Row>
@@ -409,7 +418,10 @@ export function Sessions() {
   const { policy, busy, save } = useHost()
   return (
     <>
-      <Group title="호스트 기본 엔진 및 제어 도구" description="새 봇과 세션에 기본으로 적용되며 개별 봇에서 덮어쓸 수 있습니다.">
+      <Group
+        title="호스트 기본 엔진 및 제어 도구"
+        description="새 봇과 대화에 기본으로 적용되며 개별 봇에서 덮어쓸 수 있습니다."
+      >
         <div className="settings-card-pad" data-settings-row="">
           <EngineFields
             value={policy}
@@ -418,7 +430,7 @@ export function Sessions() {
         </div>
       </Group>
 
-      <Group title="세션 열기 및 창 보호">
+      <Group title="대화 열기 및 창 보호">
         <Segmented
           title="에이전트 열기 방식"
           hint="터미널에서 Claude Code, Codex, Pi 등은 각 CLI를 직접 실행합니다. 채팅 기록은 공유하지 않습니다. Orbit은 같은 대화를 명령줄에서 엽니다."
@@ -450,7 +462,7 @@ export function Sessions() {
             ))}
         </details>
         <Choice
-          title="기존 세션 다시 열기"
+          title="기존 대화 다시 열기"
           value={policy.reopen}
           disabled={busy}
           options={[
@@ -461,7 +473,7 @@ export function Sessions() {
           change={(v) => void save({ reopen: v as HostPolicy['reopen'] })}
         />
         <Toggle
-          title="첫 메시지로 세션 이름 짓기"
+          title="첫 메시지로 대화 이름 짓기"
           hint="이름을 비워 두면 AI가 첫 요청을 요약해 제목을 짓습니다. Orbit은 첫 답변 후 같은 모델을 한 번 더 호출합니다."
           value={policy.autoTitle}
           disabled={busy}
@@ -613,7 +625,7 @@ export function Security() {
     <>
       <Group
         title="호스트 도구 허용 범위"
-        description="전체 봇과 프로젝트 세션에 허용할 기본 코딩 도구입니다."
+        description="전체 봇과 프로젝트 대화에 허용할 기본 코딩 도구입니다."
       >
         <Tools value={policy.tools} parent={codingTools} change={(tools) => void save({ tools })} />
       </Group>

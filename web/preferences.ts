@@ -20,7 +20,7 @@ export const commands = {
   find: ['현재 대화·설정 검색', 'Mod+F'],
   search: ['전체 검색', 'Mod+Shift+F'],
   surface: ['채팅·터미널 전환', 'Mod+Shift+J'],
-  session: ['새 세션', 'Mod+Shift+O'],
+  session: ['새 대화', 'Mod+Shift+O'],
   browser: ['브라우저 열기', 'Mod+Shift+B'],
 } as const
 export type Shortcut = keyof typeof commands

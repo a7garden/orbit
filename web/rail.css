@@ -471,6 +471,29 @@ aside.navigation-shell.is-resizing {
   color: var(--ink);
   font-weight: 540;
 }
+.rail-group h3 {
+  display: flex;
+  gap: 5px;
+  margin: 6px 8px 2px;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--muted);
+}
+.rail-title .orbit-status {
+  font-size: 11px;
+  white-space: nowrap;
+  gap: 4px;
+}
+.rail-title .orbit-status[data-tone='neutral'] {
+  color: var(--muted);
+}
+.rail-unread {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--focus);
+}
 .rail-done.plain {
   width: 100%;
   justify-content: space-between;

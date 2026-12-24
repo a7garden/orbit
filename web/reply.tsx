@@ -1,3 +1,4 @@
+import { interpolate } from './locale.ts'
 import { WebLink } from './links.tsx'
 import { watchProgress } from './progress.ts'
 import { Interactive } from './intelligence.tsx'
@@ -171,12 +172,10 @@ export function ToolProgress({
   live,
   saved,
   recovering,
-  seconds = 0,
 }: {
   live?: Progress
   saved?: ToolSummary
   recovering?: boolean
-  seconds?: number
 }) {
   const activity = saved ?? live
   const calls = activity?.calls
@@ -203,19 +202,17 @@ export function ToolProgress({
           )}
         </>
       )}
-      {tests?.map((c) => (
-        <span key={c.sequence} className={c.state === 'error' ? 'tool-error' : 'tool-chip'}>
-          {c.testRunner} · {c.state === 'ended' ? '통과' : '실패'}
+      {tests && tests.length > 0 && (
+        <span className="working-meta">
+          {interpolate('테스트 명령 {ok}/{total} 성공', {
+            ok: String(tests.filter((c) => c.state === 'ended').length),
+            total: String(tests.length),
+          })}
         </span>
-      ))}
+      )}
       {activity?.actions ? <span className="working-meta">도구 {activity.actions}회</span> : null}
       {activity?.errors ? <span className="tool-error">오류 {activity.errors}건</span> : null}
       {activity?.interrupted ? <span>중단 {activity.interrupted}건</span> : null}
-      {!saved && (
-        <time aria-hidden="true">
-          {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
-        </time>
-      )}
     </>
   )
   if (!calls?.length || !activity) return <div className="working">{status}</div>
@@ -224,6 +221,8 @@ export function ToolProgress({
     const last = groups.at(-1)
     if (
       last &&
+      !call.testRunner &&
+      !last.testRunner &&
       last.name === call.name &&
       last.state === call.state &&
       last.sequence + last.count === call.sequence
@@ -249,7 +248,7 @@ export function ToolProgress({
           <li key={call.sequence} data-state={call.state}>
             <span>{call.sequence}</span>
             <code className="tool-chip" title={call.name}>
-              {call.name}
+              {call.testRunner || call.name}
             </code>
             {call.count > 1 && <span>×{call.count}</span>}
             <span>{labels[call.state]}</span>
@@ -278,7 +277,6 @@ export const Reply = memo(function Reply({
   activity?: ToolSummary
 }) {
   const [live, set] = useState<Progress>()
-  const [now, tick] = useState(Date.now)
   const [recovering, reconnect] = useState(false)
   const run = pending?.run
   useEffect(() => {
@@ -334,11 +332,6 @@ export const Reply = memo(function Reply({
       stop()
     }
   }, [run?.id, run?.phase])
-  useEffect(() => {
-    if (!pending?.details) return
-    const timer = setInterval(() => tick(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [pending?.details])
   const shown = !pending
     ? text
     : live?.tasks?.length
@@ -347,12 +340,11 @@ export const Reply = memo(function Reply({
   useEffect(() => {
     if (live?.tasks) pending?.onTasks(live.tasks)
   }, [live])
-  const seconds = Math.floor(Math.max(0, now - (run?.created ?? now)) / 1000)
   return (
     <div className={pending ? 'answer streaming' : 'answer'}>
       <Markdown text={shown} streaming={!!pending} interactive={!pending && interactive} />
       {pending?.details || activity ? (
-        <ToolProgress live={live} saved={activity} recovering={recovering} seconds={seconds} />
+        <ToolProgress live={live} saved={activity} recovering={recovering} />
       ) : pending ? (
         recovering ? (
           <span role="status">답변 다시 연결 중…</span>

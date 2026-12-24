@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
-import { ArrowLeft, ArrowRight, Globe, LoaderCircle, Plus, RotateCw, Search, X } from 'lucide-react'
+import {
+  MousePointer2,
+  ArrowLeft,
+  ArrowRight,
+  Globe,
+  LoaderCircle,
+  Plus,
+  RotateCw,
+  Search,
+  X,
+} from 'lucide-react'
 import type { BrowserInput, BrowserState } from '../../shared/browser.ts'
 import { Icon, useOrbit } from '../../web/ui.tsx'
 import { address, searchEngines, profileLabels } from '../../shared/browser.ts'
@@ -41,7 +51,10 @@ function BrowserProgress({
 
 export function Browser({ thread, close }: { thread: string; close: () => void }) {
   const device = useDevice()
-  const view = useOrbit().state
+  const { state: view, go } = useOrbit()
+  const [picking, pick] = useState(false)
+  const [reference, setReference] = useState<string>()
+  const pendingPick = useRef<string>(undefined)
   const owner = view.threads.find((t) => t.id === thread)
   const placeholder = searchEngines[device.engine].label + ' 검색 또는 주소 입력'
   const [state, update] = useState<BrowserState>()
@@ -109,6 +122,10 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
       (ws, data) => {
         channel.current = ws
         update(data)
+        if (data.picked && data.picked.request === pendingPick.current) {
+          pendingPick.current = undefined
+          setReference(data.picked.path)
+        }
         const location = data.tabs[data.current]?.url
         if (!draft.current) edit(location === 'about:blank' ? '' : (location ?? ''))
         if (!started) {
@@ -155,6 +172,11 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
     },
     [],
   )
+  useEffect(() => {
+    pick(false)
+    setReference(undefined)
+    pendingPick.current = undefined
+  }, [thread, live, state?.current, state?.tabs[state.current]?.url, state?.canPick])
   function point(e: MouseEvent) {
     const rect = image.current!.getBoundingClientRect()
     return { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height }
@@ -302,6 +324,19 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
             edit(e.target.value)
           }}
         />
+        {live && state?.canPick && owner && !owner.archived && owner.kind !== 'room' && (
+          <Icon
+            label="요소 선택"
+            aria-pressed={picking}
+            onClick={() => {
+              pick(!picking)
+              setReference(undefined)
+              pendingPick.current = undefined
+            }}
+          >
+            <MousePointer2 />
+          </Icon>
+        )}
         <Icon label="웹 페이지에서 찾기" disabled={!live} onClick={() => find(!finding)}>
           <Search />
         </Icon>
@@ -330,6 +365,44 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
           </button>
         </form>
       )}
+      {(picking || reference !== undefined) && live && state?.canPick && (
+        <div className="panel-find orbit-enter">
+          {picking ? (
+            <span>참조할 요소를 선택하세요.</span>
+          ) : !reference ? (
+            <span>이 요소는 참조할 수 없습니다.</span>
+          ) : (
+            <>
+              <code className="truncate" title={reference}>
+                {reference}
+              </code>
+              <button
+                type="button"
+                onClick={() => {
+                  window.dispatchEvent(
+                    new CustomEvent('orbit-terminal-text', {
+                      detail: { id: thread, selected: reference, source: 'browser' },
+                    }),
+                  )
+                  setReference(undefined)
+                  go('thread', thread)
+                }}
+              >
+                대화에 추가
+              </button>
+            </>
+          )}
+          <Icon
+            label="닫기"
+            onClick={() => {
+              pick(false)
+              setReference(undefined)
+            }}
+          >
+            <X />
+          </Icon>
+        </div>
+      )}
       <div className="screen">
         {!live && (
           <BrowserProgress
@@ -344,8 +417,17 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
           alt=""
           draggable={false}
           ref={image}
+          style={picking ? { cursor: 'crosshair' } : undefined}
           onClick={(e) => {
             if (!live) return
+            if (picking) {
+              pick(false)
+              if (!state?.canPick) return
+              const request = crypto.randomUUID()
+              pendingPick.current = request
+              send({ action: 'pick', request, ...point(e) })
+              return
+            }
             input.current?.focus({ preventScroll: true })
             send({ action: 'click', ...point(e) })
           }}

@@ -1,7 +1,8 @@
+import { insertReference } from './references.ts'
 import { useState } from 'react'
 import { askConfirm } from '../../web/confirm.ts'
 
-export function TurnReview({ id }: { id: string }) {
+export function TurnReview({ id, panel, thread }: { id: string; panel?: boolean; thread?: string }) {
   const [files, list] = useState<string[]>()
   const [active, select] = useState('')
   const [diff, show] = useState('')
@@ -50,7 +51,8 @@ export function TurnReview({ id }: { id: string }) {
   }
   return (
     <details
-      className="turn-review"
+      className="turn-review orbit-disclosure"
+      open={panel || undefined}
       onToggle={(e) => {
         if (e.currentTarget.open && !files) void load()
       }}
@@ -59,6 +61,7 @@ export function TurnReview({ id }: { id: string }) {
       <p className="hint">
         일부 Git 추적 파일만 비교합니다. 같은 시간에 다른 곳에서 편집한 내용도 포함됩니다.
       </p>
+      {files?.length === 0 && <p>비교할 변경이 없습니다.</p>}
       {files?.map((name) => (
         <div key={name}>
           <button
@@ -71,7 +74,46 @@ export function TurnReview({ id }: { id: string }) {
           </button>
           {active === name && (
             <>
-              <pre>{diff}</pre>
+              <pre className="patch copy">
+                {diff.split('\n').map((line, i) => (
+                  <span
+                    key={i}
+                    data-change={line.startsWith('+') ? 'add' : line.startsWith('-') ? 'remove' : undefined}
+                  >
+                    {line}
+                    {'\n'}
+                  </span>
+                ))}
+              </pre>
+              {thread && (
+                <button
+                  className="plain"
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={(event) => {
+                    const selection = document.getSelection()
+                    const pre = event.currentTarget.previousElementSibling
+                    const quote =
+                      selection && pre?.contains(selection.anchorNode) && pre.contains(selection.focusNode)
+                        ? selection.toString()
+                        : ''
+                    insertReference(
+                      thread,
+                      name +
+                        (quote
+                          ? '\n' +
+                            quote
+                              .split('\n')
+                              .map((line) => '> ' + line)
+                              .join('\n')
+                          : '') +
+                        '\n',
+                    )
+                  }}
+                >
+                  경로와 선택한 변경 인용
+                </button>
+              )}
               <button disabled={busy} onClick={() => void load(name, true)}>
                 이 파일 되돌리기
               </button>

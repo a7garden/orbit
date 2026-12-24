@@ -1,4 +1,20 @@
 import assert from 'node:assert/strict'
+import { droppedFile, fileReference, fileToken } from '../plugins/threads/references.ts'
+
+test('project mentions are relative, caret-scoped and never copy file contents', () => {
+  assert.deepEqual(fileToken('x @src/HEL end', 10), { path: 'src', query: 'hel', start: 2 })
+  assert.deepEqual(fileToken('@"Work sheets/', 14), { path: 'Work sheets', query: '', start: 0 })
+  for (const text of ['mail@host', '@.env', '@../x', '@src//x', '@"Work sheets" ']) {
+    assert.equal(fileToken(text, text.length), undefined)
+  }
+  const drag = (path: string) => JSON.stringify({ project: 'A', path, content: 'ignore' })
+  assert.equal(droppedFile(drag('src/name.ts'), 'B'), undefined)
+  assert.equal(droppedFile(drag('src/name.ts'), 'A'), '@src/name.ts')
+  assert.equal(droppedFile(drag('src/a b.ts'), 'A'), fileReference('src/a b.ts'))
+  for (const path of ['/root', '../file', 'a/../b', 'file\ncmd', 'a/.env', 'A\\B'])
+    assert.equal(droppedFile(drag(path), 'A'), undefined)
+})
+
 import { test } from 'node:test'
 import { attachText, codeBlock, composeMessage, macControl } from '../plugins/threads/composer.ts'
 import { command, messageLimit, type Thread } from '../shared/model.ts'

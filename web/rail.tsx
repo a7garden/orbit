@@ -1,37 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
-import { active, phaseLabels, type View } from '../shared/model.ts'
+import { phaseLabels, type View } from '../shared/model.ts'
 import { Avatar, useOrbit } from './ui.tsx'
 import { useDevice } from './preferences.ts'
 import { sections } from '../shared/plugins.ts'
 import { botLabel, botRole } from './builtin-labels.ts'
 import { text, locale } from './locale.ts'
-import { railState, threadSignals } from '../shared/sidebar.ts'
+import { railState, threadSignals, tabStatuses } from '../shared/sidebar.ts'
+import { WorkStatus } from './work-status.tsx'
 import { webHost } from './host.ts'
 function rows(state: View) {
   const signals = threadSignals(state)
   const latest = new Map((state.latest ?? state.runs).map((r) => [r.thread, r]))
-  const running = new Set<string>(),
-    approval = new Set<string>(),
-    waiting = new Set<string>()
-  for (const run of state.runs) {
-    if (active(run.phase)) running.add(run.thread)
-    if (run.phase === 'approval' || run.offers?.some((o) => o.status === 'pending')) approval.add(run.thread)
-    if (run.phase === 'queued') waiting.add(run.thread)
-  }
+  const statuses = tabStatuses(state)
   return state.threads
     .filter((t) => !t.archived)
     .map((t) => {
       const last = latest.get(t.id)
-      const status = running.has(t.id)
-        ? railState.running
-        : approval.has(t.id)
-          ? railState.approval
-          : t.paused
-            ? railState.paused
-            : waiting.has(t.id)
-              ? railState.queued
-              : ''
-      const bucket = status === railState.approval ? railState.queued : status
+      const current = statuses.get(t.id) ?? ''
+      const status =
+        t.paused && (!current || current === railState.done || current === railState.queued)
+          ? railState.paused
+          : current
+      const bucket = status === railState.done ? '' : status
       return {
         t,
         last,
@@ -51,7 +41,7 @@ export function elapsed(at: number, now: number) {
 }
 export function RailRow({ row, now, bot = false }: { row: Row; now: number; bot?: boolean }) {
   const { page, current, go } = useOrbit()
-  const { t, last, status } = row
+  const { t, last, status, signal } = row
   const selected = page === 'thread' && current === t.id
   const button = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -60,7 +50,7 @@ export function RailRow({ row, now, bot = false }: { row: Row; now: number; bot?
   const detail =
     last?.title || last?.prompt || botRole(t) || (t.kind === 'room' ? t.members?.length + '명' : '새 대화')
   const info =
-    text(status) ||
+    (status !== railState.done ? text(status) : '') ||
     (last && ['uncertain', 'failed', 'rejected'].includes(last.phase) ? phaseLabels[last.phase] : '')
   return (
     <button
@@ -76,14 +66,16 @@ export function RailRow({ row, now, bot = false }: { row: Row; now: number; bot?
         <span className="rail-title">
           <b className="truncate">{botLabel(t)}</b>
           {bot && !!t.main && <span className="main-tag">메인</span>}
-          {last && (
+          {last && status !== railState.approval && status !== railState.input && (
             <time title={new Date(last.created).toLocaleString('ko-KR')}>{elapsed(last.created, now)}</time>
           )}
-          {status === railState.running && <span className="pulse" />}
-          {status === railState.approval && <span className="dot-approval" />}
+          {status && status !== railState.done && <WorkStatus status={status} />}
+          {signal === railState.unread && (
+            <span className="rail-unread" aria-label={text(signal)} role="img" />
+          )}
         </span>
         <span className="rail-detail truncate">
-          {info && <strong>{info} · </strong>}
+          {!status && info && <strong>{info} · </strong>}
           {!bot && t.project ? t.project + ' · ' : ''}
           {detail}
         </span>

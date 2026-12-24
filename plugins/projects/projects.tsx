@@ -16,6 +16,8 @@ import {
   Settings2,
   UserPlus,
 } from 'lucide-react'
+import { tabStatuses } from '../../shared/sidebar.ts'
+import { WorkStatus } from '../../web/work-status.tsx'
 import { active, layers, type Group, type Layer, type Project } from '../../shared/model.ts'
 import { CopyText } from '../../web/reply.tsx'
 import { Avatar, Icon, Time, useOrbit, Dialog } from '../../web/ui.tsx'
@@ -152,6 +154,7 @@ export function ProjectPage({ project: p }: { project: Project }) {
   const { state, edit, go } = useOrbit()
   const sessions = state.threads.filter((t) => t.project === p.id && !t.archived)
   const [query, search] = useState('')
+  const statuses = tabStatuses(state)
   const latest = new Map((state.latest ?? state.runs).map((r) => [r.thread, r]))
   const shown = sessions
     .filter((t) => t.name.toLowerCase().includes(query.toLowerCase().trim()))
@@ -198,8 +201,7 @@ export function ProjectPage({ project: p }: { project: Project }) {
         {shown.length ? (
           shown.map((t) => {
             const run = latest.get(t.id)
-            const isRunning = state.runs.some((r) => r.thread === t.id && active(r.phase))
-            const isWaiting = state.runs.some((r) => r.thread === t.id && r.phase === 'approval')
+            const status = statuses.get(t.id)
             return (
               <div className="project-chat" key={t.id}>
                 <button className="link-row" onClick={() => go('thread', t.id)}>
@@ -207,9 +209,8 @@ export function ProjectPage({ project: p }: { project: Project }) {
                   <span className="row-text">
                     <span className="row-title">
                       <b className="truncate">{t.name}</b>
-                      <span className="kind-tag">{t.kind === 'staff' ? '봇' : '세션'}</span>
-                      {isRunning && <span className="pulse" aria-label="실행 중" />}
-                      {!isRunning && isWaiting && <span className="dot-approval" aria-label="승인 대기" />}
+                      <span className="kind-tag">{t.kind === 'staff' ? '봇' : '대화'}</span>
+                      {!t.paused && status && <WorkStatus status={status} />}
                     </span>
                     <small>
                       {t.paused ? '일시 정지 · ' : ''}

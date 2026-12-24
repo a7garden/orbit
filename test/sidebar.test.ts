@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rankSignals, threadSignals, sessionBucket } from '../shared/sidebar.ts'
+import { rankSignals, threadSignals, sessionBucket, tabStatuses, workGroup } from '../shared/sidebar.ts'
 import type { View } from '../shared/model.ts'
 
 test('collapsed faces prioritize approval and unread over simultaneous work and preserve sidebar order within a tier', () => {
@@ -42,6 +42,26 @@ test('a prior failed turn clears after recovery; only the latest failure keeps i
       ['c', '확인 필요'],
     ],
   )
+})
+
+test('approval, input and unread are distinct; a queued follow-up cannot hide a question', () => {
+  const state = {
+    runs: [
+      { thread: 'a', phase: 'running' },
+      { thread: 'a', phase: 'queued' },
+    ],
+    questions: [{ thread: 'a', kind: 'select' }],
+  } as Pick<View, 'runs' | 'questions'>
+  assert.equal(tabStatuses(state).get('a'), '답변 대기')
+  assert.equal(threadSignals(state).get('a'), '확인 필요')
+  state.questions!.push({ ...state.questions![0], kind: 'tool' })
+  for (const questions of [state.questions, state.questions!.toReversed()]) {
+    assert.equal(tabStatuses({ ...state, questions }).get('a'), '승인 대기')
+  }
+  assert.equal(workGroup('답변 대기', '읽지 않음'), 'needs-you')
+  assert.equal(workGroup('완료', '읽지 않음'), 'unread')
+  assert.equal(workGroup('완료', ''), 'done')
+  assert.equal(workGroup('실행 중', '읽지 않음'), 'running')
 })
 
 test('threads reflect open sessions, not the selected conversation or saved history', () => {

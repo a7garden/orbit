@@ -11,6 +11,17 @@ export function takeLink(id: string) {
   waiting.delete(id)
   return url
 }
+const changes = new Map<string, string>()
+export function openChanges(project: string, run = 'git') {
+  changes.set(project, run)
+  window.dispatchEvent(new CustomEvent('orbit-panel', { detail: 'files' }))
+  window.dispatchEvent(new CustomEvent('orbit-file', { detail: project }))
+}
+export function takeChanges(project: string) {
+  const run = changes.get(project)
+  changes.delete(project)
+  return run
+}
 const files = new Map<string, string[]>()
 export function takeFile(project: string) {
   const file = files.get(project)

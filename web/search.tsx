@@ -5,17 +5,8 @@ import type { Run } from '../shared/model.ts'
 import type { MessageResults } from '../shared/preferences.ts'
 import { Dialog, Time, useOrbit } from './ui.tsx'
 import { focusRun } from './preferences.ts'
-const labels: Record<string, string> = {
-  done: '완료',
-  running: '실행 중',
-  failed: '실패',
-  queued: '대기',
-  approval: '승인 요청',
-  cancelled: '취소',
-  uncertain: '확인 필요',
-  rejected: '반려',
-  starting: '시작 중',
-}
+import { phaseLabels } from '../shared/model.ts'
+const labels: Record<string, string> = phaseLabels
 export function SearchMessages({ thread, initial }: { thread?: string; initial?: string }) {
   const { state, edit, go } = useOrbit()
   const [q, type] = useState(initial ?? '')

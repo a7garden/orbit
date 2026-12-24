@@ -325,7 +325,7 @@ export function Studio({
                 <label>
                   초안 대상
                   <Dropdown value={app} onChange={(e) => choose(e.target.value)}>
-                    <option value="">새 플러그인</option>
+                    <option value="">새 데이터 앱</option>
                     {list.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name} · v{p.version}
@@ -394,7 +394,7 @@ export function Studio({
       {mode === 'manage' && packages?.data && !current && (
         <div className="sdk-empty">
           <Blocks size={26} aria-hidden />
-          <strong>아직 설치한 플러그인이 없습니다</strong>
+          <strong>아직 설치한 데이터 앱이 없습니다</strong>
           <p>양식으로 앱을 만들거나 JSON을 불러와 설치 전에 미리 볼 수 있습니다.</p>
           <button type="button" className="primary" disabled={busy || locked} onClick={create}>
             <Plus size={15} />새 앱 만들기
@@ -403,7 +403,7 @@ export function Studio({
       )}
       {mode === 'manage' && current && (
         <>
-          <div className="sdk-installed" role="group" aria-label="설치한 플러그인">
+          <div className="sdk-installed" role="group" aria-label="설치한 데이터 앱">
             {list.map((p) => (
               <button
                 type="button"

@@ -53,12 +53,27 @@ export function Display() {
         />
         <Range title="화면 확대·축소" field="zoom" unit="%" min={0.8} max={1.3} step={0.05} />
         <Check field="contrast" title="텍스트 대비 높이기" />
-        <Check field="reduce" title="애니메이션 줄이기" hint="사이드바 전환과 패널 열기 효과를 즉시 반영합니다." />
+        <Check
+          field="reduce"
+          title="애니메이션 줄이기"
+          hint="사이드바 전환과 패널 열기 효과를 즉시 반영합니다."
+        />
       </Group>
 
-      <Group title="사이드바 구성" description="액티비티 바의 바로가기와 작업 영역에 표시할 섹션을 선택합니다.">
-        <Check field="dense" title="간격 좁게 표시" hint="봇과 스레드 목록의 행 높이를 줄여 더 많은 항목을 한눈에 봅니다." />
-        {visibility('projectPages', '프로젝트의 작업 페이지 표시', '프로젝트 트리 아래에 작업 페이지를 함께 펼칩니다.')}
+      <Group
+        title="사이드바 구성"
+        description="액티비티 바의 바로가기와 작업 영역에 표시할 섹션을 선택합니다."
+      >
+        <Check
+          field="dense"
+          title="간격 좁게 표시"
+          hint="봇과 열린 대화 목록의 행 높이를 줄여 더 많은 항목을 한눈에 봅니다."
+        />
+        {visibility(
+          'projectPages',
+          '프로젝트의 작업 페이지 표시',
+          '프로젝트 트리 아래에 작업 페이지를 함께 펼칩니다.',
+        )}
         {sections.map((item) => visibility('section:' + item.id, item.title + ' 섹션 표시'))}
         {navigation()
           .filter((x) => x.id !== 'settings' && x.id !== 'inbox')
@@ -177,7 +192,13 @@ export function ChatOptions() {
               } else say('최대 50개까지 저장할 수 있습니다.')
             }}
           >
-            <input name="name" aria-label="빠른 명령 이름" placeholder="명령 이름 (예: 주간요약)" maxLength={36} required />
+            <input
+              name="name"
+              aria-label="빠른 명령 이름"
+              placeholder="명령 이름 (예: 주간요약)"
+              maxLength={36}
+              required
+            />
             <textarea
               name="text"
               rows={3}
@@ -329,10 +350,7 @@ export function NotificationsPage() {
 
       {(state.projects.length > 0 || activeThreads.length > 0) && (
         <Group title="대상별 알림 예외" description="프로젝트 알림을 끄면 하위 대화 알림도 함께 꺼집니다.">
-          <Disclosure
-            title="프로젝트와 대화별 알림"
-            count={state.projects.length + activeThreads.length}
-          >
+          <Disclosure title="프로젝트와 대화별 알림" count={state.projects.length + activeThreads.length}>
             {state.projects.map((p) => target('project:' + p.id, p.id))}
             {activeThreads.map((t) => target('thread:' + t.id, t.name))}
           </Disclosure>

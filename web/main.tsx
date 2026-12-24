@@ -118,7 +118,7 @@ function Sidebar({
           )}
           <div className="sidebar-header-actions">
             <Icon
-              label={'새 세션 (' + keyLabel(binding('session')) + ')'}
+              label={'새 대화 (' + keyLabel(binding('session')) + ')'}
               onClick={() => edit({ kind: 'session' })}
             >
               <Plus />
@@ -445,9 +445,10 @@ function App() {
           const resume =
             currentDevice().restore &&
             data.threads.find((t) => !t.archived && t.id === preference('recentThread'))
-          const target = !resume && data.homeProject
-            ? '#project/' + encodeURIComponent(data.homeProject)
-            : '#thread/' + (resume || main).id
+          const target =
+            !resume && data.homeProject
+              ? '#project/' + encodeURIComponent(data.homeProject)
+              : '#thread/' + (resume || main).id
           history.replaceState(null, '', target)
           navigate(route())
         }

@@ -1,4 +1,13 @@
 import { measureEdges } from '../../web/scrollbars.ts'
+import { useResource } from '../../web/resource.ts'
+import { openChanges } from '../../web/links.tsx'
+import { droppedFile, fileType } from './references.ts'
+import { direct, Directions } from './steering.tsx'
+import { Dictation } from './dictation.tsx'
+import { useFiles } from './mentions.tsx'
+import { QuoteSelection, TurnMap, useReadingPosition } from './navigation.tsx'
+import { RunBar } from './run-bar.tsx'
+import './conversation.css'
 import { TaskDock } from '../../web/task-dock.tsx'
 import { PhotoTile, RunImages } from '../../web/message-images.tsx'
 import { imageTag, inPromptOrder, type MessageImage } from '../../shared/message-images.ts'
@@ -21,6 +30,7 @@ import {
   ArrowUpRight,
   CalendarClock,
   Clock3,
+  GitBranch,
   LoaderCircle,
   Pencil,
   Trash2,
@@ -50,10 +60,13 @@ const drafts = new Map<string, Draft>()
 export const recoverDrafts = () => restoreDrafts(drafts)
 if (typeof window !== 'undefined')
   window.addEventListener('orbit-terminal-text', (event) => {
-    const { id, selected } = (event as CustomEvent).detail
+    const { id, selected, source } = (event as CustomEvent).detail
     if (typeof id !== 'string' || typeof selected !== 'string' || !selected || selected.length > 24000) return
     const prior = drafts.get(id)
-    const text = (prior?.text ? prior.text + '\n\n' : '') + '[터미널에서 선택한 내용]\n' + selected
+    const text =
+      (prior?.text ? prior.text + '\n\n' : '') +
+      (source === 'browser' ? '[브라우저에서 선택한 요소]\n' : '[터미널에서 선택한 내용]\n') +
+      selected
     const draft = { photos: [], files: [], nativeApp: null, ...prior, text, request: crypto.randomUUID() }
     drafts.set(id, draft)
     persistDraft(id, draft)
@@ -68,7 +81,7 @@ export function subscribeDrafts(notify: () => void) {
 }
 
 export function Chat({ thread: t }: { thread: Thread }) {
-  const { state, execute, edit, busy, go, earlier, focus, passive } = useOrbit()
+  const { state, execute, edit, busy, go, earlier, focus, passive, historyThread } = useOrbit()
   const device = useDevice()
 
   const allowed = forThread(state, t)
@@ -114,7 +127,23 @@ export function Chat({ thread: t }: { thread: Thread }) {
   const changed = useRef('')
   const position = useRef<{ height: number; top: number; count: number } | null>(null)
   const first = useRef(true)
-  const targeted = focus && messages.some((r) => r.id === focus)
+  const targeted = focus && state.runs.some((r) => r.thread === t.id && r.id === focus)
+  const loaded = rows.length > 0 && (passive || !historyThread || historyThread === t.id)
+  useReadingPosition(t.id, scroll, sticky, !!targeted, loaded)
+  function jump(row: HTMLElement) {
+    sticky.current = false
+    row.scrollIntoView({ block: 'start' })
+    row.focus({ preventScroll: true })
+  }
+  function appendReference(value: string) {
+    const next = (draft ? draft + '\n\n' : '') + value
+    if (composeMessage(next, files).length > messageLimit) {
+      setNotice('입력 한도를 넘습니다. 선택한 내용을 줄여 주세요.')
+      return
+    }
+    caretAfterInsert.current = next.length
+    replace(next)
+  }
   useLayoutEffect(() => {
     const reveal = () => {
       const turn = scroll.current?.closest('.chat')?.querySelector<HTMLElement>('[data-turn="' + focus + '"]')
@@ -149,6 +178,24 @@ export function Chat({ thread: t }: { thread: Thread }) {
     }
   }, [draft])
   const controls = useComposer(t, draft, replace, disabled)
+  const browseProject = !disabled && t.kind !== 'room' ? t.project : null
+  const branch = useResource<{ branch: string | null }>(
+    browseProject ? 'project-branch?' + new URLSearchParams({ id: browseProject }) : undefined,
+    rows.at(-1)?.finished,
+  )?.data?.branch
+  const mentions = useFiles(browseProject, draft, (text, caret) => {
+    caretAfterInsert.current = caret
+    replace(text)
+  })
+  useEffect(() => {
+    if (disabled || passive) return
+    function receive(e: Event) {
+      const { thread, value } = (e as CustomEvent).detail
+      if (thread === t.id && typeof value === 'string') appendReference(value)
+    }
+    window.addEventListener('orbit-reference', receive)
+    return () => window.removeEventListener('orbit-reference', receive)
+  }, [disabled, passive, t.id, draft, files, photos])
   const imageProblem = photos.length && controls.imageProblem
   const problem =
     imageProblem ||
@@ -158,7 +205,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
         ? '첨부 내용을 포함해 ' + over.toLocaleString() + '자 초과했습니다.'
         : '')
   const sendKey = device.enter ? 'Enter' : keyLabel('Mod+Enter')
-  const blocked = disabled || busy || reading || encoding || !hasMessage || !!problem
+  const blocked = disabled || busy || posting || reading || encoding || !hasMessage || !!problem
   function setTarget(value: string | null) {
     request.current = crypto.randomUUID()
     setNative(value)
@@ -278,6 +325,8 @@ export function Chat({ thread: t }: { thread: Thread }) {
     nativeApp || allowed.approve ? '승인 요청' : activeRun || queued.length ? '대기열에 추가' : '보내기'
   const [plan, setPlan] = useState<{ id: string; tasks: Task[] }>()
   const latest = activeRun ?? last
+  const questions = state.questions?.filter((q) => q.thread === t.id) ?? []
+  const scheduled = rows.filter((r) => r.phase === 'queued' && r.resume_at)
   const finalTasks = latest?.result ? readTasks(latest.result) : []
   const snapshot = plan?.id === latest?.id ? plan?.tasks : undefined
   const finished = snapshot?.every((task) => task.status === 'done' || task.status === 'skipped')
@@ -319,7 +368,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
       if (!value) return
       request.current = value.request
       set(value.text)
-      setNotice('터미널 선택 내용을 추가했습니다. 보내기 전에 민감한 정보가 없는지 확인하세요.')
+      setNotice('선택한 내용을 추가했습니다. 보내기 전에 민감한 정보가 없는지 확인하세요.')
     }
     window.addEventListener('orbit-inserted', added)
     return () => window.removeEventListener('orbit-inserted', added)
@@ -347,16 +396,24 @@ export function Chat({ thread: t }: { thread: Thread }) {
       if (!sticky.current) notify(true)
     }
     changed.current = revision
-    first.current = false
+    if (loaded) first.current = false
     const observer = new ResizeObserver(follow)
     observer.observe(view)
     for (const child of view.children) observer.observe(child)
     follow()
     if (device.follow === 'never') sticky.current = false
     return () => observer.disconnect()
-  }, [rows.length, last?.id, last?.phase, activeRun?.id, device.follow])
-  async function send() {
-    if (blocked) return
+  }, [rows.length, last?.id, last?.phase, activeRun?.id, device.follow, loaded])
+  const canSteer =
+    !!activeRun &&
+    state.steerable?.includes(activeRun.id) &&
+    !disabled &&
+    !room &&
+    !allowed.approve &&
+    !questions.length
+  const directDraft = canSteer && !nativeApp && !files.length && !photos.length && !draft.startsWith('/')
+  async function send(steer = false) {
+    if (blocked || (steer && !directDraft)) return
     if (controls.submit()) return
     if (audience.error) return
     const sent = request.current
@@ -374,15 +431,19 @@ export function Chat({ thread: t }: { thread: Thread }) {
       }
     }
     setPosting(true)
-    const id = await execute({
-      type: 'message.send',
-      thread: t.id,
-      prompt,
-      ...audience.fields,
-      request: sent,
-      images: images.length ? images : undefined,
-      nativeApp: nativeApp?.trim(),
-    }).finally(() => setPosting(false))
+    const id = await (
+      steer && activeRun
+        ? direct({ id: activeRun.id, thread: t.id, request: sent, prompt }, setNotice)
+        : execute({
+            type: 'message.send',
+            thread: t.id,
+            prompt,
+            ...audience.fields,
+            request: sent,
+            images: images.length ? images : undefined,
+            nativeApp: nativeApp?.trim(),
+          })
+    ).finally(() => setPosting(false))
     if (id) {
       if (drafts.get(t.id)?.request === sent) {
         drafts.delete(t.id)
@@ -410,6 +471,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
   return (
     <section className="chat">
       {room && <RoomHeader room={t} />}
+      <TurnMap rows={rows} scroll={scroll} jump={jump} />
       <div
         ref={scroll}
         className="transcript"
@@ -467,33 +529,55 @@ export function Chat({ thread: t }: { thread: Thread }) {
                     !sameQuestion && (
                       <>
                         <RunImages run={r} />
-                        <p className="bubble copy">{r.prompt}</p>
-                        {!room &&
-                          !r.connector &&
-                          !r.native_app &&
-                          !r.isolated &&
-                          ['done', 'failed', 'uncertain', 'cancelled'].includes(r.phase) &&
-                          !disabled &&
-                          !draft &&
-                          !files.length &&
-                          !photos.length &&
-                          !nativeApp && (
-                            <button
-                              type="button"
-                              className="plain handoff"
-                              onClick={() => {
-                                replace(r.prompt)
-                                setNotice(
-                                  '이전 요청의 텍스트를 복사했습니다. 필요하면 이미지를 다시 첨부하세요. 보내면 새 요청으로 실행됩니다.',
-                                )
-                              }}
-                            >
-                              수정해서 다시 쓰기
-                            </button>
-                          )}
+                        <div className="request-line">
+                          <p className="bubble copy">{r.prompt}</p>
+                          {!room &&
+                            !r.connector &&
+                            !r.native_app &&
+                            !r.isolated &&
+                            ['done', 'failed', 'cancelled'].includes(r.phase) &&
+                            !disabled &&
+                            !draft &&
+                            !files.length &&
+                            !photos.length &&
+                            !nativeApp && (
+                              <button
+                                type="button"
+                                className={
+                                  r.phase === 'failed' ? 'plain retry-request' : 'icon reuse-request'
+                                }
+                                aria-label={
+                                  r.phase === 'failed' ? '다시 시도할 초안 만들기' : '수정해서 다시 쓰기'
+                                }
+                                data-tip={r.phase === 'failed' ? undefined : '수정해서 다시 쓰기'}
+                                onClick={() => {
+                                  replace(r.prompt)
+                                  setNotice(
+                                    '이전 요청의 텍스트를 복사했습니다. 필요하면 이미지를 다시 첨부하세요. 보내면 새 요청으로 실행됩니다.',
+                                  )
+                                }}
+                              >
+                                {r.phase === 'failed' ? (
+                                  '다시 시도할 초안 만들기'
+                                ) : (
+                                  <Pencil size={14} aria-hidden />
+                                )}
+                              </button>
+                            )}
+                        </div>
                       </>
                     )
                   )}
+                  {r.directions?.length ? (
+                    <Directions
+                      run={r}
+                      recover={
+                        !draft && !disabled && !files.length && !photos.length && !nativeApp
+                          ? replace
+                          : undefined
+                      }
+                    />
+                  ) : null}
                   {(r.result ||
                     r.phase === 'running' ||
                     r.phase === 'starting' ||
@@ -581,23 +665,24 @@ export function Chat({ thread: t }: { thread: Thread }) {
                             }
                           />
                           {state.reviews?.includes(r.id) && location.hostname === '127.0.0.1' && (
-                            <TurnReview id={r.id} />
+                            <>
+                              <TurnReview id={r.id} />
+                              {t.project && !passive && (
+                                <button
+                                  type="button"
+                                  className="plain handoff"
+                                  onClick={() => openChanges(t.project!, r.id)}
+                                >
+                                  우측 패널에서 비교
+                                </button>
+                              )}
+                            </>
                           )}
                           {r.offers?.map((o) => (
                             <OfferCard key={o.id} offer={o} />
                           ))}
                         </>
                       )}
-                    </div>
-                  )}
-                  {r.phase === 'queued' && r.resume_at && (
-                    <div className="limit-next">
-                      <Clock3 />
-                      {r.speaker_name && r.speaker_name + ' · '}사용 한도 대기 ·{' '}
-                      {new Date(r.resume_at).toLocaleString('ko-KR')} 이어가기 예정
-                      <button disabled={busy} onClick={() => void execute({ type: 'run.cancel', id: r.id })}>
-                        취소
-                      </button>
                     </div>
                   )}
                   {!r.automation &&
@@ -617,23 +702,6 @@ export function Chat({ thread: t }: { thread: Thread }) {
                 </div>
               )
             })}
-            {awaiting.map((r) => (
-              <div className="request chat-approval" key={r.id}>
-                <div className="request-head">
-                  <div className="line">
-                    <span className="phase approval">
-                      <ShieldCheck />
-                      승인 대기
-                    </span>
-                    <b>{r.title || '실행 승인 요청'}</b>
-                  </div>
-                  <Time at={r.created} />
-                </div>
-                <RunImages run={r} />
-                <p className="request-prompt copy">{r.prompt}</p>
-                <Review run={r} />
-              </div>
-            ))}
           </div>
         ) : room ? (
           <RoomEmpty room={t} />
@@ -646,7 +714,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
                   ? t.project + (t.kind === 'staff' ? ' · 봇' : ' · 프로젝트 대화')
                   : t.kind === 'staff'
                     ? '전담 봇 · 전용 폴더'
-                    : '개인 세션 · 전용 폴더'}
+                    : '개인 대화 · 전용 폴더'}
             </span>
             <p className="copy">
               {t.main
@@ -768,28 +836,106 @@ export function Chat({ thread: t }: { thread: Thread }) {
         </div>
       )}
       <div className="composer">
-        {state.questions
-          ?.filter((q) => q.thread === t.id)
-          .map((q) => (
+        <div className="work-dock">
+          {!disabled && <QuoteSelection scroll={scroll} insert={appendReference} />}
+          {questions.length + awaiting.length > 1 && (
+            <strong>확인 필요 {questions.length + awaiting.length}</strong>
+          )}
+          {questions.map((q) => (
             <QuestionPrompt key={q.id} question={q} />
           ))}
-        {!!queued.length && (
-          <section className="message-queue" aria-label="전송 대기 메시지">
-            {queued.map((run) => (
-              <QueuedMessage key={run.id} run={run} />
-            ))}
-          </section>
-        )}
-        {device.tools && latest && tasks.length > 0 && (
-          <TaskDock
-            key={latest.id}
-            tasks={tasks.map((task) =>
-              !activeRun && task.status === 'running'
-                ? { ...task, status: latest.phase === 'failed' ? 'failed' : 'pending' }
-                : task,
-            )}
-          />
-        )}
+          {awaiting.map((r) => (
+            <div className="request chat-approval orbit-enter" data-turn={r.id} tabIndex={-1} key={r.id}>
+              <div className="request-head">
+                <div className="line">
+                  <span className="phase approval">
+                    <ShieldCheck />
+                    승인 대기
+                  </span>
+                  <b>{r.title || '실행 승인 요청'}</b>
+                </div>
+                <Time at={r.created} />
+              </div>
+              <RunImages run={r} />
+              <p className="request-prompt copy">{r.prompt}</p>
+              <Review
+                run={r}
+                redirect={
+                  !disabled &&
+                  !draft &&
+                  !files.length &&
+                  !photos.length &&
+                  !nativeApp &&
+                  !room &&
+                  !r.automation &&
+                  !r.native_app &&
+                  !r.isolated &&
+                  !r.connector &&
+                  !r.imageSlots?.length
+                    ? () => {
+                        if (input.current?.isConnected && !drafts.get(t.id)) replace(r.prompt)
+                      }
+                    : undefined
+                }
+              />
+            </div>
+          ))}
+
+          {scheduled.map((r) => (
+            <RunBar key={r.id} run={r} jump={() => {}} />
+          ))}
+          {!questions.length && !awaiting.length && latest && !scheduled.includes(latest) && (
+            <RunBar
+              key={latest.id}
+              run={latest}
+              jump={() => {
+                const row = scroll.current?.querySelector<HTMLElement>('[data-turn="' + latest.id + '"]')
+                if (row) jump(row)
+              }}
+            />
+          )}
+          {!!queued.length && (
+            <section className="message-queue" aria-label="전송 대기 메시지">
+              {queued.map((run) => (
+                <QueuedMessage
+                  key={run.id}
+                  run={run}
+                  move={
+                    canSteer && activeRun && run === queued[0] && !run.imageSlots?.length && !posting && !busy
+                      ? async () => {
+                          setPosting(true)
+                          try {
+                            await direct(
+                              {
+                                id: activeRun.id,
+                                thread: t.id,
+                                request: run.revision,
+                                prompt: run.prompt,
+                                queued: { id: run.id, revision: run.revision },
+                              },
+                              setNotice,
+                            )
+                          } finally {
+                            setPosting(false)
+                          }
+                        }
+                      : undefined
+                  }
+                />
+              ))}
+            </section>
+          )}
+          {device.tools && latest && tasks.length > 0 && (
+            <TaskDock
+              key={latest.id}
+              tasks={tasks.map((task) =>
+                !activeRun && task.status === 'running'
+                  ? { ...task, status: latest.phase === 'failed' ? 'failed' : 'pending' }
+                  : task,
+              )}
+            />
+          )}
+        </div>
         {t.archived ? (
           <div className="composer-banner">
             <span>
@@ -834,7 +980,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
           className="editor"
           data-dragging={dragging || undefined}
           onDragOver={(e) => {
-            if (!e.dataTransfer.types.includes('Files')) return
+            if (!e.dataTransfer.types.includes('Files') && !e.dataTransfer.types.includes(fileType)) return
             e.preventDefault()
             const enabled = !disabled && !busy && !reading && !encoding
             e.dataTransfer.dropEffect = enabled ? 'copy' : 'none'
@@ -845,6 +991,14 @@ export function Chat({ thread: t }: { thread: Thread }) {
           }}
           onDrop={(e) => {
             setDragging(false)
+            if (e.dataTransfer.types.includes(fileType)) {
+              e.preventDefault()
+              if (!browseProject || busy || reading || encoding) return
+              const value = droppedFile(e.dataTransfer.getData(fileType), browseProject)
+              if (value) appendReference(value + ' ')
+              else setNotice('같은 프로젝트의 파일만 참조할 수 있습니다.')
+              return
+            }
             if (!e.dataTransfer.types.includes('Files')) return
             e.preventDefault()
             void attach(Array.from(e.dataTransfer.files))
@@ -855,7 +1009,22 @@ export function Chat({ thread: t }: { thread: Thread }) {
           {photos.length > 0 && (
             <div className="photo-strip">
               {photos.map(({ slot, file }) => (
-                <PhotoTile key={slot} source={file} slot={slot} remove={() => removeImage(slot)} />
+                <PhotoTile
+                  key={slot}
+                  source={file}
+                  slot={slot}
+                  remove={() => removeImage(slot)}
+                  annotate={
+                    disabled || posting || encoding
+                      ? undefined
+                      : (edited) => {
+                          request.current = crypto.randomUUID()
+                          setPhotos((old) =>
+                            old.map((photo) => (photo.slot === slot ? { ...photo, file: edited } : photo)),
+                          )
+                        }
+                  }
+                />
               ))}
             </div>
           )}
@@ -907,8 +1076,12 @@ export function Chat({ thread: t }: { thread: Thread }) {
                 {'\u200b'}
               </div>
             )}
+            {mentions.menu}
             <textarea
               aria-label="메시지"
+              aria-controls={mentions.controls}
+              aria-activedescendant={mentions.active}
+              onSelect={(e) => mentions.move(e.currentTarget)}
               autoFocus={requestedSurface(t.id) === 'chat'}
               rows={1}
               spellCheck={device.spell}
@@ -934,7 +1107,9 @@ export function Chat({ thread: t }: { thread: Thread }) {
                               ? '무엇이든 물어보세요'
                               : t.kind === 'staff'
                                 ? interpolate('{name}에게 메시지 보내기…', { name: t.name })
-                                : '메시지 보내기…'
+                                : browseProject
+                                  ? '메시지 보내기 · @파일 경로 · /명령'
+                                  : '메시지 보내기…'
               }
               onScroll={(e) => {
                 if (highlights.current) highlights.current.scrollTop = e.currentTarget.scrollTop
@@ -947,9 +1122,18 @@ export function Chat({ thread: t }: { thread: Thread }) {
                 e.preventDefault()
                 void attach(pasted)
               }}
-              onChange={(e) => replace(e.target.value)}
+              onChange={(e) => {
+                mentions.move(e.currentTarget)
+                replace(e.target.value)
+              }}
               onKeyDown={(e) => {
-                if (audience.keydown(e) || controls.keydown(e) || e.nativeEvent.isComposing) return
+                if (
+                  e.nativeEvent.isComposing ||
+                  mentions.keydown(e) ||
+                  audience.keydown(e) ||
+                  controls.keydown(e)
+                )
+                  return
                 if (followUp && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
                   e.preventDefault()
                   replace(followUp)
@@ -996,6 +1180,23 @@ export function Chat({ thread: t }: { thread: Thread }) {
                 />
               )}
               {audience.trigger}
+              {branch && (
+                <button
+                  className="plain branch-ref"
+                  title={branch}
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent('orbit-panel', { detail: 'files' }))}
+                >
+                  <GitBranch size={13} />
+                  <span className="truncate">{branch}</span>
+                </button>
+              )}
+              {!disabled && !room && (nativeApp || allowed.approve) && (
+                <span className="approval-scope" title="실행 전 승인 요청">
+                  <ShieldCheck size={14} />
+                  승인 필요
+                </span>
+              )}
             </div>
 
             {!disabled && hasMessage && (files.length > 0 || action !== '보내기') && (
@@ -1005,6 +1206,20 @@ export function Chat({ thread: t }: { thread: Thread }) {
               </span>
             )}
             {!disabled && <div className="composer-models">{controls.controls}</div>}
+            {!disabled && !passive && !posting && !encoding && !reading && (
+              <Dictation append={appendReference} notice={setNotice} />
+            )}
+            {hasMessage && directDraft && (
+              <button
+                type="button"
+                className="plain steer-now"
+                disabled={blocked}
+                title="대기열에 넣지 않고 현재 실행에 전달합니다."
+                onClick={() => void send(true)}
+              >
+                지금 지시
+              </button>
+            )}
             {stopId && (
               <Icon
                 label={stopping === stopId ? '중단 중…' : round ? '이번 질문의 답변 중단' : '실행 중단'}
@@ -1043,7 +1258,7 @@ function isQueuedMessage(run: Run) {
   )
 }
 
-function QueuedMessage({ run }: { run: Run }) {
+function QueuedMessage({ run, move }: { run: Run; move?: () => Promise<void> }) {
   const { execute, busy } = useOrbit()
   const { id, revision, prompt } = run
   const held = run.queue_item === 2
@@ -1114,6 +1329,16 @@ function QueuedMessage({ run }: { run: Run }) {
             <span className="queue-label truncate" title={prompt}>
               {prompt}
             </span>
+            {move && (
+              <button
+                type="button"
+                className="plain steer-now"
+                title="대기열에서 빼고 현재 실행에 전달합니다."
+                onClick={() => void move()}
+              >
+                지금 지시
+              </button>
+            )}
             <Icon label="대기 메시지 편집" disabled={busy} onClick={() => void start()}>
               <Pencil />
             </Icon>

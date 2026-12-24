@@ -11,10 +11,12 @@ const marks = {
 }
 const labels = { pending: '대기', running: '진행 중', done: '완료', failed: '실패', skipped: '건너뜀' }
 export function TaskDock({ tasks }: { tasks: Task[] }) {
-  const [open, toggle] = useState(true)
+  const finished = tasks.every((t) => t.status === 'done' || t.status === 'skipped')
+  const [expanded, toggle] = useState<boolean>()
+  const open = expanded ?? !finished
   if (!tasks.length) return null
   return (
-    <div className="task-dock">
+    <div className="task-dock orbit-enter">
       <button type="button" className="plain" aria-expanded={open} onClick={() => toggle(!open)}>
         <ListChecks size={16} />
         작업 목록

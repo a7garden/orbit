@@ -9,9 +9,25 @@ import { roomMembers } from '../../shared/rooms.ts'
 import type { Thread } from '../../shared/model.ts'
 import { useWindowTabs } from '../../web/workspace.tsx'
 import { text } from '../../web/locale.ts'
-import { railState, sessionBucket } from '../../shared/sidebar.ts'
+import { attention, railState, sessionBucket, workGroup } from '../../shared/sidebar.ts'
 import { Chat } from './chat.tsx'
-const filters = ['전체', railState.running, railState.queued, '단체방', '세션']
+const filters = [
+  '전체',
+  railState.review,
+  railState.running,
+  railState.queued,
+  railState.unread,
+  railState.done,
+  '단체방',
+  '프로젝트 대화',
+]
+const groups = [
+  ['needs-you', railState.review],
+  ['unread', railState.unread],
+  ['running', railState.running],
+  ['queued', railState.queued],
+  ['open', '새 대화'],
+] as const
 function ThreadPane({ title, all, now, focus }: SectionProps) {
   const { state, edit } = useOrbit()
   const { tabs } = useWindowTabs()
@@ -46,36 +62,35 @@ function ThreadPane({ title, all, now, focus }: SectionProps) {
   }
   const visible = all
     .map((row) => ({ ...row, group: sessionBucket(open, row.t.id, row.last?.phase, row.bucket) }))
-    .filter(({ t, group, bucket }) => {
+    .filter(({ t, group, status, signal }) => {
       if (!group) return false
       return (
         (filter === '전체' ||
-          bucket === filter ||
-          (filter === '세션' && t.kind === 'project') ||
+          status === filter ||
+          (filter === railState.review && attention(status)) ||
+          (filter === railState.unread && signal === railState.unread) ||
+          (filter === '프로젝트 대화' && t.kind === 'project') ||
           (filter === '단체방' && t.kind === 'room')) &&
         matches(t)
       )
     })
-    .sort(
-      (a, b) =>
-        Number(b.status === railState.running) - Number(a.status === railState.running) ||
-        Number(b.status === railState.approval) - Number(a.status === railState.approval) ||
-        (b.last?.created ?? 0) - (a.last?.created ?? 0),
-    )
-  const done = visible.filter((row) => row.group === 'done')
+    .sort((a, b) => (b.last?.created ?? 0) - (a.last?.created ?? 0))
+  const grouped = Map.groupBy(visible, (row) => workGroup(row.status, row.signal))
+  const done = grouped.get('done') ?? []
   const render = (row: Row) => <RailRow key={row.t.id} row={row} now={now} />
   const activeRows = visible.filter((row) => row.group === 'active')
   return (
     <Pane
+      id="threads"
       title={title}
       count={activeRows.length}
-      attention={activeRows.filter((r) => r.status === railState.approval).length}
+      attention={activeRows.filter((r) => attention(r.status)).length}
       working={activeRows.filter((r) => r.status === railState.running).length}
       focus={focus + Number(options)}
       buttons={
         <>
           <Icon
-            label="스레드 검색 및 필터"
+            label="열린 대화 검색 및 필터"
             aria-pressed={options}
             onClick={() => {
               show(!options)
@@ -85,7 +100,7 @@ function ThreadPane({ title, all, now, focus }: SectionProps) {
           >
             <SlidersHorizontal />
           </Icon>
-          <Icon label="새 세션" onClick={() => edit({ kind: 'session' })}>
+          <Icon label="새 대화" onClick={() => edit({ kind: 'session' })}>
             <Plus />
           </Icon>
         </>
@@ -96,31 +111,48 @@ function ThreadPane({ title, all, now, focus }: SectionProps) {
           <input
             ref={input}
             type="search"
-            aria-label="스레드 검색"
+            aria-label="열린 대화 검색"
             placeholder="대화, 프로젝트, 참여 봇"
             value={query}
             onChange={(e) => set(e.target.value)}
           />
-          <Dropdown aria-label="스레드 필터" value={filter} onChange={(e) => choose(e.target.value)}>
+          <Dropdown aria-label="열린 대화 필터" value={filter} onChange={(e) => choose(e.target.value)}>
             {filters.map((f) => (
-              <option key={f} value={f}>{text(f)}</option>
+              <option key={f} value={f}>
+                {text(f)}
+              </option>
             ))}
           </Dropdown>
         </div>
       )}
-      {activeRows.map(render)}
+      {groups.map(([key, name]) => {
+        const items = grouped.get(key)
+        if (!items) return null
+        return (
+          <div key={key} className="rail-group">
+            {(visible.length > 1 || key === 'unread') && (
+              <h3>
+                {text(name)} <span>{items.length}</span>
+              </h3>
+            )}
+            {items.map(render)}
+          </div>
+        )
+      })}
       {!visible.length && (
         <p className="rail-empty">
-          {q || filter !== '전체' ? '일치하는 스레드가 없습니다.' : '열린 세션이 없습니다.'}
+          {q || filter !== '전체' ? '일치하는 대화가 없습니다.' : '열린 대화가 없습니다.'}
         </p>
       )}
       {!!done.length && (
         <>
-          <button className="plain rail-done" aria-expanded={completed} onClick={() => expand(!completed)}>
-            완료 {done.length}
-            <ChevronRight />
-          </button>
-          {completed && done.map(render)}
+          {!q && filter !== railState.done && (
+            <button className="plain rail-done" aria-expanded={completed} onClick={() => expand(!completed)}>
+              완료 {done.length}
+              <ChevronRight />
+            </button>
+          )}
+          {(completed || !!q || filter === railState.done) && done.map(render)}
         </>
       )}
     </Pane>

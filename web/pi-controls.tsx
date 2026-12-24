@@ -3,7 +3,8 @@ import { useDevice, matches } from './preferences.ts'
 import { chatCommands } from '../shared/plugins.ts'
 import { navigationCommands } from './navigation.tsx'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Check, ChevronDown, Gauge, RefreshCw, Search } from 'lucide-react'
+import { preference } from './device.tsx'
+import { Check, ChevronDown, Gauge, RefreshCw, Search, Star } from 'lucide-react'
 import { Dialog, Icon, useOrbit } from './ui.tsx'
 import { useWindowTabs } from './workspace.tsx'
 import { RoomUsage } from './rooms.tsx'
@@ -98,6 +99,15 @@ function ThinkingSlider({
   )
 }
 
+function modelKeys(name: string): string[] {
+  try {
+    const keys: unknown = JSON.parse(preference(name) ?? '[]')
+    return Array.isArray(keys) ? keys.filter((k) => typeof k === 'string') : []
+  } catch {
+    return []
+  }
+}
+
 export function ModelDialog({ thread: initial }: { thread: Thread }) {
   const { data, problem, busy, reload } = usePi()
   const { state, execute, busy: saving } = useOrbit()
@@ -107,9 +117,24 @@ export function ModelDialog({ thread: initial }: { thread: Thread }) {
   const current = modelContext(data, forThread(state, { ...thread, model }).model, undefined, thinking)
   const inherited = forThread(state, { ...thread, model: null }).model
   const [query, set] = useState('')
+  const [pins, setPins] = useState(() => modelKeys('models.pinned'))
+  const [recent] = useState(() => modelKeys('models.recent'))
   const options =
     data?.models.filter((m) => (m.key + ' ' + m.name).toLowerCase().includes(query.trim().toLowerCase())) ??
     []
+  const sections = [
+    { name: '즐겨찾기', items: options.filter((m) => pins.includes(m.key)) },
+    {
+      name: '최근 사용',
+      items: recent.flatMap((key) => options.filter((m) => m.key === key && !pins.includes(key))),
+    },
+    { name: '모델', items: options.filter((m) => !pins.includes(m.key) && !recent.includes(m.key)) },
+  ]
+  function pin(key: string) {
+    const next = pins.includes(key) ? pins.filter((k) => k !== key) : [key, ...pins]
+    setPins(next)
+    preference('models.pinned', JSON.stringify(next))
+  }
   function choose(next: string | null) {
     const effective = (key?: string | null) => key || inherited || data?.defaultModel
     setDraft({ model: next, thinking: effective(next) === effective(model) ? thinking : null })
@@ -120,7 +145,10 @@ export function ModelDialog({ thread: initial }: { thread: Thread }) {
       ((model ?? null) === (thread.model ?? null) && (thinking ?? null) === (thread.thinking ?? null))
     )
       return true
-    return !!(await execute({ type: 'model.pick', id: thread.id, model: model ?? null, thinking }))
+    const saved = await execute({ type: 'model.pick', id: thread.id, model: model ?? null, thinking })
+    if (saved && model)
+      preference('models.recent', JSON.stringify([model, ...recent.filter((k) => k !== model)].slice(0, 4)))
+    return !!saved
   }
   return (
     <Dialog title="모델 선택" beforeClose={apply}>
@@ -138,31 +166,69 @@ export function ModelDialog({ thread: initial }: { thread: Thread }) {
           <RefreshCw className={busy ? 'spin' : ''} />
         </Icon>
       </div>
-      <div className="model-list">
-        <button className="plain" aria-pressed={!model} disabled={saving} onClick={() => choose(null)}>
-          <div>
-            <b>상위 설정 따르기</b>
-            <small>{inherited || data?.defaultModel || 'Pi 기본 모델'}</small>
-          </div>
-          {!model && <Check />}
-        </button>
-        {options.map((m) => (
-          <button
-            key={m.key}
-            className="plain"
-            aria-pressed={model === m.key}
-            disabled={saving}
-            onClick={() => choose(m.key)}
-          >
-            <span className="truncate" title={m.key + (m.images ? ' · 이미지 지원' : '')}>
-              {m.name}
-            </span>
-            <small className="truncate">{m.key.split('/')[0]}</small>
-            {model === m.key && <Check />}
+      <div className="model-columns">
+        <div className="model-list">
+          <button className="plain" aria-pressed={!model} disabled={saving} onClick={() => choose(null)}>
+            <div>
+              <b>상위 설정 따르기</b>
+              <small>{inherited || data?.defaultModel || 'Pi 기본 모델'}</small>
+            </div>
+            {!model && <Check />}
           </button>
-        ))}
-        {!busy && !options.length && (
-          <p>{problem ? 'Pi 모델을 가져오지 못했습니다. 새로고침해 주세요.' : '일치하는 모델이 없습니다.'}</p>
+          {sections.map(
+            ({ name, items }) =>
+              items.length > 0 && (
+                <div key={name}>
+                  {(pins.length > 0 || recent.length > 0) && <h3>{name}</h3>}
+                  {items.map((m) => (
+                    <div key={m.key} className="model-choice">
+                      <button
+                        className="plain"
+                        aria-pressed={model === m.key}
+                        disabled={saving}
+                        onClick={() => choose(m.key)}
+                      >
+                        <span className="truncate" title={m.key + (m.images ? ' · 이미지 지원' : '')}>
+                          {m.name}
+                        </span>
+                        <small className="truncate">{m.key.split('/')[0]}</small>
+                        {model === m.key && <Check />}
+                      </button>
+                      <button
+                        className="plain pin-model"
+                        aria-label={m.name + ' · 즐겨찾기'}
+                        aria-pressed={pins.includes(m.key)}
+                        onClick={() => pin(m.key)}
+                      >
+                        <Star />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ),
+          )}
+          {!busy && !options.length && (
+            <p>
+              {problem ? 'Pi 모델을 가져오지 못했습니다. 새로고침해 주세요.' : '일치하는 모델이 없습니다.'}
+            </p>
+          )}
+        </div>
+        {current.levels.length > 1 && (
+          <fieldset className="reasoning-levels">
+            <legend>추론 강도</legend>
+            {[null, ...current.levels].map((level) => (
+              <label key={level ?? 'default'}>
+                <input
+                  type="radio"
+                  name="reasoning"
+                  disabled={saving}
+                  checked={current.selected === level}
+                  onChange={() => setDraft({ model, thinking: level })}
+                />
+                {level ? thinkingName[level] : '기본'}
+              </label>
+            ))}
+          </fieldset>
         )}
       </div>
       <ThinkingSlider current={current} change={(thinking) => setDraft({ model, thinking })} />
@@ -375,7 +441,7 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
   const list: Command[] = []
   const add = (key: (typeof chatCommands)[number], title: string, run: () => void) =>
     list.push({ key, title, run })
-  add('new', '현재 탭에서 새 세션', () => void newSession(thread.id, thread.project))
+  add('new', '현재 탭에서 새 대화', () => void newSession(thread.id, thread.project))
   add('room', '새 단체방', () => edit({ kind: 'room' }))
   if (pi) {
     if (thread.kind !== 'room') add('model', '모델 선택', model)
@@ -530,9 +596,10 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
                 aria-haspopup="dialog"
                 aria-expanded={sheet?.kind === 'model' && sheet.thread.id === thread.id}
                 data-tip={'모델 선택 · ' + (current.key || label) + (thinking ? ' · 추론 ' + thinking : '')}
-                aria-label={'모델 선택 · ' + label}
+                aria-label={'모델 선택 · ' + label + (thinking ? ' · 추론 ' + thinking : '')}
               >
                 <span className="truncate">{label}</span>
+                {thinking && <small className="reasoning-value">{thinking}</small>}
                 <ChevronDown />
               </button>
             )}
