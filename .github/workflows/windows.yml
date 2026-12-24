@@ -13,26 +13,30 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 26.15.1
-      - run: npm ci
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            windows/package-lock.json
+      - run: npm ci --no-audit --no-fund
       - run: npm run check
       - run: node --test test/composer.test.ts test/windows-release.test.ts
       - run: npm run build
       - run: node windows/stage.mjs
-      - run: npm ci --prefix windows/runtime --omit=dev
-      - run: npm ci --prefix windows
+      - run: npm ci --prefix windows/runtime --omit=dev --no-audit --no-fund
+      - run: npm ci --prefix windows --no-audit --no-fund
       - name: Package desktop and dedicated Node runtime
         working-directory: windows
         run: |
           npm pkg set version=0.6.${{ github.run_number }}
           npm exec -- electron-builder --win nsis --x64 --publish never
       - run: node windows/smoke.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: windows
           path: windows/dist/Orbit-0.6.${{ github.run_number }}-x64.exe
@@ -44,7 +48,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: windows
       - name: Publish private installer
