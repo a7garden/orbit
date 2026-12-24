@@ -156,9 +156,12 @@ export function Projects({ title }: { title: string }) {
     for (const g of state.groups) preference('group:' + g.id, all ? 'open' : 'closed')
     window.dispatchEvent(new Event('orbit-tree'))
   }
+  const { hidden } = useDevice()
+  const visibleCount = state.projects.filter((p) => !hidden['project:' + p.id]).length
   return (
     <Pane
       title={title}
+      count={visibleCount}
       buttons={
         <>
           <Icon label="프로젝트 모두 접기" onClick={() => expand(false)}>

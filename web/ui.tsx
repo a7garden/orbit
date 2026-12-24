@@ -72,6 +72,7 @@ export const Context = createContext<{
   error: string
   clear: () => void
   earlier: () => void
+  closeSettings?: () => void
   passive?: boolean
 } | null>(null)
 export const useOrbit = () => useContext(Context)!

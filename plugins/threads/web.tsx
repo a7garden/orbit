@@ -61,9 +61,11 @@ function ThreadPane({ title, all, now, focus }: SectionProps) {
   )
   const finished = new Set(done)
   const render = (row: Row) => <RailRow key={row.t.id} row={row} now={now} />
+  const activeRows = visible.filter((row) => !finished.has(row))
   return (
     <Pane
       title={title}
+      count={activeRows.length}
       focus={focus + Number(options)}
       buttons={
         <>

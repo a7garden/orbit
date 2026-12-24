@@ -7,6 +7,7 @@ import {
   type TerminalStyle,
 } from '../shared/terminal-style.ts'
 import { preference } from './device.tsx'
+import { Group } from '../plugins/preferences/controls.tsx'
 
 export function savedTerminal() {
   try {
@@ -16,6 +17,7 @@ export function savedTerminal() {
   }
 }
 export const fontStack = (font: string) => '"' + font + '", ui-monospace, Menlo, monospace'
+
 export function TerminalPreferences() {
   const [style, set] = useState<TerminalStyle>(savedTerminal)
   const [sources, list] = useState<TerminalPreview[]>([])
@@ -54,93 +56,102 @@ export function TerminalPreferences() {
     )
   }
   return (
-    <section className="term-pref">
-      <h2>터미널 모양</h2>
-      <p className="hint">
-        호스트 Mac의 Ghostty와 Kitty에서 글꼴과 색상 등 표시 설정만 가져옵니다. 명령어와 환경 변수는
-        제외됩니다.
-      </p>
-      <button disabled={checking} onClick={preview}>
-        <Download />
-        기존 설정 가져오기
-      </button>
-      {sources.map((s) => (
-        <button
-          key={s.source}
-          className="plain"
-          onClick={() => {
-            update(s.style)
-            say(s.source + ' 미리보기 · 저장하기 전에는 적용되지 않습니다.')
+    <Group
+      title="터미널 모양"
+      description="호스트 Mac의 Ghostty와 Kitty에서 글꼴과 색상 등 표시 설정만 가져옵니다. 명령어와 환경 변수는 제외됩니다."
+      action={
+        <button className="btn-sm" disabled={checking} onClick={preview}>
+          <Download />
+          기존 설정 가져오기
+        </button>
+      }
+    >
+      <div className="settings-card-pad term-pref">
+        {sources.length > 0 && (
+          <div className="term-import-list">
+            {sources.map((s) => (
+              <button
+                key={s.source}
+                type="button"
+                className="btn-sm"
+                onClick={() => {
+                  update(s.style)
+                  say(s.source + ' 미리보기 · 저장하기 전에는 적용되지 않습니다.')
+                }}
+              >
+                {s.source}
+                {s.theme ? ' · ' + s.theme : ''}
+              </button>
+            ))}
+          </div>
+        )}
+        <div
+          className="terminal-sample"
+          style={{
+            fontFamily: fontStack(style.font),
+            fontSize: Math.min(30, Math.max(9, style.size)),
+            backgroundColor: style.background,
+            color: style.foreground,
           }}
         >
-          {s.source}
-          {s.theme ? ' · ' + s.theme : ''}
-        </button>
-      ))}
-      <div
-        className="terminal-sample"
-        style={{
-          fontFamily: fontStack(style.font),
-          fontSize: Math.min(30, Math.max(9, style.size)),
-          backgroundColor: style.background,
-          color: style.foreground,
-        }}
-      >
-        orbit / Pi
-        <br />› 안녕하세요 <i className={style.shape} style={{ backgroundColor: style.cursor }} />
-      </div>
-      <div className="term-fields">
-        <label>
-          글꼴
-          <input value={style.font} onChange={(e) => update({ font: e.target.value })} maxLength={96} />
-        </label>
-        <label>
-          크기
-          <input
-            type="number"
-            min={9}
-            max={30}
-            value={style.size || ''}
-            onChange={(e) => update({ size: Number(e.target.value) })}
-          />
-        </label>
-        <label>
-          커서
-          <select
-            value={style.shape}
-            onChange={(e) => update({ shape: e.target.value as TerminalStyle['shape'] })}
-          >
-            <option value="bar">세로선</option>
-            <option value="block">블록</option>
-            <option value="underline">밑줄</option>
-          </select>
-        </label>
-        <label>
-          기록 줄 수
-          <input
-            type="number"
-            min={100}
-            max={50000}
-            value={style.scrollback || ''}
-            onChange={(e) => update({ scrollback: Number(e.target.value) })}
-          />
-        </label>
-      </div>
-      <div className="term-colors">
-        {(['background', 'foreground', 'cursor'] as const).map((k, i) => (
-          <label key={k}>
-            {['배경', '글자', '커서'][i]}
-            <input type="color" value={style[k]} onChange={(e) => update({ [k]: e.target.value })} />
+          orbit / Pi
+          <br />› 안녕하세요 <i className={style.shape} style={{ backgroundColor: style.cursor }} />
+        </div>
+        <div className="term-fields">
+          <label>
+            글꼴
+            <input value={style.font} onChange={(e) => update({ font: e.target.value })} maxLength={96} />
           </label>
-        ))}
+          <label>
+            크기
+            <input
+              type="number"
+              min={9}
+              max={30}
+              value={style.size || ''}
+              onChange={(e) => update({ size: Number(e.target.value) })}
+            />
+          </label>
+          <label>
+            커서
+            <select
+              value={style.shape}
+              onChange={(e) => update({ shape: e.target.value as TerminalStyle['shape'] })}
+            >
+              <option value="bar">세로선</option>
+              <option value="block">블록</option>
+              <option value="underline">밑줄</option>
+            </select>
+          </label>
+          <label>
+            기록 줄 수
+            <input
+              type="number"
+              min={100}
+              max={50000}
+              value={style.scrollback || ''}
+              onChange={(e) => update({ scrollback: Number(e.target.value) })}
+            />
+          </label>
+        </div>
+        <div className="term-colors">
+          {(['background', 'foreground', 'cursor'] as const).map((k, i) => (
+            <label key={k}>
+              {['배경', '글자', '커서'][i]}
+              <input type="color" value={style[k]} onChange={(e) => update({ [k]: e.target.value })} />
+            </label>
+          ))}
+        </div>
+        <div className="actions">
+          {note && <small role="status">{note}</small>}
+          <button className="btn-sm" onClick={() => update(terminalDefault)}>
+            기본값
+          </button>
+          <button className="primary btn-sm" onClick={save}>
+            저장
+          </button>
+        </div>
       </div>
-      <small role="status">{note}</small>
-      <div className="actions">
-        <button onClick={() => update(terminalDefault)}>기본값</button>
-        <button className="primary" onClick={save}>
-          저장
-        </button>
-      </div>
-    </section>
+    </Group>
   )
 }

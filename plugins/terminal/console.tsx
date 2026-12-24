@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Copy, Power, Search } from 'lucide-react'
 import { SearchAddon } from '@xterm/addon-search'
 import { terminalCopy } from '../../shared/terminal-style.ts'
 import { Terminal } from '@xterm/xterm'
@@ -7,7 +8,7 @@ import '@xterm/xterm/css/xterm.css'
 
 import { currentDevice } from '../../web/preferences.ts'
 import { savedTerminal, fontStack } from '../../web/terminal-settings.tsx'
-export default function Console({ id }: { id: string }) {
+export default function Console({ id, close }: { id: string; close?: () => void }) {
   const element = useRef<HTMLDivElement>(null)
   const [closed, end] = useState('')
   const [note, say] = useState('')
@@ -141,28 +142,42 @@ export default function Console({ id }: { id: string }) {
   }, [id, epoch])
   return (
     <div className="console-view">
-      <header className="console-actions">
-        <button
-          onClick={() => {
-            show(true)
-            field.current?.select()
-          }}
-        >
-          찾기
-        </button>
-        <button onClick={() => terminal.current?.selectAll()}>모두 선택</button>
-        <button
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(id)
-              say('세션 ID를 복사했습니다.')
-            } catch {
-              say('복사할 수 없습니다.')
-            }
-          }}
-        >
-          세션 ID 복사
-        </button>
+      <header className="console-toolbar">
+        <div className="console-actions">
+          <button
+            type="button"
+            onClick={() => {
+              show(!searching)
+              requestAnimationFrame(() => field.current?.select())
+            }}
+          >
+            <Search />
+            <span>찾기</span>
+          </button>
+          <button type="button" onClick={() => terminal.current?.selectAll()}>
+            모두 선택
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(id)
+                say('세션 ID를 복사했습니다.')
+              } catch {
+                say('복사할 수 없습니다.')
+              }
+            }}
+          >
+            <Copy />
+            <span>세션 ID</span>
+          </button>
+        </div>
+        {close && (
+          <button type="button" className="console-end" title="터미널 연결 종료" onClick={close}>
+            <Power />
+            <span>연결 종료</span>
+          </button>
+        )}
       </header>
       {searching && (
         <form
@@ -180,7 +195,7 @@ export default function Console({ id }: { id: string }) {
             }
           }}
         >
-          <input ref={field} autoFocus aria-label="터미널에서 찾기" maxLength={180} />
+          <input ref={field} autoFocus aria-label="터미널에서 찾기" placeholder="터미널 출력 검색…" maxLength={180} />
           <button type="button" onClick={() => find(true)}>
             이전
           </button>
@@ -198,17 +213,20 @@ export default function Console({ id }: { id: string }) {
         </form>
       )}
       {(note || closed) && <small role="status">{closed || note}</small>}
-      <div ref={element} />
+      <div className="console-canvas" ref={element} />
       {closed && (
-        <button
-          onClick={() => {
-            end('')
-            say('')
-            set((x) => x + 1)
-          }}
-        >
-          터미널 다시 연결
-        </button>
+        <div className="console-reconnect">
+          <button
+            type="button"
+            onClick={() => {
+              end('')
+              say('')
+              set((x) => x + 1)
+            }}
+          >
+            터미널 다시 연결
+          </button>
+        </div>
       )}
     </div>
   )

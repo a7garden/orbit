@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Check, Choice, Row, Toggle, useHost } from './controls.tsx'
+import { BarChart3, Clock3, RefreshCw } from 'lucide-react'
+import { Check, Choice, Group, NavRow, Row, Segmented, Toggle, useHost } from './controls.tsx'
 import { EngineFields } from '../../web/engines.tsx'
 import { useOrbit } from '../../web/ui.tsx'
 import { AgentPreferences, usePi } from '../../web/pi-controls.tsx'
@@ -14,6 +15,7 @@ const surfaces = [
   ['terminal', '터미널'],
 ] as const
 const labels = { read: '읽기', write: '쓰기', edit: '편집', bash: '셸 실행' }
+
 function Tools({
   value,
   parent,
@@ -25,10 +27,10 @@ function Tools({
 }) {
   const { busy } = useOrbit()
   return (
-    <>
+    <div className="settings-card-pad" data-settings-row="">
       <div className="tool-checks">
         {codingTools.map((k) => (
-          <label key={k}>
+          <label key={k} className="tool-pill">
             <input
               type="checkbox"
               checked={parent.includes(k) && value.includes(k)}
@@ -37,17 +39,17 @@ function Tools({
                 change(codingTools.filter((t) => (t === k ? e.target.checked : value.includes(t))))
               }
             />
-            {labels[k]}
+            <span>{labels[k]}</span>
           </label>
         ))}
       </div>
       <small>
-        다음 요청부터 적용됩니다. 셸 실행은 파일도 읽고 쓸 수 있습니다. 도구 제한은 운영체제의 격리 기능이
-        아닙니다.
+        다음 요청부터 적용됩니다. 셸 실행은 파일도 읽고 쓸 수 있으며, 도구 제한은 운영체제 샌드박스가 아닙니다.
       </small>
-    </>
+    </div>
   )
 }
+
 type Topic = 'sessions' | 'agent' | 'access' | 'browser'
 export function Scope({ topic }: { topic: Topic }) {
   const { state, execute, busy } = useOrbit()
@@ -79,9 +81,16 @@ export function Scope({ topic }: { topic: Topic }) {
   }
   if (!selected) return null
   const sites = local?.blockedSites ?? []
+
   return (
-    <section>
-      <h2>프로젝트와 대화별 설정</h2>
+    <Group
+      title="프로젝트와 대화별 설정"
+      description={
+        topic === 'browser'
+          ? '지정한 사이트에서는 봇의 브라우저 제어를 차단하고 직접 조작만 허용합니다.'
+          : '개별 프로젝트나 대화에서 호스트 기본값을 좁히거나 덮어쓸 수 있습니다.'
+      }
+    >
       <Choice title="적용 대상" options={options} value={selected} change={set} disabled={busy} />
       {topic === 'sessions' && (
         <>
@@ -101,9 +110,10 @@ export function Scope({ topic }: { topic: Topic }) {
             <Row
               key={thread.id}
               title="이 기기에 기억한 방식"
-              hint="마지막 방식이 저장되어 있으면 위 설정보다 먼저 적용됩니다."
+              hint="마지막에 사용한 방식이 저장되어 있으면 위 설정보다 먼저 적용됩니다."
             >
               <button
+                className="btn-sm"
                 onClick={(e) => {
                   chooseSurface(thread.id)
                   e.currentTarget.textContent = '초기화됨'
@@ -128,7 +138,7 @@ export function Scope({ topic }: { topic: Topic }) {
         <>
           <Toggle
             title="실행 전 승인 요청"
-            hint="대화·업무 요청을 보내기 전 확인합니다. 개별 도구 실행을 승인하는 기능은 아닙니다."
+            hint="대화·업무 요청을 보내기 전 받은함에서 확인합니다. 개별 도구 실행을 가로채는 기능은 아닙니다."
             disabled={busy || !!parent?.approve}
             value={!!(parent?.approve || local?.approve)}
             change={(approve) => void save({ approve })}
@@ -145,10 +155,10 @@ export function Scope({ topic }: { topic: Topic }) {
               title={title}
               hint={
                 parent?.[k] === false
-                  ? '프로젝트에서 차단했습니다.'
+                  ? '상위 프로젝트 설정에서 차단되었습니다.'
                   : k === 'pages'
-                    ? '프로젝트의 작업 페이지 허용 범위에서만 사용합니다.'
-                    : '실제 제어는 별도로 허용해야 합니다.'
+                    ? '프로젝트의 작업 페이지 허용 범위 안에서만 사용합니다.'
+                    : '실제 제어 시점에는 별도로 허용해야 합니다.'
               }
               disabled={busy || parent?.[k] === false}
               value={parent?.[k] !== false && local?.[k] !== false}
@@ -159,9 +169,9 @@ export function Scope({ topic }: { topic: Topic }) {
             <>
               <Row
                 title="코딩 도구"
-                hint={local?.tools ? '이 대화에서 추가로 제한합니다.' : '상위 설정을 따릅니다.'}
+                hint={local?.tools ? '이 대화에서 추가로 도구를 제한하고 있습니다.' : '상위 설정을 그대로 따릅니다.'}
               >
-                <button disabled={busy || !local?.tools} onClick={() => void save({ tools: null })}>
+                <button className="btn-sm" disabled={busy || !local?.tools} onClick={() => void save({ tools: null })}>
                   상위 설정 사용
                 </button>
               </Row>
@@ -172,23 +182,24 @@ export function Scope({ topic }: { topic: Topic }) {
               />
             </>
           )}
-          {!thread && project && <ProjectTools project={project} />}
+          {!thread && project && (
+            <div className="settings-card-pad" data-settings-row="">
+              <ProjectTools project={project} />
+            </div>
+          )}
         </>
       )}
       {topic === 'browser' && (
         <>
-          <p className="hint">
-            모든 사이트에서 제어를 요청할 때마다 확인합니다. 아래 사이트는 봇 제어를 차단하고 직접 조작만
-            허용합니다.
-          </p>
           {parent?.blockedSites?.map((s) => (
             <Row key={s} title={s}>
-              <small>프로젝트에서 차단</small>
+              <span className="settings-meta-badge">프로젝트에서 차단</span>
             </Row>
           ))}
           {sites.map((s) => (
             <Row key={s} title={s}>
               <button
+                className="btn-sm"
                 disabled={busy}
                 onClick={() => void save({ blockedSites: sites.filter((v) => v !== s) })}
               >
@@ -196,45 +207,50 @@ export function Scope({ topic }: { topic: Topic }) {
               </button>
             </Row>
           ))}
-          <form
-            className="option-inline"
-            key={selected}
-            onSubmit={async (e) => {
-              e.preventDefault()
-              const form = e.currentTarget
-              const field = form.elements.namedItem('origin') as HTMLInputElement
-              try {
-                const url = new URL(field.value)
-                if (
-                  !['https:', 'http:'].includes(url.protocol) ||
-                  url.username ||
-                  url.password ||
-                  url.origin.length > 256
-                )
-                  throw Error()
-                if (await save({ blockedSites: [...new Set([...sites, url.origin])] })) form.reset()
-              } catch {
-                field.setCustomValidity('http 또는 https 사이트 주소를 입력하세요.')
-                field.reportValidity()
-              }
-            }}
-          >
-            <input
-              type="url"
-              aria-label="제어 차단 사이트"
-              placeholder="https://example.com"
-              name="origin"
-              required
-              onInput={(e) => e.currentTarget.setCustomValidity('')}
-            />
-            <button disabled={busy}>사이트 차단</button>
-          </form>
+          <div className="settings-card-pad" data-settings-row="">
+            <form
+              className="option-inline"
+              key={selected}
+              onSubmit={async (e) => {
+                e.preventDefault()
+                const form = e.currentTarget
+                const field = form.elements.namedItem('origin') as HTMLInputElement
+                try {
+                  const url = new URL(field.value)
+                  if (
+                    !['https:', 'http:'].includes(url.protocol) ||
+                    url.username ||
+                    url.password ||
+                    url.origin.length > 256
+                  )
+                    throw Error()
+                  if (await save({ blockedSites: [...new Set([...sites, url.origin])] })) form.reset()
+                } catch {
+                  field.setCustomValidity('http 또는 https 사이트 주소를 입력하세요.')
+                  field.reportValidity()
+                }
+              }}
+            >
+              <input
+                type="url"
+                aria-label="제어 차단 사이트"
+                placeholder="https://example.com"
+                name="origin"
+                required
+                onInput={(e) => e.currentTarget.setCustomValidity('')}
+              />
+              <button className="btn-sm" disabled={busy}>
+                사이트 차단
+              </button>
+            </form>
+          </div>
           {thread && <ClearBrowser key={thread.id} thread={thread} />}
         </>
       )}
-    </section>
+    </Group>
   )
 }
+
 function ClearBrowser({ thread }: { thread: Thread }) {
   const [note, say] = useState('')
   const [busy, wait] = useState(false)
@@ -262,14 +278,15 @@ function ClearBrowser({ thread }: { thread: Thread }) {
   return (
     <Row
       title="이 대화의 브라우저 데이터"
-      hint={note || '호스트 Mac에서만 지울 수 있습니다. 개인 브라우저에는 영향을 주지 않습니다.'}
+      hint={note || '호스트 Mac에서만 지울 수 있으며 개인 브라우저에는 영향을 주지 않습니다.'}
     >
-      <button disabled={busy || location.hostname !== '127.0.0.1'} onClick={clear}>
+      <button className="btn-sm danger-btn" disabled={busy || location.hostname !== '127.0.0.1'} onClick={clear}>
         데이터 지우기
       </button>
     </Row>
   )
 }
+
 function ModelChoice({
   value,
   change,
@@ -297,18 +314,24 @@ function ModelChoice({
     />
   )
 }
+
 export function Sessions() {
   const { policy, busy, save } = useHost()
   return (
     <>
-      <section>
-        <EngineFields
-          value={policy}
-          change={(next) => void save({ engine: next.engine ?? 'orbit', computer: next.computer ?? 'cua' })}
-        />
-        <Choice
+      <Group title="호스트 기본 엔진 및 제어 도구" description="새 봇과 세션에 기본으로 적용되며 개별 봇에서 덮어쓸 수 있습니다.">
+        <div className="settings-card-pad" data-settings-row="">
+          <EngineFields
+            value={policy}
+            change={(next) => void save({ engine: next.engine ?? 'orbit', computer: next.computer ?? 'cua' })}
+          />
+        </div>
+      </Group>
+
+      <Group title="세션 열기 및 창 보호">
+        <Segmented
           title="새 세션 열기"
-          hint="새 세션을 만들 때 다른 방식을 직접 지정할 수 있습니다."
+          hint="새 세션을 만들 때 다른 방식을 직접 지정할 수도 있습니다."
           value={policy.surface}
           options={surfaces}
           disabled={busy}
@@ -327,7 +350,7 @@ export function Sessions() {
         />
         <Toggle
           title="첫 메시지로 세션 이름 짓기"
-          hint="이름을 ‘새 세션’으로 둔 경우 첫 요청의 앞부분을 사용합니다."
+          hint="이름을 ‘새 세션’으로 둔 경우 첫 요청의 앞부분으로 자동 지정합니다."
           value={policy.autoTitle}
           disabled={busy}
           change={(autoTitle) => void save({ autoTitle })}
@@ -336,55 +359,64 @@ export function Sessions() {
         <Check
           field="confirmClose"
           title="작업 중인 창이나 터미널 연결을 닫기 전에 확인"
-          hint="창을 닫아도 호스트의 실행은 계속됩니다. 결과가 불확실한 작업은 자동 재실행하지 않습니다."
+          hint="창을 닫아도 호스트의 작업은 계속됩니다. 결과가 불확실한 작업은 자동 재실행하지 않습니다."
         />
-      </section>
+      </Group>
+
       <Scope topic="sessions" />
     </>
   )
 }
+
 export function PiOptions() {
   const { data, problem, reload, busy } = usePi()
   const { policy, save } = useHost()
   const { state, go } = useOrbit()
+  const statusDesc =
+    state.mode !== 'pi'
+      ? 'Pi 호스트에 연결하면 사용 가능한 모델을 선택할 수 있습니다.'
+      : problem
+        ? '모델 목록을 읽지 못했습니다.'
+        : data
+          ? 'Pi 기본값 · ' + (data.defaultModel || '미지정') + ' · 추론 ' + data.thinking
+          : '모델 확인 중…'
+
   return (
     <>
-      <section>
-        <div className="subhead">
-          <h2>기본 모델</h2>
-          <button disabled={busy || state.mode !== 'pi'} onClick={reload}>
+      <Group
+        title="기본 모델"
+        description={statusDesc}
+        action={
+          <button className="btn-sm" disabled={busy || state.mode !== 'pi'} onClick={reload}>
+            <RefreshCw className={busy ? 'spin' : ''} />
             목록 새로고침
           </button>
-        </div>
+        }
+      >
         <ModelChoice value={policy.model} change={(model) => save({ model })} />
-        <p className="hint">
-          {state.mode !== 'pi'
-            ? 'Pi 호스트에 연결하면 모델을 선택할 수 있습니다.'
-            : problem
-              ? '모델 목록을 읽지 못했습니다.'
-              : data
-                ? 'Pi 기본값 · ' + (data.defaultModel || '미지정') + ' · 추론 ' + data.thinking
-                : '모델 확인 중…'}
-        </p>
-        <Row title="토큰과 계정 한도">
-          <button onClick={() => go('usage')}>사용량 보기</button>
-        </Row>
-      </section>
+        <NavRow
+          icon={<BarChart3 />}
+          title="토큰과 계정 한도"
+          hint="세션별 누적 토큰과 ChatGPT 계정 한도를 자세히 확인합니다."
+          onClick={() => go('usage')}
+        />
+      </Group>
       <Scope topic="agent" />
       <AgentPreferences />
     </>
   )
 }
+
 export function Execution() {
   const { state, go } = useOrbit()
   const { policy, busy, save } = useHost()
   const running = state.runs.filter((r) => active(r.phase) || r.phase === 'queued' || r.phase === 'approval')
   return (
     <>
-      <section>
+      <Group title="실행 한도 및 워커 관리">
         <Choice
           title="동시 실행 제한"
-          hint="같은 대화의 요청은 순서대로 처리합니다."
+          hint="같은 대화 안의 요청은 순서대로 처리하고, 다른 대화끼리만 병렬로 실행합니다."
           value={policy.parallel}
           options={Array.from({ length: 8 }, (_, i) => [i + 1, i + 1 + '개'] as const)}
           disabled={busy}
@@ -392,7 +424,7 @@ export function Execution() {
         />
         <Choice
           title="위임 깊이"
-          hint="완료한 답변에서 같은 작업 위치의 다른 봇을 선택합니다. 각 위임은 승인 후 실행됩니다."
+          hint="완료한 답변에서 같은 프로젝트의 다른 봇에게 후속 작업을 넘깁니다. 각 위임은 승인 후 실행됩니다."
           value={policy.delegation}
           disabled={busy}
           options={[
@@ -406,14 +438,14 @@ export function Execution() {
         />
         <Toggle
           title="작업 중 Mac 자동 잠자기 방지"
-          hint="화면은 꺼질 수 있습니다. Pi 모드에서만 적용됩니다."
+          hint="화면은 꺼질 수 있으며 로컬 Pi 실행 중에만 동작합니다."
           value={policy.awake}
           disabled={busy}
           change={(awake) => void save({ awake })}
         />
         <Choice
           title="유휴 워커 유지 시간"
-          hint="완료된 요청의 대기 프로세스만 정리합니다. 대화 내용은 유지됩니다."
+          hint="완료된 요청의 대기 프로세스만 정리하며 대화 기록은 보존됩니다."
           value={policy.idleSeconds}
           options={[
             [0, '즉시 정리'],
@@ -425,81 +457,103 @@ export function Execution() {
           disabled={busy}
           change={(v) => void save({ idleSeconds: Number(v) })}
         />
-      </section>
-      <section>
-        <div className="subhead">
-          <h2>진행 및 대기 중 · {running.length}</h2>
-          <button onClick={() => go('history')}>작업 기록</button>
-        </div>
-        {running.map((r) => (
-          <Row
-            key={r.id}
-            title={state.threads.find((t) => t.id === r.thread)?.name ?? '대화'}
-            hint={r.title || r.prompt.slice(0, 80)}
-          >
-            <button onClick={() => go('thread', r.thread)}>
-              {r.phase === 'approval' ? '승인 대기' : r.phase === 'queued' ? '대기 중' : '실행 중'}
-            </button>
-          </Row>
-        ))}
-      </section>
+      </Group>
+
+      <Group
+        title={'진행 및 대기 중 · ' + running.length}
+        action={
+          <button className="btn-sm" onClick={() => go('history')}>
+            작업 기록
+          </button>
+        }
+      >
+        {running.length ? (
+          running.map((r) => (
+            <Row
+              key={r.id}
+              title={state.threads.find((t) => t.id === r.thread)?.name ?? '대화'}
+              hint={r.title || r.prompt.slice(0, 80)}
+            >
+              <button className="btn-sm" onClick={() => go('thread', r.thread)}>
+                {r.phase === 'approval' ? '승인 대기' : r.phase === 'queued' ? '대기 중' : '실행 중'}
+              </button>
+            </Row>
+          ))
+        ) : (
+          <div className="settings-card-pad">
+            <small>현재 실행 중이거나 대기 중인 작업이 없습니다.</small>
+          </div>
+        )}
+      </Group>
     </>
   )
 }
+
 export function Security() {
   const { policy, save } = useHost()
   return (
     <>
-      <section>
-        <h2>호스트 도구 허용 범위</h2>
+      <Group title="호스트 도구 허용 범위" description="전체 봇과 프로젝트 세션에 허용할 기본 코딩 도구입니다.">
         <Tools value={policy.tools} parent={codingTools} change={(tools) => void save({ tools })} />
-      </section>
+      </Group>
       <Scope topic="access" />
-      <section>
-        <h2>Mac 앱 제어</h2>
-        <p className="hint">
-          Mac 앱 조작은 요청마다 따로 승인합니다. 기기의 권한을 회수하려면 시스템 설정에서 Cua Driver를
-          끄세요.
-        </p>
-        <Access />
-      </section>
+      <Group
+        title="Mac 앱 제어"
+        description="Mac 앱 조작은 매 요청마다 받은함에서 승인합니다. 기기 권한을 회수하려면 시스템 설정에서 Cua Driver를 끄세요."
+      >
+        <div className="settings-card-pad">
+          <Access />
+        </div>
+      </Group>
     </>
   )
 }
+
 export function AutomationOptions() {
-  const { policy, save, busy } = useHost(),
-    { state, go, edit } = useOrbit()
+  const { policy, save, busy } = useHost()
+  const { state, go, edit } = useOrbit()
+  const activeAutos = state.automations.filter((a) => !a.archived)
   return (
-    <section>
-      <Toggle
-        title="모든 자동화 실행 전 승인"
-        value={policy.requireApproval}
-        disabled={busy}
-        change={(requireApproval) => void save({ requireApproval })}
-        hint="다음 실행 요청부터 적용합니다. 끄면 자동화별 승인 설정을 따릅니다."
-      />
-      <Row title={'등록된 자동화 · ' + state.automations.filter((a) => !a.archived).length}>
-        <button onClick={() => go('automation')}>자동화 관리</button>
-      </Row>
-      {state.automations
-        .filter((a) => !a.archived)
-        .map((a) => (
-          <Row
-            key={a.id}
-            title={a.name}
-            hint={
-              a.paused
-                ? '일시 정지'
-                : a.approval ||
-                    policy.requireApproval ||
-                    state.threads.some((t) => t.id === a.thread && forThread(state, t).approve)
-                  ? '승인 후 실행'
-                  : '자동 실행'
-            }
-          >
-            <button onClick={() => edit({ kind: 'automation', automation: a })}>편집</button>
-          </Row>
-        ))}
-    </section>
+    <>
+      <Group title="승인 정책">
+        <Toggle
+          title="모든 자동화 실행 전 승인"
+          value={policy.requireApproval}
+          disabled={busy}
+          change={(requireApproval) => void save({ requireApproval })}
+          hint="다음 실행 요청부터 적용됩니다. 끄면 각 자동화의 개별 승인 설정을 따릅니다."
+        />
+        <NavRow
+          icon={<Clock3 />}
+          title={'등록된 자동화 · ' + activeAutos.length}
+          hint="자동화 일정과 최근 실행 결과를 전체 화면에서 관리합니다."
+          onClick={() => go('automation')}
+        />
+      </Group>
+
+      {activeAutos.length > 0 && (
+        <Group title="자동화 목록">
+          {activeAutos.map((a) => (
+            <Row
+              key={a.id}
+              title={a.name}
+              hint={
+                a.paused
+                  ? '일시 정지'
+                  : a.approval ||
+                      policy.requireApproval ||
+                      state.threads.some((t) => t.id === a.thread && forThread(state, t).approve)
+                    ? '승인 후 실행'
+                    : '자동 실행'
+              }
+            >
+              <button className="btn-sm" onClick={() => edit({ kind: 'automation', automation: a })}>
+                편집
+              </button>
+            </Row>
+          ))}
+        </Group>
+      )}
+    </>
   )
 }

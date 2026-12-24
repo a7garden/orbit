@@ -244,27 +244,65 @@ export function createAPI(
     })
   })
   app.get('/api/connections', async (c) => {
-    const installed = engine.mode !== 'preview' && engine.deployment?.release
-    let update: { status: string; checkedAt: number } | undefined
+    const installed = Boolean(engine.mode !== 'preview' && engine.deployment?.release)
+    const updatesRoot = join(homedir(), '.local/share/orbit/updates')
+    const agentPlistPath = join(homedir(), 'Library/LaunchAgents/local.orbit.update.plist')
+    let enrolled = false
+    let agentInstalled = false
+    let update:
+      | {
+          status: string
+          checkedAt: number
+          target?: string
+          candidate?: { version: string; revision: string }
+          rejected?: { revision: string; reason: string }
+        }
+      | undefined
     if (installed) {
+      enrolled = await lstat(join(updatesRoot, 'source.json'))
+        .then((s) => s.isFile())
+        .catch(() => false)
+      agentInstalled = await lstat(agentPlistPath)
+        .then((s) => s.isFile())
+        .catch(() => false)
       try {
-        const value = JSON.parse(
-          await readFile(join(homedir(), '.local/share/orbit/updates/status.json'), 'utf8'),
-        )
+        const value = JSON.parse(await readFile(join(updatesRoot, 'status.json'), 'utf8'))
         const checkedAt = Date.parse(value.checkedAt)
         if (
           typeof value.status === 'string' &&
-          /^[a-z-]{1,72}$/.test(value.status) &&
+          /^[a-z0-9-]{1,72}$/.test(value.status) &&
           Number.isFinite(checkedAt)
-        )
-          update = { status: value.status, checkedAt }
+        ) {
+          update = {
+            status: value.status,
+            checkedAt,
+            ...(typeof value.target === 'string' && /^[0-9a-f]{40}$/.test(value.target)
+              ? { target: value.target }
+              : {}),
+          }
+        }
       } catch {
         /* The independent updater may not be enrolled. */
+      }
+      if (update) {
+        try {
+          const ready = JSON.parse(await readFile(join(updatesRoot, 'candidate/ready.json'), 'utf8'))
+          if (/^[0-9a-f]{40}$/.test(ready.revision) && /^\d+\.\d+\.\d+$/.test(ready.version)) {
+            update.candidate = { version: ready.version, revision: ready.revision }
+          }
+        } catch {}
+        try {
+          const rej = JSON.parse(await readFile(join(updatesRoot, 'rejected.json'), 'utf8'))
+          if (/^[0-9a-f]{40}$/.test(rej.revision) && typeof rej.reason === 'string' && /^[a-z0-9-]{1,72}$/.test(rej.reason)) {
+            update.rejected = { revision: rej.revision, reason: rej.reason }
+          }
+        } catch {}
       }
     }
     return c.json({
       machine: engine.mode === 'preview' ? 'Preview' : hostname(),
       clients: [...clients],
+      updater: installed ? { enrolled, agentInstalled } : undefined,
       update,
     })
   })

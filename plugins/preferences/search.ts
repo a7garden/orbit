@@ -1,6 +1,7 @@
 // Search without mounting hidden settings screens or contacting the host.
 const fields: Record<string, string[]> = {
   appearance: [
+    '화면 모드',
     '인터페이스 글꼴',
     '화면 확대·축소',
     '텍스트 대비 높이기',
@@ -62,6 +63,8 @@ const fields: Record<string, string[]> = {
     '기록 줄 수',
   ],
   sessions: [
+    '기본 엔진',
+    'Mac 앱 제어',
     '새 세션 열기',
     '기존 세션 다시 열기',
     '첫 메시지로 세션 이름 짓기',
@@ -70,7 +73,7 @@ const fields: Record<string, string[]> = {
     '열기 방식',
     '이 기기에 기억한 방식',
   ],
-  agent: ['기본 모델', '토큰과 계정 한도', '모델', '자동 이어가기'],
+  agent: ['기본 모델', '토큰과 계정 한도', '모델', 'Intelligence UI', '자동 이어가기'],
   execution: [
     '동시 실행 제한',
     '위임 깊이',
@@ -96,16 +99,23 @@ const fields: Record<string, string[]> = {
     '제어 차단 사이트',
     '이 대화의 브라우저 데이터',
   ],
-  general: ['기본 세션', '전체 검색', '사용량', '실행 환경', '시작 안내'],
+  general: [
+    '업데이트 및 버전 관리',
+    '업데이트 후 앱 다시 열기 미루기',
+    '기본 세션',
+    '전체 검색',
+    '사용량',
+    '실행 환경',
+    '시작 안내',
+  ],
   diagnostics: [
+    '업데이트 및 버전 관리',
     '연결 진단',
     '최근 실패 및 확인이 필요한 작업',
-    '설치 버전',
-    '업데이트 및 복구',
-    '자동 업데이트 기록',
+    '무중단 검증 및 롤백 보호',
     '업데이트 후 앱 다시 열기 미루기',
   ],
-  connection: ['이 기기', '연결 중인 기기와 창'],
+  connection: ['이 기기', '연결 중인 기기와 창', '다른 기기에서 접속'],
   storage: [
     '호스트 저장공간',
     '큰 대화 기록',
@@ -125,6 +135,7 @@ const fields: Record<string, string[]> = {
   plugins: ['프로젝트 도구 및 작업 페이지 권한'],
   skills: ['프로젝트 서버 사용', '기본 도구 노출', 'Pi 스킬과 프롬프트', '프로젝트 MCP'],
   rules: ['전체 지침', '공유 규칙'],
+  about: ['업데이트 및 버전 관리', '현재 실행 모드', '시작 안내'],
 }
 const aliases: Record<string, string> = {
   '기존 세션 다시 열기': '매번 선택 마지막 사용 방식 채팅 터미널',
@@ -138,7 +149,8 @@ const aliases: Record<string, string> = {
   '답변의 웹 링크': '라우팅 외부 브라우저',
   'Mac 앱 종료 후에도 작업 알림 받기': '백그라운드 알림',
   '백업 보관 기간': '백업 정리 삭제',
-  '업데이트 후 앱 다시 열기 미루기': '업데이트 지연 연기 보류',
+  '업데이트 및 버전 관리': '자동 업데이트 배포 버전 확인 점검 롤백 복구',
+  '업데이트 후 앱 다시 열기 미루기': '업데이트 지연 연기 보류 자동 적용 직접 선택',
   '프로젝트 MCP': '서버 연결 봇 조회',
 }
 export const normalize = (s: string) =>

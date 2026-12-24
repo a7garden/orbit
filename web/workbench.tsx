@@ -10,45 +10,58 @@ import {
   matches,
   currentDevice,
 } from './preferences.ts'
-import { createPortal } from 'react-dom'
-import { MessageSquare, Search, Minimize2, Maximize2, PanelLeft, PanelRight, Plus, X } from 'lucide-react'
-import { Icon, useOrbit } from './ui.tsx'
+import { MessageSquare, Search, Minimize2, Maximize2, Plus, X } from 'lucide-react'
+import { ErrorNote, Icon, useOrbit } from './ui.tsx'
+import { UpdateNotice } from './update.tsx'
 import { ProjectMark } from './marks.tsx'
-import { preference, mac } from './device.tsx'
+import { preference } from './device.tsx'
+import { SidebarToggleIcon, useNativeGrip } from './chrome.tsx'
 import { webHost, type Target } from './host.ts'
 import { availablePanels, type Panel as Tool } from '../shared/plugins.ts'
 
 type Tab = { page: 'project'; id: string }
+let persistedTabs: Tab[] = []
+
+const shortTabLabels: Record<string, string> = {
+  info: '정보',
+  files: '파일',
+  history: '기록',
+  browser: '브라우저',
+  terminal: '터미널',
+}
+
 export function WindowTabs({
   label,
-  toggle,
+  sidebarOpen,
+  compact,
+  collapsedLeftWidth,
+  toggleSidebar,
   controls,
+  gripActive,
 }: {
   label: string
-  toggle: () => void
-  controls: (el: HTMLDivElement | null) => void
+  sidebarOpen: boolean
+  compact: boolean
+  collapsedLeftWidth: number
+  toggleSidebar: () => void
+  controls?: ReactNode
+  gripActive: boolean
 }) {
   const { page, current, state, go, edit, sheet } = useOrbit()
-  const [tabs, update] = useState<Tab[]>([])
+  const [tabs, setTabs] = useState<Tab[]>(() => persistedTabs)
   const strip = useRef<HTMLDivElement>(null)
   const drag = useRef<HTMLSpanElement>(null)
-  useLayoutEffect(() => {
-    const node = drag.current
-    const bridge = mac
-    if (!bridge || !node || sheet) return
-    const sync = () => {
-      const box = node.getBoundingClientRect()
-      void bridge.postMessage({ grip: [box.left, box.right] }).catch(() => {})
-    }
-    const resize = new ResizeObserver(sync)
-    resize.observe(node)
-    resize.observe(document.documentElement)
-    sync()
-    return () => {
-      resize.disconnect()
-      void bridge.postMessage({ grip: [0, 0] }).catch(() => {})
-    }
-  }, [!!sheet])
+
+  function update(next: Tab[] | ((prev: Tab[]) => Tab[])) {
+    setTabs((prev) => {
+      const resolved = typeof next === 'function' ? next(prev) : next
+      persistedTabs = resolved
+      return resolved
+    })
+  }
+
+  useNativeGrip(drag, gripActive && !sheet)
+
   const inTask = !!current && page === 'project'
   const conversation = page === 'thread' ? state.threads.find((t) => t.id === current) : undefined
   const selected = tabs.findIndex((t) => t.page === page && t.id === current)
@@ -60,6 +73,7 @@ export function WindowTabs({
         ?.querySelector('[aria-current=page]')
         ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [page, current, selected])
+
   function close(i: number) {
     const next = tabs.filter((_, j) => i !== j)
     update(next)
@@ -72,9 +86,23 @@ export function WindowTabs({
   const project = page === 'project' ? current : state.threads.find((t) => t.id === current)?.project
   return (
     <header className="topbar">
-      <Icon label="사이드바 전환" onClick={toggle}>
-        <PanelLeft />
-      </Icon>
+      {compact ? (
+        <button
+          type="button"
+          className="sidebar-toggle"
+          aria-label="사이드바 전환"
+          aria-expanded={sidebarOpen}
+          onClick={toggleSidebar}
+        >
+          <SidebarToggleIcon side="left" />
+        </button>
+      ) : (
+        <span
+          className="collapsed-header-spacer"
+          style={{ width: sidebarOpen ? 0 : Math.max(0, collapsedLeftWidth - 8) }}
+          aria-hidden
+        />
+      )}
       {!inTask && <b className="window-label truncate">{conversation?.name ?? label}</b>}
       {conversation && (
         <Icon
@@ -89,18 +117,19 @@ export function WindowTabs({
         <>
           <div className="work-tabs" ref={strip}>
             {tabs.map((tab, i) => {
-              const project = state.projects.find((p) => p.id === tab.id)
-              if (!project) return null
-              const name = project.id
+              const proj = state.projects.find((p) => p.id === tab.id)
+              if (!proj) return null
+              const name = proj.id
               return (
                 <div className={'work-tab' + (i === selected ? ' selected' : '')} key={tab.page + tab.id}>
                   <button
+                    type="button"
                     className="plain"
                     aria-current={i === selected ? 'page' : undefined}
                     onClick={() => go(tab.page, tab.id)}
                     title={name}
                   >
-                    <ProjectMark project={project} />
+                    <ProjectMark project={proj} />
                     <span className="truncate">{name}</span>
                   </button>
                   <Icon label={name + ' 탭 닫기'} onClick={() => close(i)}>
@@ -122,7 +151,7 @@ export function WindowTabs({
         </>
       )}
       <span ref={drag} className="drag-zone" aria-hidden />
-      <div className="window-controls" ref={controls} />
+      {controls && <div className="window-controls">{controls}</div>}
     </header>
   )
 }
@@ -152,12 +181,32 @@ function SurfacePrompt({ name, choose }: { name: string; choose: (terminal: bool
     </dialog>
   )
 }
+
+const MIN_DOCK_WIDTH = 264
+const DEFAULT_DOCK_WIDTH = 340
+const DEFAULT_TOOL_WIDTH = 500
+
 export function Workbench({
   thread,
   project,
-  controls,
+  sidebarOpen,
+  compact,
+  collapsedLeftWidth,
+  toggleSidebar,
+  connected,
+  onRefresh,
+  windowLabel,
   children,
-}: Target & { controls: HTMLDivElement | null; children: ReactNode }) {
+}: Target & {
+  sidebarOpen: boolean
+  compact: boolean
+  collapsedLeftWidth: number
+  toggleSidebar: () => void
+  connected: boolean
+  onRefresh: () => void
+  windowLabel: string
+  children: ReactNode
+}) {
   const { sheet, state, edit, focus } = useOrbit()
   const initialSurface = () =>
     thread && !focus
@@ -172,8 +221,10 @@ export function Workbench({
   const [panel, setPanel] = useState<Tool | null>(() =>
     startTerminal ? 'terminal' : !enabled || innerWidth < 1100 || preference('panel') === 'off' ? null : home,
   )
+  const lastTab = useRef<Tool>(startTerminal ? 'terminal' : home)
   const [wide, expand] = useState(startTerminal)
   const [retained, keep] = useState<Tool[]>(startTerminal ? ['terminal'] : [])
+
   // The workspace stays mounted across tab changes. Reset thread-bound state before any
   // retained socket can render under a different conversation.
   if (owner !== thread?.id) {
@@ -183,10 +234,15 @@ export function Workbench({
     ask(surface === 'ask')
     expand(terminal)
     keep(terminal ? ['terminal'] : [])
-    setPanel(
-      terminal ? 'terminal' : !enabled || innerWidth < 1100 || preference('panel') === 'off' ? null : home,
-    )
+    const next = terminal
+      ? 'terminal'
+      : !enabled || innerWidth < 1100 || preference('panel') === 'off'
+        ? null
+        : home
+    setPanel(next)
+    lastTab.current = next ?? home
   }
+
   useEffect(() => {
     if (thread) opened(thread.id)
   }, [thread?.id])
@@ -199,39 +255,68 @@ export function Workbench({
     if (!thread || thread.archived || focus || choosing) return
     chooseSurface(thread.id, panel === 'terminal' ? 'terminal' : 'chat')
   }, [thread?.id, thread?.archived, panel, focus, choosing])
+
   const frame = useRef<HTMLDivElement>(null)
-  const [width, size] = useState(() => Number(preference('width')) || 314)
-  const [toolWidth, sizeTool] = useState(() => Number(preference('toolWidth')) || 500)
+  const wideDrag = useRef<HTMLSpanElement>(null)
+  useNativeGrip(wideDrag, wide && !!panel && !sheet)
+
+  const [width, size] = useState(() => Number(preference('width')) || DEFAULT_DOCK_WIDTH)
+  const [toolWidth, sizeTool] = useState(() => Number(preference('toolWidth')) || DEFAULT_TOOL_WIDTH)
+  const [dockResizing, setDockResizing] = useState(false)
   const available = availablePanels(!!project, !!thread && !thread.archived)
   const actions = available.filter((p) => 'toolbar' in p && p.toolbar)
+
   useLayoutEffect(() => {
     if (panel && !available.some((p) => p.id === panel)) {
       setPanel(home)
+      lastTab.current = home
       expand(false)
     }
     keep((previous) => previous.filter((id) => available.some((p) => p.id === id)))
   }, [thread?.id, thread?.archived, project?.id])
-  const isTool = actions.some((p) => p.id === panel)
-  const [room, setRoom] = useState(0)
+
+  useEffect(() => {
+    if (!dockResizing) return
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    return () => {
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+    }
+  }, [dockResizing])
+
+  const activeOrLast = panel ?? lastTab.current
+  const isTool = actions.some((p) => p.id === activeOrLast)
+  const [room, setRoom] = useState(() => innerWidth)
   useLayoutEffect(() => {
     const el = frame.current
-    if (!el || !enabled) return
+    if (!el) return
     const measure = () => setRoom(el.clientWidth)
     const observer = new ResizeObserver(measure)
     observer.observe(el)
     measure()
     return () => observer.disconnect()
   }, [enabled])
+
   function select(tab: Tool | null) {
     const item = available.find((p) => p.id === tab)
     if (tab && !item) return
-    if (item && 'retain' in item && item.retain)
-      keep((ids) => (ids.includes(item.id) ? ids : [...ids, item.id]))
+    if (item) {
+      lastTab.current = item.id
+      if (('retain' in item && item.retain) || item.id === 'terminal')
+        keep((ids) => (ids.includes(item.id) ? ids : [...ids, item.id]))
+    }
     if (!tab) expand(false)
     if (thread && tab === 'terminal') chooseSurface(thread.id, 'terminal')
     setPanel(tab)
     if (innerWidth >= 1100) preference('panel', tab ? 'on' : 'off')
   }
+
+  function restorePanel() {
+    const candidate = available.some((p) => p.id === lastTab.current) ? lastTab.current : home
+    select(candidate)
+  }
+
   useEffect(() => {
     if (!enabled || sheet || choosing) return
     function key(e: KeyboardEvent) {
@@ -249,7 +334,8 @@ export function Workbench({
       }
       if (matches(e, 'panel')) {
         e.preventDefault()
-        select(panel ? null : home)
+        if (panel) select(null)
+        else restorePanel()
       }
       if (e.key === 'Escape' && panel && innerWidth <= 760 && !(e.target instanceof HTMLInputElement))
         select(null)
@@ -271,6 +357,7 @@ export function Workbench({
       window.removeEventListener('orbit-panel', open)
     }
   }, [enabled, sheet, panel, home, thread?.id, thread?.archived, !!project, choosing])
+
   function confirmEnd(id: Tool) {
     return (
       !(
@@ -281,15 +368,67 @@ export function Workbench({
       ) || confirm('터미널 연결을 닫을까요? 실행 중인 작업은 계속됩니다.')
     )
   }
+
+  const maxDock = Math.max(MIN_DOCK_WIDTH, room - 340)
   function resize(next: number) {
-    const px = Math.round(Math.max(285, Math.min(next, room - 365)))
+    const px = Math.round(Math.max(MIN_DOCK_WIDTH, Math.min(next, maxDock)))
     if (isTool) sizeTool(px)
     else size(px)
     preference(isTool ? 'toolWidth' : 'width', String(px))
   }
-  const dockWidth = Math.max(285, Math.min(room - 365, isTool ? toolWidth : width))
+  const dockWidth = Math.max(MIN_DOCK_WIDTH, Math.min(maxDock, isTool ? toolWidth : width))
+  const showAllTabLabels = wide || dockWidth >= 356 || available.length <= 3
+  const dockOpen = enabled && !!panel
+
+  const topbarControls = enabled ? (
+    <>
+      {thread && (
+        <Icon label="현재 대화에서 찾기" onClick={() => edit({ kind: 'search', thread: thread.id })}>
+          <Search />
+        </Icon>
+      )}
+      {!dockOpen &&
+        actions.map(({ id, title }) => {
+          const Symbol = webHost.get('panel', id).icon
+          const held = retained.includes(id)
+          return (
+            <Icon
+              key={id}
+              label={held ? title + ' (세션 유지 중)' : title}
+              className={'icon' + (held ? ' retained' : '')}
+              onClick={() => select(id)}
+            >
+              <Symbol />
+            </Icon>
+          )
+        })}
+      {!dockOpen && (
+        <button
+          type="button"
+          className="sidebar-toggle"
+          aria-label={'우측 패널 열기 (' + keyLabel(binding('panel')) + ')'}
+          aria-expanded={false}
+          title={'우측 패널 열기 (' + keyLabel(binding('panel')) + ')'}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={restorePanel}
+        >
+          <SidebarToggleIcon side="right" />
+          {retained.length > 0 && <span className="toggle-dot" aria-label="유지 중인 세션 있음" />}
+        </button>
+      )}
+    </>
+  ) : undefined
+
   return (
-    <div className={'stage' + (panel ? ' showing' : '') + (wide ? ' expanded' : '')} ref={frame}>
+    <div
+      className={
+        'stage-shell' +
+        (dockOpen ? ' dock-open' : '') +
+        (wide && dockOpen ? ' dock-wide' : '') +
+        (!sidebarOpen && !compact ? ' left-collapsed' : '')
+      }
+      ref={frame}
+    >
       {choosing && thread && !focus && !thread.archived && (
         <SurfacePrompt
           name={thread.name}
@@ -302,144 +441,183 @@ export function Workbench({
           }}
         />
       )}
-      {controls &&
-        enabled &&
-        createPortal(
-          <>
-            {thread && (
-              <Icon label="현재 대화에서 찾기" onClick={() => edit({ kind: 'search', thread: thread.id })}>
-                <Search />
-              </Icon>
-            )}
-            {thread && panel === 'terminal' && (
-              <Icon label="채팅으로 전환" onClick={() => select(null)}>
-                <MessageSquare />
-              </Icon>
-            )}
-            {actions.map(({ id, title }) => {
-              const Symbol = webHost.get('panel', id).icon
-              const held = retained.includes(id)
-              return (
-                <Icon
-                  key={id}
-                  label={held ? title + ' (세션 유지 중)' : title}
-                  aria-pressed={panel === id}
-                  className={'icon' + (held && panel !== id ? ' retained' : '')}
-                  onClick={() => select(panel === id ? null : id)}
-                >
-                  <Symbol />
-                </Icon>
-              )
-            })}
-            <Icon
-              label={(panel ? '우측 패널 닫기' : '우측 패널 열기') + ' (' + keyLabel(binding('panel')) + ')'}
-              aria-pressed={!!panel}
-              onClick={() => select(panel ? null : home)}
-            >
-              <PanelRight />
-            </Icon>
-          </>,
-          controls,
-        )}
-      <div className="content">{children}</div>
+      <main className="workspace-main" inert={(sidebarOpen && compact) || (wide && dockOpen) || undefined}>
+        <WindowTabs
+          label={windowLabel}
+          sidebarOpen={sidebarOpen}
+          compact={compact}
+          collapsedLeftWidth={collapsedLeftWidth}
+          toggleSidebar={toggleSidebar}
+          controls={topbarControls}
+          gripActive={!(wide && dockOpen)}
+        />
+        <div className="workspace-card">
+          {!connected && (
+            <div className="error" role="status">
+              서버에 다시 연결하는 중입니다.<button onClick={onRefresh}>새로고침</button>
+            </div>
+          )}
+          <UpdateNotice />
+          {!sheet && <ErrorNote />}
+          <div className="content">{children}</div>
+        </div>
+      </main>
       {enabled && (
-        <section className="dock" hidden={!panel} aria-label="우측 패널" style={{ width: dockWidth }}>
-          <div
-            className="resize"
-            role="separator"
-            tabIndex={0}
-            aria-label="우측 패널 너비"
-            aria-orientation="vertical"
-            aria-valuemin={285}
-            aria-valuemax={Math.max(285, room - 365)}
-            aria-valuenow={dockWidth}
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId)
-            }}
-            onPointerMove={(e) => {
-              if (e.currentTarget.hasPointerCapture(e.pointerId) && frame.current)
-                resize(frame.current.getBoundingClientRect().right - e.clientX)
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-                e.preventDefault()
-                resize(dockWidth + (e.key === 'ArrowLeft' ? 20 : -20))
-              }
-            }}
-            onDoubleClick={() => resize(isTool ? 500 : 314)}
-          />
-          <header className="dock-tools">
-            <div className="dock-tabs" role="tablist" aria-label="패널 보기">
-              {available.map(({ id, title: label }) => {
-                const Symbol = webHost.get('panel', id).icon
-                const activeTab = panel === id
+        <aside
+          className={
+            'dock-shell' +
+            (dockOpen ? ' is-open' : ' is-collapsed') +
+            (wide && dockOpen ? ' is-wide' : '') +
+            (dockResizing ? ' is-resizing' : '')
+          }
+          aria-label="우측 패널"
+          inert={!dockOpen || undefined}
+          aria-hidden={!dockOpen || undefined}
+          style={
+            !compact && !(wide && dockOpen)
+              ? ({ '--dock-width': dockWidth + 'px' } as React.CSSProperties)
+              : undefined
+          }
+        >
+          {!compact && dockOpen && !wide && (
+            <div
+              className="dock-resize-seam"
+              role="separator"
+              tabIndex={0}
+              aria-label="우측 패널 너비"
+              aria-orientation="vertical"
+              aria-valuemin={MIN_DOCK_WIDTH}
+              aria-valuemax={maxDock}
+              aria-valuenow={dockWidth}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId)
+                setDockResizing(true)
+              }}
+              onPointerMove={(e) => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId) && frame.current)
+                  resize(frame.current.getBoundingClientRect().right - e.clientX)
+              }}
+              onPointerUp={() => setDockResizing(false)}
+              onPointerCancel={() => setDockResizing(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                  e.preventDefault()
+                  resize(dockWidth + (e.key === 'ArrowLeft' ? 20 : -20))
+                }
+              }}
+              onDoubleClick={() => resize(isTool ? DEFAULT_TOOL_WIDTH : DEFAULT_DOCK_WIDTH)}
+            />
+          )}
+          <div className="dock-inner">
+            <header className="dock-header">
+              {wide && (
+                <>
+                  {compact ? (
+                    <button
+                      type="button"
+                      className="sidebar-toggle"
+                      aria-label="사이드바 전환"
+                      aria-expanded={sidebarOpen}
+                      onClick={toggleSidebar}
+                    >
+                      <SidebarToggleIcon side="left" />
+                    </button>
+                  ) : (
+                    <span
+                      className="collapsed-header-spacer"
+                      style={{ width: sidebarOpen ? 0 : Math.max(0, collapsedLeftWidth - 8) }}
+                      aria-hidden
+                    />
+                  )}
+                  <b className="window-label truncate">{thread?.name ?? windowLabel}</b>
+                  {thread && panel === 'terminal' && (
+                    <button
+                      type="button"
+                      className="plain dock-chat-return"
+                      onClick={() => select(null)}
+                    >
+                      <MessageSquare />
+                      <span>채팅으로 전환</span>
+                    </button>
+                  )}
+                  <span ref={wideDrag} className="drag-zone" aria-hidden />
+                </>
+              )}
+              <div className="dock-tabs" role="tablist" aria-label="패널 보기">
+                {available.map(({ id, title: label }) => {
+                  const Symbol = webHost.get('panel', id).icon
+                  const activeTab = panel === id
+                  const shortLabel = shortTabLabels[id] ?? label
+                  const showLabel = activeTab || showAllTabLabels
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab}
+                      aria-label={label + ' 패널'}
+                      title={label}
+                      className={
+                        'plain dock-tab' +
+                        (activeTab ? ' active' : '') +
+                        (showLabel ? ' labeled' : ' compact-icon') +
+                        (retained.includes(id) && !activeTab ? ' retained' : '')
+                      }
+                      onClick={() => select(id)}
+                    >
+                      <Symbol />
+                      {showLabel && <span>{shortLabel}</span>}
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="dock-header-actions">
+                <Icon
+                  className="icon enlarge"
+                  label={wide ? '분할 보기' : '패널 확대'}
+                  onClick={() => expand(!wide)}
+                >
+                  {wide ? <Minimize2 /> : <Maximize2 />}
+                </Icon>
+                <button
+                  type="button"
+                  className="sidebar-toggle"
+                  aria-label={'우측 패널 닫기 (' + keyLabel(binding('panel')) + ')'}
+                  aria-expanded={dockOpen}
+                  title={'우측 패널 닫기 (' + keyLabel(binding('panel')) + ')'}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => select(null)}
+                >
+                  <SidebarToggleIcon side="right" />
+                </button>
+              </div>
+            </header>
+            <div className="dock-panel-card">
+              {available.map(({ id }) => {
+                const held = retained.includes(id)
+                if (panel !== id && !held) return null
                 return (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab}
-                    aria-label={label + ' 패널'}
-                    title={label}
-                    className={
-                      'plain dock-tab' +
-                      (activeTab ? ' active' : '') +
-                      (retained.includes(id) && !activeTab ? ' retained' : '')
-                    }
-                    onClick={() => select(id)}
+                  <div
+                    key={id + ':' + (thread?.id ?? '')}
+                    className={held ? 'retained-panel' : 'dock-body'}
+                    hidden={panel !== id}
                   >
-                    <Symbol />
-                    {activeTab && <span>{label}</span>}
-                  </button>
+                    {webHost.get('panel', id).render({
+                      thread,
+                      project,
+                      select,
+                      close: () => {
+                        if (!confirmEnd(id)) return
+                        keep((ids) => ids.filter((t) => t !== id))
+                        if (panel === id) select(null)
+                      },
+                    })}
+                  </div>
                 )
               })}
             </div>
-            {panel === 'terminal' && (
-              <Icon
-                label="터미널 연결 종료"
-                onClick={() => {
-                  if (!confirmEnd('terminal')) return
-                  keep((ids) => ids.filter((id) => id !== 'terminal'))
-                  select(null)
-                }}
-              >
-                <X />
-              </Icon>
-            )}
-            <Icon
-              className="icon enlarge"
-              label={wide ? '분할 보기' : '패널 확대'}
-              onClick={() => expand(!wide)}
-            >
-              {wide ? <Minimize2 /> : <Maximize2 />}
-            </Icon>
-            <Icon className="icon dock-close-mobile" label="패널 접기 (⌘J)" onClick={() => select(null)}>
-              <X />
-            </Icon>
-          </header>
-          {available.map(({ id }) => {
-            const held = retained.includes(id)
-            if (panel !== id && !held) return null
-            return (
-              <div
-                key={id + ':' + (thread?.id ?? '')}
-                className={held ? 'retained-panel' : 'dock-body'}
-                hidden={panel !== id}
-              >
-                {webHost.get('panel', id).render({
-                  thread,
-                  project,
-                  select,
-                  close: () => {
-                    if (!confirmEnd(id)) return
-                    keep((ids) => ids.filter((t) => t !== id))
-                    if (panel === id) select(null)
-                  },
-                })}
-              </div>
-            )
-          })}
-        </section>
+          </div>
+        </aside>
       )}
     </div>
   )

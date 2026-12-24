@@ -1,18 +1,19 @@
 import { configure, useDevice, currentDevice, matches, binding, keyLabel } from './preferences.ts'
 import { Notifications } from './notifications.tsx'
 import { createRoot } from 'react-dom/client'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronRight, Layers3, Search, X } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronRight, Plus, Search, X } from 'lucide-react'
 import type { Command, View } from '../shared/model.ts'
 import { Body, labels } from './screens.tsx'
 import { navigation } from './navigation.tsx'
-import { Context, ErrorNote, Icon, useOrbit, type Page, type Sheet } from './ui.tsx'
-import { UpdateNotice } from './update.tsx'
+import { Context, Icon, useOrbit, type Page, type Sheet } from './ui.tsx'
+import { SidebarUpdatePill, UpdateManager } from './update.tsx'
 import { ProjectWorkspace } from './workspace.tsx'
-import { Workbench, WindowTabs } from './workbench.tsx'
+import { Workbench } from './workbench.tsx'
 import { Forms } from './forms.tsx'
 import { Setup } from './setup.tsx'
 import { mac, preference } from './device.tsx'
+import { SidebarToggleIcon } from './chrome.tsx'
 import './style.css'
 import './setup.css'
 import './bench.css'
@@ -37,32 +38,39 @@ function route() {
   return { page: 'inbox' as Page, current: undefined, focus: undefined }
 }
 
+const MIN_SIDEBAR_WIDTH = 228
+const MAX_SIDEBAR_WIDTH = 420
+const DEFAULT_SIDEBAR_WIDTH = 272
+
 function Sidebar({
   open,
+  compact,
+  width,
+  resizing,
+  onResize,
+  onResizeState,
   toggle,
   connected,
   focus,
 }: {
   open: boolean
+  compact: boolean
+  width: number
+  resizing: boolean
+  onResize: (next: number) => void
+  onResizeState: (active: boolean) => void
   toggle: () => void
   connected: boolean
   focus: number
 }) {
   const { state, edit, go, page } = useOrbit()
   const device = useDevice()
-  function activityBar(position: 'top' | 'bottom') {
-    return navigation()
-      .filter((a) => a.activity === position && !device.hidden['nav:' + a.id])
-      .map(({ id, label, icon: Symbol, badge }) => {
-        const notice = badge?.(state)
-        return (
-          <Icon key={id} label={label} aria-current={page === id ? 'page' : undefined} onClick={() => go(id)}>
-            <Symbol />
-            {notice && <span className="activity-dot" aria-label={notice} />}
-          </Icon>
-        )
-      })
-  }
+  const [scrolled, setScrolled] = useState(false)
+  const navItems = navigation()
+  const topNav = navItems.filter((a) => a.activity === 'top' && !device.hidden['nav:' + a.id])
+  const bottomNav = navItems.filter(
+    (a) => a.activity === 'bottom' && (a.id === 'settings' || !device.hidden['nav:' + a.id]),
+  )
   const windows =
     state.mode === 'pi'
       ? state.quota?.windows.filter((w) => w.resetAt > Date.now()).sort((a, b) => a.minutes - b.minutes)
@@ -74,37 +82,94 @@ function Sidebar({
       : state.mode === 'preview'
         ? 'preview'
         : 'live'
+
   return (
-    <aside className="navigation" aria-label="작업 공간">
-      <nav className="activity-rail" aria-label="도구 모음">
-        <Icon label="작업 공간 사이드바" aria-expanded={open} onClick={toggle}>
-          <Layers3 />
-        </Icon>
-        {activityBar('top')}
-        <div className="rail-spacer" />
-        {activityBar('bottom')}
-      </nav>
-      <div className="brand">
-        <img src="/axis.svg" alt="" />
-        orbit
-        <Icon label="메뉴 닫기" className="icon mobile-only" onClick={toggle}>
-          <X />
-        </Icon>
-      </div>
-      <div className="workspace-rail">
-        <button
-          className="plain rail-search"
-          type="button"
-          aria-label={'빠른 이동 (' + keyLabel(binding('switch')) + ')'}
-          onClick={() => edit({ kind: 'switch' })}
+    <aside
+      className={
+        'navigation-shell' +
+        (open ? ' is-open' : ' is-collapsed') +
+        (resizing ? ' is-resizing' : '')
+      }
+      style={!compact ? ({ '--sidebar-width': width + 'px' } as React.CSSProperties) : undefined}
+      inert={!open || undefined}
+      aria-hidden={!open || undefined}
+      aria-label="작업 공간"
+    >
+      <div className="navigation-inner">
+        <div className="sidebar-header-row">
+          {compact && (
+            <button type="button" className="plain brand-pill" onClick={() => go('inbox')}>
+              <img src="/axis.svg" alt="" />
+              <span>orbit</span>
+            </button>
+          )}
+          <div className="sidebar-header-actions">
+            <Icon
+              label={'새 세션 (' + keyLabel(binding('session')) + ')'}
+              onClick={() => edit({ kind: 'session' })}
+            >
+              <Plus />
+            </Icon>
+            {compact && (
+              <Icon label="메뉴 닫기" className="icon mobile-only" onClick={toggle}>
+                <X />
+              </Icon>
+            )}
+          </div>
+        </div>
+        <div className="sidebar-scroll-line" data-scrolled={scrolled} aria-hidden />
+        <div
+          className="sidebar-viewport"
+          onScroll={(e) => {
+            const next = e.currentTarget.scrollTop > 2
+            if (next !== scrolled) setScrolled(next)
+          }}
         >
-          <Search />
-          검색<kbd>{keyLabel(binding('switch'))}</kbd>
-        </button>
-        <RailLists focus={focus} />
-        <div className="base">
+          <nav className="sidebar-nav" aria-label="주요 메뉴">
+            <button
+              className="plain rail-search"
+              type="button"
+              aria-label={'빠른 이동 (' + keyLabel(binding('switch')) + ')'}
+              onClick={() => edit({ kind: 'switch' })}
+            >
+              <Search />
+              <span>검색</span>
+              <kbd>{keyLabel(binding('switch'))}</kbd>
+            </button>
+            {topNav.map(({ id, title, label, icon: Symbol, badge }) => {
+              const notice = badge?.(state)
+              const count = notice ? /\d+/.exec(notice)?.[0] : undefined
+              const urgent = notice?.includes('확인 필요')
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className="nav sidebar-nav-item"
+                  title={notice ? `${label} · ${notice}` : label}
+                  aria-current={page === id ? 'page' : undefined}
+                  onClick={() => go(id)}
+                >
+                  <Symbol />
+                  <span className="truncate">{title}</span>
+                  {notice && (
+                    <span
+                      className={'nav-pill' + (urgent ? ' urgent' : '')}
+                      aria-label={notice}
+                    >
+                      {count ?? ''}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </nav>
+          <RailLists focus={focus} />
+        </div>
+        <footer className="sidebar-footer">
+          <SidebarUpdatePill />
           {device.quotaMode !== 'hidden' && !!windows?.length && (
             <button
+              type="button"
               className="quota-brief plain"
               onClick={() => go('settings', 'agent')}
               title="ChatGPT 계정 한도"
@@ -122,21 +187,72 @@ function Sidebar({
               ))}
             </button>
           )}
-          <button className="mode plain" onClick={() => go('settings', 'access')} title="Mac 연결과 권한">
-            <span className={'status-dot ' + modeDot} aria-hidden />
-            <span className="truncate">
-              {!connected
-                ? '재연결 중'
-                : state.mode === 'preview'
-                  ? '미리보기'
-                  : state.mode === 'pi'
-                    ? '로컬 Pi'
-                    : '관리 전용'}
-            </span>
-            <ChevronRight />
-          </button>
-        </div>
+          <div className="sidebar-toolbar" role="toolbar" aria-label="하단 도구">
+            <div className="sidebar-toolbar-left">
+              {bottomNav.map((item) => {
+                const { id, label, icon: Symbol } = item
+                const shortcut = 'shortcut' in item ? item.shortcut : undefined
+                return (
+                  <Icon
+                    key={id}
+                    label={shortcut ? `${label} (${shortcut})` : label}
+                    aria-current={page === id ? 'page' : undefined}
+                    onClick={() => go(id)}
+                  >
+                    <Symbol />
+                  </Icon>
+                )
+              })}
+            </div>
+            <button
+              type="button"
+              className="mode plain"
+              onClick={() => go('settings', 'connection')}
+              title="호스트 연결 및 실행 환경"
+            >
+              <span className={'status-dot ' + modeDot} aria-hidden />
+              <span className="truncate">
+                {!connected
+                  ? '재연결 중'
+                  : state.mode === 'preview'
+                    ? '미리보기'
+                    : state.mode === 'pi'
+                      ? '로컬 Pi'
+                      : '관리 전용'}
+              </span>
+              <ChevronRight />
+            </button>
+          </div>
+        </footer>
       </div>
+      {!compact && open && (
+        <div
+          className="sidebar-resize-seam"
+          role="separator"
+          tabIndex={0}
+          aria-label="좌측 사이드바 너비"
+          aria-orientation="vertical"
+          aria-valuemin={MIN_SIDEBAR_WIDTH}
+          aria-valuemax={MAX_SIDEBAR_WIDTH}
+          aria-valuenow={width}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId)
+            onResizeState(true)
+          }}
+          onPointerMove={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) onResize(e.clientX)
+          }}
+          onPointerUp={() => onResizeState(false)}
+          onPointerCancel={() => onResizeState(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+              e.preventDefault()
+              onResize(width + (e.key === 'ArrowRight' ? 16 : -16))
+            }
+          }}
+          onDoubleClick={() => onResize(DEFAULT_SIDEBAR_WIDTH)}
+        />
+      )}
     </aside>
   )
 }
@@ -147,21 +263,70 @@ function App() {
   const [{ page, current, focus }, navigate] = useState(route)
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [busy, setBusy] = useState(false)
-  const [controls, setControls] = useState<HTMLDivElement | null>(null)
   const sending = useRef(false)
   const [error, warn] = useState('')
   const [connected, connect] = useState(true)
   const [compact, setCompact] = useState(matchMedia('(max-width: 760px)').matches)
-  const [open, toggle] = useState(!compact || location.hash === '#threads')
+  const [open, setOpen] = useState(() =>
+    matchMedia('(max-width: 760px)').matches
+      ? location.hash === '#threads'
+      : preference('sidebar') !== 'closed' || location.hash === '#threads',
+  )
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    const saved = Number(preference('sidebarWidth'))
+    return saved >= MIN_SIDEBAR_WIDTH && saved <= MAX_SIDEBAR_WIDTH ? saved : DEFAULT_SIDEBAR_WIDTH
+  })
+  const [resizingSidebar, setResizingSidebar] = useState(false)
+  const leftClusterRef = useRef<HTMLDivElement>(null)
+  const [collapsedLeftWidth, setCollapsedLeftWidth] = useState(mac ? 158 : 104)
   const [threadFocus, focusThreads] = useState(location.hash === '#threads' ? 1 : 0)
+  const lastWorkspace = useRef<{ page: Page; current?: string }>({ page: 'inbox' })
+
+  if (page !== 'settings' && page !== 'setup') {
+    lastWorkspace.current = { page, current }
+  }
+
+  function toggleSidebar(next?: boolean) {
+    setOpen((prev) => {
+      const value = typeof next === 'boolean' ? next : !prev
+      if (!compact) preference('sidebar', value ? 'open' : 'closed')
+      return value
+    })
+  }
+
+  function resizeSidebar(next: number) {
+    const clamped = Math.round(Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, next)))
+    setSidebarWidth(clamped)
+    preference('sidebarWidth', String(clamped))
+  }
+
+  useLayoutEffect(() => {
+    const el = leftClusterRef.current
+    if (!el || compact) return
+    const measure = () => {
+      const w = Math.ceil(el.getBoundingClientRect().width)
+      if (w > 0) setCollapsedLeftWidth(w)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    measure()
+    return () => observer.disconnect()
+  }, [compact, page, !!state])
+
   useEffect(() => {
     if (compact && !open) focusThreads(0)
   }, [compact, open])
+
   function showThreads() {
     setSheet(null)
-    toggle(true)
+    if (page === 'settings') {
+      const prev = lastWorkspace.current
+      location.hash = prev.page + (prev.current ? '/' + encodeURIComponent(prev.current) : '')
+    }
+    toggleSidebar(true)
     focusThreads((n) => n + 1)
   }
+
   const sequence = useRef(0)
   const limit = useRef(100)
   const refresh = useCallback(async () => {
@@ -205,6 +370,7 @@ function App() {
       if (sequence.current === latest) connect(false)
     }
   }, [])
+
   useEffect(() => {
     void refresh()
     const warning = (e: Event) => warn((e as CustomEvent<string>).detail)
@@ -214,7 +380,7 @@ function App() {
     events.onerror = () => connect(false)
     const resize = (e: MediaQueryListEvent) => {
       setCompact(e.matches)
-      toggle(!e.matches)
+      setOpen(e.matches ? false : preference('sidebar') !== 'closed')
     }
     const mq = matchMedia('(max-width: 760px)')
     mq.addEventListener('change', resize)
@@ -224,7 +390,7 @@ function App() {
       warn('')
       setSheet(null)
       if (location.hash === '#threads') showThreads()
-      else if (mq.matches) toggle(false)
+      else if (mq.matches) setOpen(false)
       void refresh()
     }
     window.addEventListener('hashchange', changed)
@@ -235,12 +401,13 @@ function App() {
       window.removeEventListener('hashchange', changed)
     }
   }, [refresh])
+
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if (route().page === 'setup') return
-      if (!sheet && matches(e, 'sidebar')) {
+      if (!sheet && matches(e, 'sidebar') && page !== 'settings') {
         e.preventDefault()
-        toggle((v) => !v)
+        toggleSidebar()
         return
       }
       if (
@@ -288,23 +455,36 @@ function App() {
       }
       if (matches(e, 'settings') && !sheet) {
         e.preventDefault()
-        location.hash = 'settings'
+        if (page === 'settings') closeSettings()
+        else location.hash = 'settings'
         return
       }
-      if (e.key === 'Escape' && compact && !sheet) toggle(false)
+      if (e.key === 'Escape' && !sheet) {
+        if (
+          page === 'settings' &&
+          !(e.target instanceof Element && e.target.closest('input,textarea,select,[data-record-key]'))
+        ) {
+          e.preventDefault()
+          closeSettings()
+          return
+        }
+        if (compact && open) toggleSidebar(false)
+      }
       if (matches(e, 'switch') && !sheet) {
         e.preventDefault()
-        if (compact) toggle(false)
+        if (compact) setOpen(false)
         setSheet({ kind: 'switch' })
       }
     }
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
-  }, [compact, sheet, page, current, state?.threads])
+  }, [compact, open, sheet, page, current, state?.threads])
+
   useEffect(() => {
     if (current && page === 'thread' && state?.threads.some((t) => t.id === current && !t.archived))
       preference('recentThread', current)
   }, [current, page, state?.threads])
+
   useEffect(() => {
     const root = document.documentElement
     root.style.zoom = String(device.zoom)
@@ -321,6 +501,17 @@ function App() {
     root.classList.toggle('dense', device.dense)
     root.classList.toggle('high-contrast', device.contrast)
   }, [device])
+
+  useEffect(() => {
+    if (!resizingSidebar) return
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    return () => {
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+    }
+  }, [resizingSidebar])
+
   const protect = !!(
     device.confirmClose &&
     page === 'thread' &&
@@ -339,16 +530,21 @@ function App() {
     window.addEventListener('beforeunload', before)
     return () => window.removeEventListener('beforeunload', before)
   }, [protect])
+
   function edit(s: Sheet | null) {
     warn('')
     setSheet(s)
-    if (compact) toggle(false)
+    if (compact) setOpen(false)
   }
-  function go(page: Page, id?: string) {
+  function go(target: Page, id?: string) {
     edit(null)
-    const next = page + (id ? '/' + encodeURIComponent(id) : '')
+    const next = target + (id ? '/' + encodeURIComponent(id) : '')
     if (route().page === 'setup') location.replace('#' + next)
     else location.hash = next
+  }
+  function closeSettings() {
+    const prev = lastWorkspace.current
+    go(prev.page, prev.current)
   }
   function focusSurface(target: 'project' | 'page' | 'thread', id: string) {
     // Focusing a neighboring surface is not a navigation: do not dismiss its just-opened sheet.
@@ -396,6 +592,10 @@ function App() {
   const project = state.projects.find(
     (p) => p.id === (page === 'project' ? current : (workPage?.project ?? thread?.project)),
   )
+  const inboxNotice = navigation()
+    .find((n) => n.id === 'inbox')
+    ?.badge?.(state)
+
   return (
     <Context.Provider
       value={{
@@ -406,6 +606,7 @@ function App() {
         focus,
         showThreads,
         go,
+        closeSettings,
         edit,
         execute,
         busy,
@@ -417,46 +618,95 @@ function App() {
         },
       }}
     >
-      <Notifications connected={connected} />
-      {page === 'setup' ? (
-        <Setup connected={connected} />
-      ) : (
-        <div className={'app' + (open ? ' open' : '')}>
-          {(!compact || open) && (
-            <Sidebar open={open} toggle={() => toggle(!open)} focus={threadFocus} connected={connected} />
-          )}
-          {open && compact && (
-            <button aria-label="사이드바 닫기" className="veil" onClick={() => toggle(false)} />
-          )}
-          <main inert={open && compact}>
-            <WindowTabs
-              controls={setControls}
-              label={
-                page === 'settings' || page === 'history'
+      <UpdateManager>
+        <Notifications connected={connected} />
+        {page === 'setup' ? (
+          <Setup connected={connected} />
+        ) : page === 'settings' ? (
+          <div className="app settings-shell" data-shell-card="">
+            <Body />
+            {sheet && <Forms sheet={sheet} key={sheet.kind} />}
+          </div>
+        ) : (
+          <div
+            className={'app' + (open ? ' open' : ' collapsed') + (compact ? ' is-compact' : '')}
+            data-shell-card=""
+          >
+            {!compact && (
+              <div
+                ref={leftClusterRef}
+                className={'titlebar-left' + (open ? '' : ' is-floating')}
+              >
+                <span className="traffic-light-pad" aria-hidden />
+                <button
+                  type="button"
+                  className="plain brand-pill"
+                  onClick={() => go('inbox')}
+                  title="받은함으로 이동"
+                >
+                  <img src="/axis.svg" alt="" />
+                  <span>orbit</span>
+                </button>
+                <button
+                  type="button"
+                  className="sidebar-toggle"
+                  aria-label="사이드바 전환"
+                  aria-expanded={open}
+                  title={'사이드바 전환 (' + keyLabel(binding('sidebar')) + ')'}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => toggleSidebar()}
+                >
+                  <SidebarToggleIcon side="left" />
+                  {!open && inboxNotice && (
+                    <span
+                      className={'toggle-dot' + (inboxNotice.includes('확인 필요') ? ' urgent' : '')}
+                      aria-label={inboxNotice}
+                    />
+                  )}
+                </button>
+              </div>
+            )}
+            <Sidebar
+              open={open}
+              compact={compact}
+              width={sidebarWidth}
+              resizing={resizingSidebar}
+              onResize={resizeSidebar}
+              onResizeState={setResizingSidebar}
+              toggle={() => toggleSidebar()}
+              focus={threadFocus}
+              connected={connected}
+            />
+            {open && compact && (
+              <button
+                type="button"
+                aria-label="사이드바 닫기"
+                className="veil"
+                onClick={() => toggleSidebar(false)}
+              />
+            )}
+            <Workbench
+              key={project ? 'workspace:' + project.id : page + '-' + current}
+              thread={thread}
+              project={project}
+              sidebarOpen={open}
+              compact={compact}
+              collapsedLeftWidth={collapsedLeftWidth}
+              toggleSidebar={() => toggleSidebar()}
+              connected={connected}
+              onRefresh={refresh}
+              windowLabel={
+                page === 'history'
                   ? labels[page]
                   : workPage?.name || current || labels[page]
               }
-              toggle={() => toggle(!open)}
-            />
-            {!connected && (
-              <div className="error" role="status">
-                서버에 다시 연결하는 중입니다.<button onClick={refresh}>새로고침</button>
-              </div>
-            )}
-            <UpdateNotice />
-            {!sheet && <ErrorNote />}
-            <Workbench
-              controls={controls}
-              key={project ? 'workspace:' + project.id : page === 'settings' ? page : page + '-' + current}
-              thread={thread}
-              project={project}
             >
               {project ? <ProjectWorkspace project={project.id} focusSurface={focusSurface} /> : <Body />}
             </Workbench>
-          </main>
-          {sheet && <Forms sheet={sheet} key={sheet.kind} />}
-        </div>
-      )}
+            {sheet && <Forms sheet={sheet} key={sheet.kind} />}
+          </div>
+        )}
+      </UpdateManager>
     </Context.Provider>
   )
 }

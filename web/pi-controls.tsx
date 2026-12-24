@@ -201,42 +201,68 @@ export function AgentPreferences() {
   const scheduled = state.runs.filter((r) => r.phase === 'queued' && r.resume_at).length
   return (
     <>
-      <section className="agent-pref">
-        <h2>대화</h2>
-        <label>
-          <input
-            type="checkbox"
-            checked={state.intelligence !== false}
-            disabled={busy}
-            onChange={(e) => void execute({ type: 'settings.intelligence', enabled: e.target.checked })}
-          />
-          <span>
-            Intelligence UI
-            <small>
-              답변에 차트, 체크리스트, 선택지를 표시합니다. 선택한 답변은 전송 전에 확인할 수 있습니다.
-            </small>
-          </span>
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            disabled={busy || state.mode !== 'pi'}
-            checked={!!state.autoContinue}
-            onChange={(e) => void execute({ type: 'settings.continue', enabled: e.target.checked })}
-          />
-          <span>
-            사용 한도 초기화 후 자동으로 이어가기
-            <small>
-              로컬 Pi가 ChatGPT 사용 한도와 재개 시각을 확인하면 같은 세션에서 최대 3번 이어갑니다. 자동화와
-              Mac 앱 조작은 제외됩니다.
-              {scheduled > 0 ? ' 끄면 대기 중인 ' + scheduled + '건이 취소됩니다.' : ''}
-            </small>
-          </span>
-        </label>
+      <section className="settings-group">
+        <div className="settings-group-head">
+          <div className="settings-group-titles">
+            <h2>대화 및 자동 이어가기</h2>
+          </div>
+        </div>
+        <div className="settings-group-card">
+          <div className="option-row" data-settings-row="">
+            <div className="option-label">
+              <div className="option-title-line">
+                <b>Intelligence UI</b>
+              </div>
+              <small>
+                답변에 차트, 체크리스트, 선택지를 표시합니다. 선택한 답변은 초안에 들어가며 전송 전에 확인할 수 있습니다.
+              </small>
+            </div>
+            <div className="option-control">
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Intelligence UI"
+                checked={state.intelligence !== false}
+                disabled={busy}
+                onChange={(e) => void execute({ type: 'settings.intelligence', enabled: e.target.checked })}
+              />
+            </div>
+          </div>
+          <div className="option-row" data-settings-row="">
+            <div className="option-label">
+              <div className="option-title-line">
+                <b>사용 한도 초기화 후 자동으로 이어가기</b>
+              </div>
+              <small>
+                로컬 Pi가 ChatGPT 사용 한도와 재개 시각을 확인하면 같은 세션에서 최대 3번 이어갑니다. 자동화와 Mac 앱 조작은 제외됩니다.
+                {scheduled > 0 ? ' 끄면 대기 중인 ' + scheduled + '건이 취소됩니다.' : ''}
+              </small>
+            </div>
+            <div className="option-control">
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="사용 한도 초기화 후 자동으로 이어가기"
+                disabled={busy || state.mode !== 'pi'}
+                checked={!!state.autoContinue}
+                onChange={(e) => void execute({ type: 'settings.continue', enabled: e.target.checked })}
+              />
+            </div>
+          </div>
+        </div>
       </section>
       {state.mode === 'pi' && (
-        <section>
-          <Usage />
+        <section className="settings-group">
+          <div className="settings-group-head">
+            <div className="settings-group-titles">
+              <h2>계정 한도 현황</h2>
+            </div>
+          </div>
+          <div className="settings-group-card">
+            <div className="settings-card-pad">
+              <Usage />
+            </div>
+          </div>
         </section>
       )}
     </>

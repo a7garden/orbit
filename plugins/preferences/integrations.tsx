@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
+import { RefreshCw } from 'lucide-react'
 import { usePi } from '../../web/pi-controls.tsx'
 import { useOrbit } from '../../web/ui.tsx'
-import { Row, Choice, Toggle } from './controls.tsx'
+import { Choice, CopyCommand, Disclosure, Group, Row, Toggle } from './controls.tsx'
 import { SelectProject } from './system.tsx'
 import type { Connector } from '../../server/connections.ts'
 
@@ -16,6 +17,7 @@ function Inventory({ id }: { id: string }) {
   const [busy, wait] = useState(false)
   const query = '?' + new URLSearchParams({ project: id })
   const headers = { 'X-Orbit-Client': '1' }
+
   async function load() {
     wait(true)
     say('')
@@ -36,6 +38,7 @@ function Inventory({ id }: { id: string }) {
   useEffect(() => {
     void load()
   }, [id])
+
   async function check(item: Connector) {
     if (!item.probe || !confirm(item.probe + '에 연결해 도구 이름만 확인할까요? 도구를 실행하지 않습니다.'))
       return
@@ -62,12 +65,13 @@ function Inventory({ id }: { id: string }) {
       wait(false)
     }
   }
+
   async function ask(item: Connector, form: HTMLFormElement) {
     if (!item.probe || !item.revision) return
     const data = new FormData(form)
-    const tool = String(data.get('tool')),
-      thread = String(data.get('thread')),
-      prompt = String(data.get('prompt')).trim()
+    const tool = String(data.get('tool'))
+    const thread = String(data.get('thread'))
+    const prompt = String(data.get('prompt')).trim()
     const signature = available[item.name]?.find((t) => t.name === tool)?.signature
     const bot = bots.find((t) => t.id === thread)
     if (!bot || !signature || !prompt) return
@@ -107,6 +111,7 @@ function Inventory({ id }: { id: string }) {
       wait(false)
     }
   }
+
   async function change(item: Connector, patch: object, description: string) {
     if (
       !item.revision ||
@@ -138,6 +143,7 @@ function Inventory({ id }: { id: string }) {
       wait(false)
     }
   }
+
   const levels = [
     ['hidden', '숨김'],
     ['codemode', '코드 모드'],
@@ -145,8 +151,18 @@ function Inventory({ id }: { id: string }) {
     ['direct', '직접 노출'],
   ] as const
   const local = location.hostname === '127.0.0.1'
+
   return (
-    <>
+    <Group
+      title="프로젝트 MCP 서버"
+      description="호스트 Mac에서 프로젝트의 .pi/mcp.json 노출 범위를 조정하고 로컬 읽기 전용 도구를 1회 허용할 수 있습니다."
+      action={
+        <button className="btn-sm" disabled={busy} onClick={load}>
+          <RefreshCw className={busy ? 'spin' : ''} />
+          새로고침
+        </button>
+      }
+    >
       {items?.map((item) => {
         const disabled = busy || !local || !item.revision
         const names = [
@@ -156,10 +172,11 @@ function Inventory({ id }: { id: string }) {
           ]),
         ]
         return (
-          <details key={item.name}>
-            <summary>
-              {item.name} · {item.type} · {item.enabled ? item.exposure : '사용 중지'}
-            </summary>
+          <Disclosure
+            key={item.name}
+            title={item.name}
+            subtitle={`${item.type} · ${item.enabled ? item.exposure : '사용 중지'}`}
+          >
             <Toggle
               title="프로젝트 서버 사용"
               value={item.enabled}
@@ -185,109 +202,135 @@ function Inventory({ id }: { id: string }) {
                 }
               />
             ))}
-            {item.probe ? (
-              <button disabled={busy || !local} onClick={() => check(item)}>
-                연결 확인
-              </button>
-            ) : (
-              <small>연결은 Pi에서 확인하세요.</small>
-            )}
+            <Row title="서버 도구 점검" hint={checks[item.name] || (item.probe ? '인증 없는 로컬 HTTP 엔드포인트만 조회합니다.' : '연결은 Pi에서 직접 확인하세요.')}>
+              {item.probe ? (
+                <button className="btn-sm" disabled={busy || !local} onClick={() => check(item)}>
+                  연결 확인
+                </button>
+              ) : (
+                <span className="settings-meta-badge">Pi 관리</span>
+              )}
+            </Row>
             {state.mode === 'pi' &&
               local &&
               Object.hasOwn(available, item.name) &&
               available[item.name].length > 0 &&
               (bots.length ? (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    void ask(item, e.currentTarget)
-                  }}
-                >
-                  <label>
-                    조회할 봇
-                    <select name="thread">
-                      {bots.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    읽기 전용 도구
-                    <select name="tool">
-                      {available[item.name].map((t) => (
-                        <option key={t.name}>{t.name}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    조회 인수 (JSON)
-                    <textarea name="args" defaultValue="{}" required maxLength={4096} />
-                  </label>
-                  <label>
-                    봇에게 보낼 요청
-                    <textarea name="prompt" required maxLength={4000} />
-                  </label>
-                  <button disabled={busy}>한 번 조회 요청</button>
-                </form>
+                <div className="settings-card-pad" data-settings-row="">
+                  <form
+                    className="mcp-ask-form"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      void ask(item, e.currentTarget)
+                    }}
+                  >
+                    <label>
+                      조회할 봇
+                      <select name="thread">
+                        {bots.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      읽기 전용 도구
+                      <select name="tool">
+                        {available[item.name].map((t) => (
+                          <option key={t.name}>{t.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      조회 인수 (JSON)
+                      <textarea name="args" rows={2} defaultValue="{}" required maxLength={4096} />
+                    </label>
+                    <label>
+                      봇에게 보낼 요청
+                      <textarea name="prompt" rows={2} required maxLength={4000} />
+                    </label>
+                    <div className="actions">
+                      <button className="btn-sm primary" disabled={busy}>
+                        한 번 조회 요청
+                      </button>
+                    </div>
+                  </form>
+                </div>
               ) : (
-                <p>이 프로젝트에 봇을 먼저 추가하세요.</p>
+                <div className="settings-card-pad">
+                  <small>이 프로젝트에 배정된 활성 봇을 먼저 추가하세요.</small>
+                </div>
               ))}
-          </details>
+          </Disclosure>
         )
       })}
-      {Object.entries(checks).map(([k, v]) => (
-        <p role="status" key={k}>
-          {k} · {v}
-        </p>
-      ))}
-      {items?.length === 0 && <p className="hint">.pi/mcp.json에 등록된 프로젝트 서버가 없습니다.</p>}
-      {note && <p role="alert">{note}</p>}
-      <button disabled={busy} onClick={load}>
-        목록 새로고침
-      </button>
-      <p className="hint">
-        새 서버는 해당 폴더에서 pi mcp add --local로 등록하세요. 호스트 Mac에서 프로젝트의 서버와 도구 노출을
-        변경할 수 있습니다. 현재 실행 중인 세션에는 반영되지 않습니다. 인증이 없는 로컬 HTTP 서버만
-        점검합니다. 직접 노출된 읽기 전용 도구는 연결 확인 후 Durable 봇에 한 번만 허용할 수 있습니다. 15분이
-        지나거나 호스트가 재시작되면 권한은 사라집니다.
-      </p>
-    </>
+      {items?.length === 0 && (
+        <Row
+          title="등록된 프로젝트 MCP 서버가 없습니다."
+          hint="프로젝트 폴더 터미널에서 로컬 MCP 서버를 추가할 수 있습니다."
+        >
+          <CopyCommand command="pi mcp add --local" />
+        </Row>
+      )}
+      {note && (
+        <div className="settings-card-pad">
+          <p role="alert" className="error-text">
+            {note}
+          </p>
+        </div>
+      )}
+    </Group>
   )
 }
+
 export function Integrations() {
   const { state } = useOrbit()
   const { data, busy, problem, reload } = usePi()
   return (
     <>
-      <section>
-        <div className="subhead">
-          <h2>Pi 스킬과 프롬프트</h2>
-          <button disabled={state.mode !== 'pi' || busy} onClick={reload}>
+      <Group
+        title="Pi 스킬과 프롬프트"
+        description={
+          state.mode !== 'pi'
+            ? '로컬 Pi 모드에 연결하면 설치된 스킬과 슬래시 명령을 조회합니다.'
+            : '대화 입력창에서 / 로 바로 실행할 수 있는 스킬과 프롬프트 목록입니다.'
+        }
+        action={
+          <button className="btn-sm" disabled={state.mode !== 'pi' || busy} onClick={reload}>
+            <RefreshCw className={busy ? 'spin' : ''} />
             새로고침
           </button>
-        </div>
+        }
+      >
         {state.mode !== 'pi' ? (
-          <p className="hint">Pi 모드에서 설치된 스킬을 확인할 수 있습니다.</p>
+          <div className="settings-card-pad">
+            <small>현재 미리보기 또는 관리 전용 모드입니다.</small>
+          </div>
         ) : problem ? (
-          <p role="alert">Pi 스킬을 읽지 못했습니다.</p>
+          <div className="settings-card-pad">
+            <p role="alert" className="error-text">
+              Pi 스킬 목록을 읽지 못했습니다.
+            </p>
+          </div>
         ) : !data ? (
-          <small>확인 중…</small>
+          <div className="settings-card-pad">
+            <small>불러오는 중…</small>
+          </div>
         ) : data.commands.length ? (
           data.commands.map((command) => (
             <Row key={command.name} title={'/' + command.name} hint={command.description}>
-              <span>{command.source}</span>
+              <span className="settings-meta-badge">{command.source}</span>
             </Row>
           ))
         ) : (
-          <small>불러온 명령이 없습니다.</small>
+          <div className="settings-card-pad">
+            <small>불러온 스킬 명령이 없습니다.</small>
+          </div>
         )}
-      </section>
-      <section>
-        <h2>프로젝트 MCP</h2>
-        <SelectProject>{(project) => <Inventory id={project.id} />}</SelectProject>
-      </section>
+      </Group>
+
+      <SelectProject>{(project) => <Inventory id={project.id} />}</SelectProject>
     </>
   )
 }

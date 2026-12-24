@@ -13,6 +13,7 @@ function Bots({ title, all, now }: SectionProps) {
   return (
     <Pane
       title={title}
+      count={bots.length}
       focus={Number(query !== null)}
       buttons={
         <>

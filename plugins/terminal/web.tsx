@@ -6,10 +6,10 @@ export default {
   panel: {
     terminal: {
       icon: SquareTerminal,
-      render: ({ thread }) =>
+      render: ({ thread, close }) =>
         thread && (
           <Suspense fallback={null}>
-            <Console id={thread.id} />
+            <Console id={thread.id} close={close} />
           </Suspense>
         ),
     },

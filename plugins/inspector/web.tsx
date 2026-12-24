@@ -1,5 +1,5 @@
 import { Team } from '../bots/team.tsx'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ChevronRight,
   ChevronLeft,
@@ -22,10 +22,12 @@ import { ProjectMark } from '../../web/marks.tsx'
 import { ThreadTools } from '../threads/chat.tsx'
 import { CopyText } from '../../web/reply.tsx'
 import { Phase } from '../activity/operations.tsx'
+import { takeFile } from '../../web/links.tsx'
 import type { WebFacet, Target } from '../../web/host.ts'
+
 function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () => void }) {
   const { state, edit, go, busy, execute } = useOrbit()
-  const jobs = state.automations.filter((a) => a.thread === thread?.id)
+  const jobs = state.automations.filter((a) => a.thread === thread?.id && !a.archived)
   const rules = layers(state, project)
   const peers = project
     ? state.threads.filter((t) => t.project === project.id && !t.archived && t.id !== thread?.id)
@@ -115,7 +117,7 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
       {thread?.kind === 'room' && <RoomInfo room={thread} />}
       <section>
         <h3>
-          작업 범위
+          <span>작업 범위</span>
           {project && onOpenFiles && (
             <button className="plain inline-link" onClick={onOpenFiles}>
               파일 보기
@@ -149,7 +151,9 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
       {thread?.kind === 'staff' && !thread.archived && jobs.length > 0 && (
         <section>
           <h3>
-            자동화 <span className="count-pill">{jobs.length}</span>
+            <span>
+              자동화 <span className="count-pill">{jobs.length}</span>
+            </span>
             <Icon label="자동화 추가" onClick={() => edit({ kind: 'automation', thread: thread.id })}>
               <Plus />
             </Icon>
@@ -170,7 +174,9 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
       {project && (
         <section>
           <h3>
-            같은 프로젝트 대화 {peers.length > 0 && <span className="count-pill">{peers.length}</span>}
+            <span>
+              같은 프로젝트 대화 {peers.length > 0 && <span className="count-pill">{peers.length}</span>}
+            </span>
             <Icon label="새 프로젝트 대화" onClick={() => edit({ kind: 'session', project: project.id })}>
               <Plus />
             </Icon>
@@ -193,7 +199,9 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
       )}
       <section>
         <h3>
-          적용 지침 {rules.length > 0 && <span className="count-pill">{rules.length}</span>}
+          <span>
+            적용 지침 {rules.length > 0 && <span className="count-pill">{rules.length}</span>}
+          </span>
           <Icon
             label="지침 설정"
             onClick={() => (project ? edit({ kind: 'project', project }) : go('settings', 'rules'))}
@@ -224,6 +232,7 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
     </div>
   )
 }
+
 function Activity({ thread, project }: Target) {
   const { state, edit, earlier } = useOrbit()
   const ids = new Set(
@@ -232,8 +241,12 @@ function Activity({ thread, project }: Target) {
   const runs = state.runs.filter((r) => ids.has(r.thread)).reverse()
   return (
     <div className="detail-pane activity">
+      <div className="panel-subbar">
+        <span>최근 작업</span>
+        {runs.length > 0 && <span className="count-pill">{runs.length}</span>}
+      </div>
       {runs.map((r) => (
-        <button className="plain" key={r.id} onClick={() => edit({ kind: 'run', id: r.id })}>
+        <button className="plain activity-card" key={r.id} onClick={() => edit({ kind: 'run', id: r.id })}>
           <span>
             <Phase run={r} />
             <Time at={r.created} />
@@ -244,21 +257,28 @@ function Activity({ thread, project }: Target) {
       {!runs.length && (
         <div className="panel-empty">
           <History />
-          <p>이곳에서 시작한 작업을 표시합니다.</p>
+          <p>이곳에서 시작한 작업 내역이 표시됩니다.</p>
         </div>
       )}
-      {state.earlier && <button onClick={earlier}>이전 기록 더 보기</button>}
+      {state.earlier && (
+        <button className="activity-more" onClick={earlier}>
+          이전 기록 더 보기
+        </button>
+      )}
     </div>
   )
 }
-import { takeFile } from '../../web/links.tsx'
+
 function Files({ project }: { project: Project }) {
   const [path, set] = useState<string[]>([])
   const [list, load] = useState<FileListView>()
   const [rev, reload] = useState(0)
   const [error, fail] = useState(false)
   const [filter, setFilter] = useState('')
+  const [showFilter, setShowFilter] = useState(false)
   const [wanted, selectFile] = useState('')
+  const filterRef = useRef<HTMLInputElement>(null)
+
   useEffect(() => {
     const open = () => {
       const file = takeFile(project.id)
@@ -271,11 +291,17 @@ function Files({ project }: { project: Project }) {
     window.addEventListener('orbit-file', open)
     return () => window.removeEventListener('orbit-file', open)
   }, [project.id])
+
   useEffect(() => {
     const abort = new AbortController()
     load(undefined)
     fail(false)
-    setFilter(wanted)
+    if (wanted) {
+      setFilter(wanted)
+      setShowFilter(true)
+    } else {
+      setFilter('')
+    }
     selectFile('')
     const query = new URLSearchParams({ id: project.id, path: path.join('/') })
     void fetch('/api/folder?' + query, { headers: { 'X-Orbit-Client': '1' }, signal: abort.signal })
@@ -289,11 +315,14 @@ function Files({ project }: { project: Project }) {
       })
     return () => abort.abort()
   }, [project.id, path, rev])
+
   const q = filter.trim().toLowerCase()
   const entries = q ? list?.entries.filter((e) => e.name.toLowerCase().includes(q)) : list?.entries
+  const filterVisible = showFilter || !!filter || (list?.entries.length ?? 0) > 12
+
   return (
     <div className="folder-panel">
-      <header>
+      <header className="folder-toolbar">
         <Icon label="상위 폴더" disabled={!path.length} onClick={() => set(path.slice(0, -1))}>
           <ChevronLeft />
         </Icon>
@@ -320,37 +349,63 @@ function Files({ project }: { project: Project }) {
             </span>
           ))}
         </nav>
+        <Icon
+          label="파일 필터"
+          aria-pressed={showFilter || !!filter}
+          onClick={() => {
+            const next = !showFilter
+            setShowFilter(next)
+            if (!next) setFilter('')
+            else requestAnimationFrame(() => filterRef.current?.focus())
+          }}
+        >
+          <Search />
+        </Icon>
         <Icon label="폴더 새로고침" onClick={() => reload((v) => v + 1)}>
           <RefreshCw />
         </Icon>
       </header>
-      {list && (filter || list.entries.length > 8) && (
+      {list && filterVisible && (
         <div className="folder-search">
           <Search aria-hidden />
           <input
+            ref={filterRef}
             type="search"
             aria-label="파일 이름 필터"
-            placeholder="파일 필터…"
+            placeholder="현재 폴더에서 필터…"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setFilter('')
+                setShowFilter(false)
+              }
+            }}
           />
         </div>
       )}
-      <div>
+      <div className="folder-entries">
         {entries?.map((item) =>
           item.folder ? (
-            <button className="plain file-entry" key={item.name} onClick={() => set([...path, item.name])}>
+            <button
+              type="button"
+              className="plain file-entry is-folder"
+              key={item.name}
+              onClick={() => set([...path, item.name])}
+            >
               <Folder />
               <span className="truncate">{item.name}</span>
-              <ChevronRight />
+              <ChevronRight className="folder-chevron" />
             </button>
           ) : (
-            <div className="file-entry" key={item.name}>
+            <div className="file-entry is-file" key={item.name}>
               <File />
               <span title={item.name} className="truncate">
                 {item.name}
               </span>
-              <CopyText text={[...path, item.name].join('/')} label="상대 경로 복사" />
+              <span className="file-copy">
+                <CopyText text={[...path, item.name].join('/')} label="상대 경로 복사" />
+              </span>
             </div>
           ),
         )}
@@ -361,7 +416,7 @@ function Files({ project }: { project: Project }) {
           </div>
         ) : !list ? (
           <div className="panel-empty">
-            <p>불러오는 중…</p>
+            <p>폴더를 불러오는 중…</p>
           </div>
         ) : !entries?.length ? (
           <div className="panel-empty">
@@ -369,10 +424,13 @@ function Files({ project }: { project: Project }) {
             <p>{q ? '일치하는 파일이 없습니다.' : '표시할 파일이 없습니다.'}</p>
           </div>
         ) : (
-          list.truncated && <p className="folder-note">처음 500개만 표시합니다.</p>
+          list.truncated && <p className="folder-note">처음 500개 항목만 표시합니다.</p>
         )}
       </div>
-      <small>숨김·링크 제외 · 상대 경로 복사</small>
+      <footer className="folder-footer">
+        <span>{list ? `${entries?.length ?? 0}개 항목` : '탐색기'}</span>
+        <span>숨김·링크 제외</span>
+      </footer>
     </div>
   )
 }
