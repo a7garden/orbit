@@ -28,6 +28,7 @@ class Space {
   #attachments = 0
   #size = { width: 900, height: 750 }
   #manualOnly = true
+  #manual = false
   // A pending command must not follow a tab switch, navigation or reconnection.
   #revision = 0
   #serial = Promise.resolve()
@@ -84,7 +85,7 @@ class Space {
       pages.map(async (p) => ({ url: p.url(), title: await p.title().catch(() => '') })),
     )
     if (ws.readyState === WebSocket.OPEN && ws === this.#socket && this.#page === pages[current]) {
-      ws.send(JSON.stringify({ tabs, current, info } satisfies BrowserState))
+      ws.send(JSON.stringify({ tabs, current, info, manual: this.#manual } satisfies BrowserState))
     }
   }
   async #switch(page: Page) {
@@ -191,6 +192,12 @@ class Space {
           return
         }
         const event = browserInput.parse(JSON.parse(message))
+        if (event.action === 'manual') {
+          this.#manual = event.enabled
+          this.#revision++
+          void this.#state()
+          return
+        }
         this.#queue(async () => {
           if (this.#socket === ws) await this.#input(event)
         })
@@ -277,6 +284,7 @@ class Space {
     return (
       this.#socket?.readyState === WebSocket.OPEN &&
       !this.#manualOnly &&
+      !this.#manual &&
       !this.#page.isClosed() &&
       (this.#page.url() === 'about:blank' || this.canControl)
     )
@@ -284,6 +292,7 @@ class Space {
   get canControl() {
     return (
       !this.#manualOnly &&
+      !this.#manual &&
       this.#socket?.readyState === WebSocket.OPEN &&
       !this.#page.isClosed() &&
       /^https?:\/\//i.test(this.#page.url()) &&
@@ -405,13 +414,51 @@ export class BrowserManager {
   #root: string
   #permit: (id: string, url: string) => boolean
   #cleaning = new Set<string>()
-  constructor(root: string, permit: (id: string, url: string) => boolean = () => true) {
+  #owners = new Map<string, string>()
+  #profile: (id: string) => import('../shared/browser.ts').ProfileName
+  #key(id: string) {
+    const profile = this.#profile(id)
+    return profile === 'private' ? id : 'shared-' + profile
+  }
+  async switchProfile(id: string, apply: () => void) {
+    if (this.#cleaning.has(id)) throw new InputError('브라우저 프로필을 변경 중입니다.')
+    this.#cleaning.add(id)
+    try {
+      const space = await this.#spaces.get(id)
+      if (space?.connected) throw new InputError('먼저 이 대화의 브라우저 탭을 닫으세요.')
+      await space?.close()
+      apply()
+    } finally {
+      this.#cleaning.delete(id)
+    }
+  }
+  constructor(
+    root: string,
+    permit: (id: string, url: string) => boolean = () => true,
+    profile: (id: string) => import('../shared/browser.ts').ProfileName = () => 'private',
+  ) {
+    this.#profile = profile
     this.#permit = permit
     this.#root = root
   }
   async #open(id: string) {
+    const key = this.#key(id)
+    const owner = this.#owners.get(key)
+    if (owner && owner !== id) {
+      const old = await this.#spaces.get(owner)
+      if (!old || old.connected || this.#cleaning.has(owner))
+        throw new InputError('다른 대화에서 사용 중인 프로필입니다.')
+      this.#cleaning.add(owner)
+      try {
+        await old.close()
+      } finally {
+        this.#cleaning.delete(owner)
+      }
+    }
+    if (this.#owners.has(key)) throw new InputError('이미 사용 중인 프로필입니다.')
+    this.#owners.set(key, id)
     const { chromium } = await import('playwright-core')
-    const context = await chromium.launchPersistentContext(join(this.#root, id), {
+    const context = await chromium.launchPersistentContext(join(this.#root, key), {
       channel: 'chrome',
       headless: true,
       acceptDownloads: false,
@@ -421,6 +468,7 @@ export class BrowserManager {
       chromiumSandbox: true,
     })
     context.on('close', () => {
+      if (this.#owners.get(key) === id) this.#owners.delete(key)
       this.#spaces.delete(id)
     })
     context.setDefaultTimeout(10000)
@@ -436,19 +484,25 @@ export class BrowserManager {
   async clear(id: string) {
     if (!/^[a-f0-9-]{36}$/.test(id) || this.#cleaning.has(id))
       throw new InputError('브라우저 프로필을 확인하세요.')
+    const key = this.#key(id)
+    if (this.#owners.has(key) && this.#owners.get(key) !== id)
+      throw new InputError('다른 대화에서 사용 중인 프로필입니다.')
+    if (this.#cleaning.has(key)) throw new InputError('프로필 정리 중입니다.')
+    this.#cleaning.add(key)
     this.#cleaning.add(id)
     try {
       const space = await this.#spaces.get(id)
       if (space?.connected) throw new InputError('먼저 이 대화의 브라우저 탭을 닫으세요.')
       await space?.close()
       if ((await lstat(this.#root).catch(() => null))?.isDirectory())
-        await rm(join(this.#root, id), { force: true, recursive: true })
+        await rm(join(this.#root, key), { force: true, recursive: true })
     } finally {
       this.#cleaning.delete(id)
+      this.#cleaning.delete(key)
     }
   }
   async attach(ws: WebSocket, id: string, manualOnly = false) {
-    if (this.#cleaning.has(id)) {
+    if (this.#cleaning.has(id) || this.#cleaning.has(this.#key(id))) {
       ws.close(1008)
       return
     }
@@ -458,6 +512,8 @@ export class BrowserManager {
       space.attach(ws, manualOnly)
       if (space.connected) this.#attached.dispatchEvent(new Event(id))
     } catch {
+      const key = this.#key(id)
+      if (this.#owners.get(key) === id) this.#owners.delete(key)
       this.#spaces.delete(id)
       ws.close(1011, 'launch')
     }

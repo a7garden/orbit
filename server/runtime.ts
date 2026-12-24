@@ -1,6 +1,8 @@
 import type { AccountUsage, PiCatalog, SessionUsage } from '../shared/pi.ts'
 
 export type TurnOptions = {
+  ask?: import('../shared/interaction.ts').Ask
+  confirmTools?: boolean
   images?: import('../shared/message-images.ts').MessageImage[]
   imageStart?: number
   thinking?: import('../shared/pi.ts').Thinking | null

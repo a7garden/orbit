@@ -180,6 +180,7 @@ export function ToolProgress({
 }) {
   const activity = saved ?? live
   const calls = activity?.calls
+  const tests = calls?.filter((c) => c.testRunner)
   const label = recovering
     ? '답변 다시 연결 중…'
     : live?.tool
@@ -202,6 +203,11 @@ export function ToolProgress({
           )}
         </>
       )}
+      {tests?.map((c) => (
+        <span key={c.sequence} className={c.state === 'error' ? 'tool-error' : 'tool-chip'}>
+          {c.testRunner} · {c.state === 'ended' ? '통과' : '실패'}
+        </span>
+      ))}
       {activity?.actions ? <span className="working-meta">도구 {activity.actions}회</span> : null}
       {activity?.errors ? <span className="tool-error">오류 {activity.errors}건</span> : null}
       {activity?.interrupted ? <span>중단 {activity.interrupted}건</span> : null}

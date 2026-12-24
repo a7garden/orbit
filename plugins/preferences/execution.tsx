@@ -5,6 +5,7 @@ import { Check, Choice, Group, NavRow, Row, Segmented, Toggle, useHost } from '.
 import { EngineFields } from '../../web/engines.tsx'
 import { useOrbit } from '../../web/ui.tsx'
 import { AgentPreferences, usePi } from '../../web/pi-controls.tsx'
+import { profileLabels } from '../../shared/browser.ts'
 import { PiAccounts } from './pi-accounts.tsx'
 import { active, codingTools, type CodingTool, type Thread } from '../../shared/model.ts'
 import {
@@ -163,6 +164,31 @@ export function Scope({ topic }: { topic: Topic }) {
             value={!!(parent?.approve || local?.approve)}
             change={(approve) => void save({ approve })}
           />
+          {!thread && (
+            <Toggle
+              title="실행 전후 파일 비교"
+              hint="Git 추적 텍스트 파일을 최대 400개·2 MiB까지 호스트 메모리에 보관합니다. 최근 8회 실행에서 다른 프로그램의 변경도 함께 보일 수 있습니다."
+              disabled={busy || location.hostname !== '127.0.0.1'}
+              value={!!local?.reviewFiles}
+              change={(reviewFiles) => void save({ reviewFiles })}
+            />
+          )}
+          {!thread && (
+            <Toggle
+              title="Claude Code·Codex 채팅에서 프로젝트 앱 사용"
+              hint="이 프로젝트에서 허용한 페이지 조회·편집 도구를 실행 중에만 MCP로 연결합니다."
+              disabled={busy}
+              value={!!local?.externalApps}
+              change={(externalApps) => void save({ externalApps })}
+            />
+          )}
+          <Toggle
+            title="도구를 실행할 때마다 확인"
+            hint="내장 Pi Durable의 코딩·페이지 도구를 한 번씩 허용합니다. 외장 CLI 채팅과 기존 SDK 세션은 이 설정에서 실행되지 않습니다."
+            disabled={busy || !!parent?.confirmTools}
+            value={!!(parent?.confirmTools || local?.confirmTools)}
+            change={(confirmTools) => void save({ confirmTools })}
+          />
           {(
             [
               ['native', '앱 제어 요청'],
@@ -276,19 +302,44 @@ export function Scope({ topic }: { topic: Topic }) {
 function ClearBrowser({ thread }: { thread: Thread }) {
   const [note, say] = useState('')
   const [busy, wait] = useState(false)
+  const profile = thread.browserProfile ?? 'private'
+  async function changeProfile(next: string) {
+    if (
+      next === profile ||
+      !(await askConfirm(
+        next === 'private'
+          ? '이 대화 전용 프로필로 돌아갈까요? 기존 로그인은 각 프로필에 남습니다.'
+          : '이 프로필을 선택한 다른 대화와 쿠키와 로그인을 공유합니다. 동시에 한 대화에서만 열 수 있습니다. 변경할까요?',
+      ))
+    )
+      return
+    wait(true)
+    try {
+      const response = await fetch('/api/browser/' + thread.id + '/profile/' + next, {
+        method: 'POST',
+        headers: { 'X-Orbit-Client': '1', 'X-Orbit-Confirm': thread.id },
+      })
+      say(response.ok ? '다음에 브라우저를 열 때 적용됩니다.' : (await response.json()).error)
+    } catch {
+      say('프로필 변경 여부를 확인하지 못했습니다.')
+    } finally {
+      wait(false)
+    }
+  }
   async function clear() {
     if (
-      !await askConfirm(
-        thread.name +
+      !(await askConfirm(
+        profileLabels[profile] +
+          (profile === 'private' ? '' : ' 공유 프로필 전체') +
           ' 브라우저의 쿠키, 로그인 상태, 사이트 데이터를 모두 지울까요? 이 작업은 되돌릴 수 없습니다.',
-      )
+      ))
     )
       return
     wait(true)
     try {
       const r = await fetch('/api/browser/' + thread.id + '/clear', {
         method: 'POST',
-        headers: { 'X-Orbit-Client': '1', 'X-Orbit-Confirm': thread.id },
+        headers: { 'X-Orbit-Client': '1', 'X-Orbit-Confirm': thread.id, 'X-Orbit-Profile': profile },
       })
       say(r.ok ? '브라우저 데이터를 지웠습니다.' : (await r.json()).error)
     } catch {
@@ -298,18 +349,30 @@ function ClearBrowser({ thread }: { thread: Thread }) {
     }
   }
   return (
-    <Row
-      title="이 대화의 브라우저 데이터"
-      hint={note || '이 대화의 브라우저 탭을 닫은 뒤 호스트에서 지울 수 있습니다. 개인 브라우저에는 영향을 주지 않습니다.'}
-    >
-      <button
-        className="btn-sm danger-btn"
+    <>
+      <Choice
+        title="브라우저 프로필"
+        options={Object.entries(profileLabels)}
         disabled={busy || location.hostname !== '127.0.0.1'}
-        onClick={clear}
+        value={profile}
+        change={changeProfile}
+      />
+      <Row
+        title={profileLabels[profile] + ' 브라우저 데이터'}
+        hint={
+          note ||
+          '이 대화의 브라우저 탭을 닫은 뒤 호스트에서 지울 수 있습니다. 개인 브라우저에는 영향을 주지 않습니다.'
+        }
       >
-        데이터 지우기
-      </button>
-    </Row>
+        <button
+          className="btn-sm danger-btn"
+          disabled={busy || location.hostname !== '127.0.0.1'}
+          onClick={clear}
+        >
+          데이터 지우기
+        </button>
+      </Row>
+    </>
   )
 }
 

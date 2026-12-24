@@ -26,7 +26,7 @@ export function attachPanels(
   const leases = new Map<string, TerminalLease>()
   const authority = '127.0.0.1:' + port
   server.on('upgrade', async (req, socket, head) => {
-    const parsed = /^\/api\/([a-z][a-z0-9-]*)\/([\da-f-]{36})(\?(?:shell|agent=([a-z]+)))?$/.exec(
+    const parsed = /^\/api\/([a-z][a-z0-9-]*)\/([\da-f-]{36})(\?(?:shell|agent=([a-z]+)(&fork)?))?$/.exec(
       req.url ?? '',
     )
     if (
@@ -49,6 +49,12 @@ export function attachPanels(
     try {
       const target = db.target(id)
       manualOnly = target.kind === 'room'
+      if (
+        parsed[1] === 'browser' &&
+        db.browserProfile(id) !== 'private' &&
+        !allowOrigin(authority, req.headers, undefined, true)
+      )
+        return void socket.destroy()
       if (parsed[3]) {
         const policy = db.effective(target)
         const requestedEngine = parsed[4]
@@ -82,6 +88,14 @@ export function attachPanels(
           }
         }
         shellFolder = target.project ? db.workdir(target, homedir()) : homedir()
+        if (parsed[5]) {
+          const session = target.project && requestedEngine && db.cliSession(id, requestedEngine, shellFolder)
+          if (!session || !agentArgv) return void socket.destroy()
+          agentArgv = [
+            ...agentArgv,
+            ...(requestedEngine === 'claude' ? ['--resume', session, '--fork-session'] : ['fork', session]),
+          ]
+        }
       }
       if (target.archived) {
         socket.destroy()

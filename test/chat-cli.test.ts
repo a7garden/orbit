@@ -135,6 +135,45 @@ port1.onmessage = () => port2.close()
   },
 )
 
+test('Codex resumes only verified sessions without duplicating prior prompts and drops a mismatched identity', async (t) => {
+  const { engine, db, thread, send, bin } = fixture(t)
+  db.execute({ type: 'preferences.thread', id: thread, patch: { engine: 'codex' } })
+  const id = randomUUID(),
+    other = randomUUID()
+  writeFileSync(
+    join(bin, 'codex'),
+    `#!${process.execPath}
+  let prompt=''
+  process.stdin.on('data',c=>prompt+=c)
+  process.stdin.on('end',()=>{
+    const emit=value=>console.log(JSON.stringify(value))
+    const argv=process.argv.slice(2)
+    emit({type:'thread.started',thread_id:prompt.endsWith('mismatch')?'${other}':'${id}'})
+    emit({type:'item.completed',item:{type:'command_execution',command:'npm test -- sample',exit_code:0,id:'test'}})
+    emit({type:'item.completed',item:{type:'agent_message',text:JSON.stringify({argv,duplicate:prompt.includes('사용자: first')})}})
+    emit({type:'turn.completed'})
+  })`,
+    { mode: 0o700 },
+  )
+  const turn = async (prompt: string) => {
+    const run = send(prompt)
+    engine.tick()
+    await engine.settle()
+    return db.run(run)
+  }
+  const first = await turn('first')
+  assert.equal(first.phase, 'done', first.result ?? '')
+  assert.equal(first.activity?.calls[0]?.testRunner, 'npm test')
+  assert.ok(!JSON.parse(first.result!).argv.includes('--ephemeral'))
+  const resumed = JSON.parse((await turn('second')).result!)
+  assert.deepEqual(resumed.argv.slice(-3), ['resume', id, '-'])
+  assert.equal(resumed.duplicate, false)
+  assert.equal((await turn('mismatch')).phase, 'failed')
+  const next = JSON.parse((await turn('continue')).result!)
+  assert.ok(!next.argv.includes('resume'))
+  assert.equal(next.duplicate, true)
+})
+
 test('CLI receives stdin, bounded history and no Pi session; restrictions fail closed', async (t) => {
   const { engine, db, thread, send } = fixture(t)
   const first = send('--flag $(echo nope)')

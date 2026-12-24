@@ -12,7 +12,9 @@ import { forThread } from '../../shared/preferences.ts'
 import { RoomEmpty, RoomHeader, useRecipients } from '../../web/rooms.tsx'
 import { useComposer } from '../../web/pi-controls.tsx'
 import { OfferCard } from '../bots/team.tsx'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { TurnReview } from './review.tsx'
+import { QuestionPrompt } from './question.tsx'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -34,7 +36,7 @@ import { ToolProgress } from '../../web/reply.tsx'
 import { AppAnswer } from '../records/preview.tsx'
 import { Phase } from '../activity/operations.tsx'
 
-// Drafts never leave this window.
+import { persistDraft, restoreDrafts } from './draft-store.ts'
 type Draft = {
   text: string
   photos: Photo[]
@@ -43,6 +45,19 @@ type Draft = {
   request: ReturnType<typeof crypto.randomUUID>
 }
 const drafts = new Map<string, Draft>()
+export const recoverDrafts = () => restoreDrafts(drafts)
+if (typeof window !== 'undefined')
+  window.addEventListener('orbit-terminal-text', (event) => {
+    const { id, selected } = (event as CustomEvent).detail
+    if (typeof id !== 'string' || typeof selected !== 'string' || !selected || selected.length > 24000) return
+    const prior = drafts.get(id)
+    const text = (prior?.text ? prior.text + '\n\n' : '') + '[터미널에서 선택한 내용]\n' + selected
+    const draft = { photos: [], files: [], nativeApp: null, ...prior, text, request: crypto.randomUUID() }
+    drafts.set(id, draft)
+    persistDraft(id, draft)
+    window.dispatchEvent(new Event('orbit-drafts'))
+    window.dispatchEvent(new CustomEvent('orbit-inserted', { detail: id }))
+  })
 const queuedDrafts = new Map<string, string>()
 export const hasDrafts = () => drafts.size > 0 || queuedDrafts.size > 0
 export function subscribeDrafts(notify: () => void) {
@@ -89,6 +104,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
     if (draft || files.length || nativeApp)
       drafts.set(t.id, { text: draft, files, photos, nativeApp, request: request.current })
     else drafts.delete(t.id)
+    persistDraft(t.id, drafts.get(t.id))
     window.dispatchEvent(new Event('orbit-drafts'))
   }, [t.id, draft, files, photos, nativeApp])
   const scroll = useRef<HTMLDivElement>(null)
@@ -294,6 +310,18 @@ export function Chat({ thread: t }: { thread: Thread }) {
     request.current = crypto.randomUUID()
     input.current?.focus()
   }
+  useEffect(() => {
+    const added = (event: Event) => {
+      if ((event as CustomEvent).detail !== t.id) return
+      const value = drafts.get(t.id)
+      if (!value) return
+      request.current = value.request
+      set(value.text)
+      setNotice('터미널 선택 내용을 추가했습니다. 보내기 전에 민감한 정보가 없는지 확인하세요.')
+    }
+    window.addEventListener('orbit-inserted', added)
+    return () => window.removeEventListener('orbit-inserted', added)
+  }, [t.id])
   const audience = useRecipients(t, draft, replace, disabled)
 
   useLayoutEffect(() => {
@@ -356,6 +384,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
     if (id) {
       if (drafts.get(t.id)?.request === sent) {
         drafts.delete(t.id)
+        persistDraft(t.id)
         window.dispatchEvent(new Event('orbit-drafts'))
       }
       if (request.current !== sent || !input.current?.isConnected) return
@@ -437,6 +466,29 @@ export function Chat({ thread: t }: { thread: Thread }) {
                       <>
                         <RunImages run={r} />
                         <p className="bubble copy">{r.prompt}</p>
+                        {!room &&
+                          !r.connector &&
+                          !r.native_app &&
+                          !r.isolated &&
+                          ['done', 'failed', 'uncertain', 'cancelled'].includes(r.phase) &&
+                          !disabled &&
+                          !draft &&
+                          !files.length &&
+                          !photos.length &&
+                          !nativeApp && (
+                            <button
+                              type="button"
+                              className="plain handoff"
+                              onClick={() => {
+                                replace(r.prompt)
+                                setNotice(
+                                  '이전 요청의 텍스트를 복사했습니다. 필요하면 이미지를 다시 첨부하세요. 보내면 새 요청으로 실행됩니다.',
+                                )
+                              }}
+                            >
+                              수정해서 다시 쓰기
+                            </button>
+                          )}
                       </>
                     )
                   )}
@@ -449,6 +501,32 @@ export function Chat({ thread: t }: { thread: Thread }) {
                         <Avatar thread={bot} />
                         <b>{r.speaker_name ?? t.name}</b>
                         <Time at={r.finished ?? r.created} />
+                        {t.project &&
+                          !room &&
+                          !t.archived &&
+                          r.phase === 'done' &&
+                          !r.automation &&
+                          !r.native_app &&
+                          !r.isolated &&
+                          !r.connector && (
+                            <button
+                              className="plain handoff"
+                              disabled={busy}
+                              title="여기까지의 최근 대화 텍스트를 새 대화에 전달합니다. 파일은 공유합니다."
+                              onClick={async () => {
+                                const project = t.project!
+                                const id = await execute({
+                                  type: 'project.session',
+                                  project,
+                                  fork: r.id,
+                                  name: '분기 · ' + t.name.slice(0, 40),
+                                })
+                                if (id) go('thread', id)
+                              }}
+                            >
+                              분기
+                            </button>
+                          )}
                         {r.phase === 'done' &&
                           !room &&
                           !t.archived &&
@@ -500,6 +578,9 @@ export function Chat({ thread: t }: { thread: Thread }) {
                                   }
                             }
                           />
+                          {state.reviews?.includes(r.id) && location.hostname === '127.0.0.1' && (
+                            <TurnReview id={r.id} />
+                          )}
                           {r.offers?.map((o) => (
                             <OfferCard key={o.id} offer={o} />
                           ))}
@@ -685,6 +766,11 @@ export function Chat({ thread: t }: { thread: Thread }) {
         </div>
       )}
       <div className="composer">
+        {state.questions
+          ?.filter((q) => q.thread === t.id)
+          .map((q) => (
+            <QuestionPrompt key={q.id} question={q} />
+          ))}
         {!!queued.length && (
           <section className="message-queue" aria-label="전송 대기 메시지">
             {queued.map((run) => (

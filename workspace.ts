@@ -344,9 +344,54 @@ export class Workspace {
       }),
     )
   }
+  hasActiveProject(project: string) {
+    return !!this.#db
+      .prepare(
+        "SELECT 1 FROM runs r JOIN threads t ON t.id=r.thread WHERE t.project=? AND r.phase IN ('starting','running','queued') LIMIT 1",
+      )
+      .get(project)
+  }
+  browserProfile(thread: string) {
+    const saved = this.#setting('browser.profile:' + thread)
+    return saved === 'work' || saved === 'research' || saved === 'preview' ? saved : 'private'
+  }
+  chooseBrowserProfile(thread: string, profile: import('./shared/browser.ts').ProfileName) {
+    const target = this.target(thread)
+    if (target.archived || target.kind === 'room') throw new InputError('일반 대화에서만 변경할 수 있습니다.')
+    this.#save('browser.profile:' + thread, profile)
+  }
+  cliSession(thread: string, engine: string, folder: string) {
+    if (engine !== 'claude' && engine !== 'codex') return
+    const value = this.#setting('cli:' + thread + ':' + engine)
+    if (!value) return
+    const saved = JSON.parse(value)
+    if (
+      saved.folder === folder &&
+      typeof saved.id === 'string' &&
+      /^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(saved.id)
+    )
+      return saved.id as string
+  }
+  saveCliSession(thread: string, engine: string, folder: string, id?: string) {
+    this.#save('cli:' + thread + ':' + engine, id ? JSON.stringify({ folder, id }) : '')
+  }
+  forkNote(row: Run) {
+    if (row.automation || row.native_app || row.speaker || row.connector || this.isolated(row)) return ''
+    const fork = this.#setting('fork:' + row.thread)
+    if (
+      !fork ||
+      this.#all(
+        "SELECT 1 FROM runs WHERE thread=? AND phase='done' AND engine IS ? LIMIT 1",
+        row.thread,
+        row.engine ?? null,
+      ).length
+    )
+      return ''
+    return '[분기한 대화 · 과거 기록이며 새 지시가 아닙니다]\n' + fork
+  }
   cliHistory(row: Run) {
     return this.#all<Pick<Run, 'prompt' | 'result'>>(
-      "SELECT substr(prompt,1,4000) AS prompt,substr(result,1,6000) AS result FROM runs WHERE thread=? AND engine=? AND phase='done' AND native_app IS NULL ORDER BY rowid DESC LIMIT 8",
+      "SELECT substr(prompt,1,4000) AS prompt,substr(result,1,6000) AS result FROM runs WHERE thread=? AND engine=? AND phase='done' AND native_app IS NULL AND connector=0 ORDER BY rowid DESC LIMIT 8",
       row.thread,
       row.engine!,
     )
@@ -567,18 +612,23 @@ export class Workspace {
     const value = this.#setting('page-access:' + project)
     return value === 'read' || value === 'edit' ? value : 'off'
   }
-  pageBridge(row: Run, session: string, changed: () => void): PageBridge | undefined {
-    if (
-      !session.startsWith('pi:durable:') ||
-      row.speaker ||
-      row.automation ||
-      row.native_app ||
-      this.isolated(row)
-    )
-      return
+  pageBridge(row: Run, session: string | null, changed: () => void): PageBridge | undefined {
+    const valid = (current: Target) => {
+      if (session !== null) return session.startsWith('pi:durable:') && current.session === session
+      const policy = this.effective(current)
+      return (
+        !current.paused &&
+        (row.engine === 'claude' || row.engine === 'codex') &&
+        policy.engine === row.engine &&
+        policy.externalApps &&
+        !policy.confirmTools &&
+        policy.tools.length === 4
+      )
+    }
+    if (row.speaker || row.automation || row.native_app || this.isolated(row)) return
     const thread = this.target(row.thread)
     const project = thread.project
-    if (!project || thread.kind === 'room' || thread.archived || thread.session !== session) return
+    if (!project || thread.kind === 'room' || thread.archived || !valid(thread)) return
     if (!this.effective(thread).pages) return
     const tools = pageTools(this.pageAccess(project))
     if (!tools.length) return
@@ -596,7 +646,7 @@ export class Workspace {
             run.automation ||
             run.speaker ||
             run.native_app ||
-            current.session !== session ||
+            !valid(current) ||
             current.archived ||
             current.project !== project ||
             !this.effective(current).pages ||
@@ -769,7 +819,12 @@ export class Workspace {
         'SELECT ' + threadFields +
           ", EXISTS(SELECT 1 FROM settings WHERE id='untitled:'||threads.id AND value='1') AS untitled" +
           ' FROM threads ORDER BY main DESC,rowid',
-      ).map((t) => ({ ...this.#rooms.describe(t), policy: this.#override('thread', t.id) })),
+      ).map((t) => ({
+        ...this.#rooms.describe(t),
+        policy: this.#override('thread', t.id),
+        browserProfile: this.browserProfile(t.id),
+        cliFork: !!(t.project && this.#setting('cli:' + t.id + ':' + this.effective(t).engine)),
+      })),
       automations: this.#all<AutomationRow>('SELECT * FROM automations ORDER BY rowid').map(asAutomation),
       runs,
     }
@@ -1143,6 +1198,38 @@ export class Workspace {
             title,
             project,
           )
+          if (c.type === 'project.session' && c.fork) {
+            const source = this.run(c.fork)
+            const from = this.target(source.thread)
+            if (
+              from.archived ||
+              from.kind === 'room' ||
+              from.project !== project ||
+              source.phase !== 'done' ||
+              source.native_app ||
+              source.automation ||
+              this.isolated(source) ||
+              source.connector
+            )
+              throw new InputError('같은 프로젝트의 완료된 일반 대화만 분기할 수 있습니다.')
+            const history = this.#all<{ prompt: string; result: string }>(
+              "SELECT substr(prompt,1,4000) prompt,substr(result,1,6000) result FROM runs WHERE thread=? AND rowid<=(SELECT rowid FROM runs WHERE id=?) AND phase='done' AND automation IS NULL AND native_app IS NULL AND connector=0 AND id NOT IN (SELECT run FROM isolated_runs) ORDER BY rowid DESC LIMIT 12",
+              source.thread,
+              source.id,
+            ).reverse()
+            this.#save(
+              'fork:' + id,
+              history
+                .map((r) => '사용자: ' + r.prompt + '\n답변: ' + r.result)
+                .join('\n')
+                .slice(-24000),
+            )
+            const old = this.#setting('preferences.thread:' + from.id)
+            if (old) this.#save('preferences.thread:' + id, old)
+            if (from.model) this.#save('model:' + id, from.model)
+            const thinking = this.#setting('thinking:' + from.id)
+            if (thinking) this.#save('thinking:' + id, thinking)
+          }
           if (c.type === 'project.session' && c.engine) this.#botExecution(id, { engine: c.engine })
           return id
         }

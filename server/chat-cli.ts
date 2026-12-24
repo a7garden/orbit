@@ -81,6 +81,26 @@ export const cliArgs: Record<Cli, string[]> = {
   opencode: ['run', 'Respond to the request on stdin.'],
   cursor: ['--print', '--output-format', 'text'],
 }
+export type NativeTurn = { resume?: string; session?: string; mcp?: string[]; secret?: string }
+export function nativeArgs(id: Cli, turn?: NativeTurn) {
+  const defaults = cliArgs[id]
+  if (!turn) return defaults
+  const extra = turn.mcp ?? []
+  if (id === 'claude')
+    return [
+      ...defaults.filter((x) => x !== '--no-session-persistence'),
+      ...extra,
+      ...(turn.resume ? ['--resume', turn.resume] : []),
+    ]
+  if (id === 'codex')
+    return [
+      ...defaults.slice(0, -1).filter((x) => x !== '--ephemeral'),
+      ...extra,
+      ...(turn.resume ? ['resume', turn.resume] : []),
+      '-',
+    ]
+  return defaults
+}
 export function launchChat(
   id: Cli,
   folder: string,
@@ -88,6 +108,7 @@ export function launchChat(
   signal: AbortSignal,
   progress: (delta: string, replace?: boolean) => void,
   tool: (event: ToolEvent) => void,
+  turn?: NativeTurn,
 ) {
   const program = executable(id)
   if (!program) throw new InputError(engineNames[id] + ' 실행 파일을 찾지 못했습니다.')
@@ -98,9 +119,9 @@ export function launchChat(
     ),
   )
   const [command, ...prefix] = program
-  const child = spawn(command, [...prefix, ...cliArgs[id]], {
+  const child = spawn(command, [...prefix, ...nativeArgs(id, turn)], {
     cwd: folder,
-    env,
+    env: turn?.secret ? { ...env, ORBIT_TURN_KEY: turn.secret } : env,
     detached: process.platform !== 'win32',
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -108,15 +129,22 @@ export function launchChat(
   return new Promise<string>((resolve, reject) => {
     let size = 0,
       failed = false
+    const identify = (value: unknown) => {
+      if (!turn || typeof value !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value))
+        return
+      if ((turn.resume && turn.resume !== value) || (turn.session && turn.session !== value))
+        throw new InputError('CLI 세션이 바뀌었습니다. 작업 상태를 확인하세요.')
+      turn.session = value
+    }
     let diagnostic = ''
     child.stderr.on('data', (chunk: Buffer) => {
       diagnostic = (diagnostic + chunk.toString('utf8')).slice(-8192)
     })
     const stream =
       id === 'codex'
-        ? new CodexStream(progress, tool)
+        ? new CodexStream(progress, tool, identify)
         : id === 'claude'
-          ? new ClaudeStream(progress, tool)
+          ? new ClaudeStream(progress, tool, identify)
           : undefined
     let reason: InputError | undefined
     const invalidRecord = (error: unknown) =>

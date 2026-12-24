@@ -228,6 +228,7 @@ export const command = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('thread.pause'), id, paused: z.boolean() }),
   z.strictObject({
     type: z.literal('project.session'),
+    fork: id.optional(),
     name: name.optional(),
     project: name,
     engine: executionFields.engine,
@@ -266,6 +267,8 @@ export type Project = {
   packs: string[]
 }
 export type Thread = {
+  cliFork?: boolean
+  browserProfile?: import('./browser.ts').ProfileName
   policy?: Override
   main?: number
   model?: string | null
@@ -346,6 +349,7 @@ export type HostTools = {
 // An offset is relative to the last frame delivered on this connection, in UTF-16 units.
 export type ProgressFrame = Progress & { offset?: number }
 export type ToolActivity = {
+  testRunner?: string
   sequence: number
   name: string
   state: 'active' | 'ended' | 'error' | 'interrupted'
@@ -362,6 +366,8 @@ export type Progress = {
 }
 export type FileListView = { entries: { name: string; folder: boolean }[]; truncated: boolean }
 export type View = {
+  reviews?: string[]
+  questions?: import('./interaction.ts').PendingQuestion[]
   policy?: HostPolicy
   release?: { version: string; revision: string }
   autoContinue?: boolean

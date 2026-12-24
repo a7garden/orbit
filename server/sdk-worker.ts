@@ -58,7 +58,39 @@ async function run(job: Exclude<Job, { type: 'title' }>, preview: boolean, token
     noTools: restricted || job.type === 'catalog' || job.noTools ? 'all' : undefined,
   })
   try {
-    await session.bindExtensions({})
+    if (job.type === 'turn' && job.interactive && !restricted) {
+      const { askWorker } = await import('./worker-questions.ts')
+      const uiContext: ReturnType<typeof session.extensionRunner.getUIContext> = {
+        ...session.extensionRunner.getUIContext(),
+        confirm: async (title, detail, options) =>
+          (await askWorker(
+            token,
+            send,
+            { kind: 'confirm', title, detail },
+            options?.signal,
+            options?.timeout,
+          )) === 'yes',
+        select: async (title, choices, options) =>
+          (await askWorker(
+            token,
+            send,
+            { kind: 'select', title, choices },
+            options?.signal,
+            options?.timeout,
+          )) ?? undefined,
+        input: async (title, detail, options) =>
+          (await askWorker(
+            token,
+            send,
+            { kind: 'input', title, detail },
+            options?.signal,
+            options?.timeout,
+          )) ?? undefined,
+        editor: async (title, detail) =>
+          (await askWorker(token, send, { kind: 'editor', title, detail })) ?? undefined,
+      }
+      await session.bindExtensions({ uiContext })
+    } else await session.bindExtensions({})
     const preferred = (model: { provider: string; id: string }) =>
       session.settingsManager.getModelThinkingLevel(model.provider, model.id) ??
       session.settingsManager.getDefaultThinkingLevel() ??
@@ -139,7 +171,12 @@ async function run(job: Exclude<Job, { type: 'title' }>, preview: boolean, token
       if (event.type === 'tool_execution_start' || event.type === 'tool_execution_end')
         send({
           type: 'progress',
-          event: { type: event.type, toolName: event.toolName, toolCallId: event.toolCallId, isError: event.type === 'tool_execution_end' && event.isError },
+          event: {
+            type: event.type,
+            toolName: event.toolName,
+            toolCallId: event.toolCallId,
+            isError: event.type === 'tool_execution_end' && event.isError,
+          },
         })
       if (event.type === 'message_end' && event.message.role === 'assistant') {
         const m = event.message
@@ -230,9 +267,13 @@ process.on('message', async ({ job, preview, token }: { job?: Job; preview: bool
   const reusable = job.type === 'turn' && job.durable
   if (reusable) owner = job.id
   try {
-    const reply: Reply = job.type === 'title'
-      ? { type: 'title', value: await (await import('./title-model.ts')).generateTitle(job.model, job.prompt) }
-      : await run(job, preview, token)
+    const reply: Reply =
+      job.type === 'title'
+        ? {
+            type: 'title',
+            value: await (await import('./title-model.ts')).generateTitle(job.model, job.prompt),
+          }
+        : await run(job, preview, token)
     // All per-turn SDK and Harness resources have been released before signalling completion.
     if (reusable) {
       busy = false

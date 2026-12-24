@@ -39,11 +39,14 @@ export type Job =
       durable: boolean
       attempt: number
       recover: boolean
+      interactive?: boolean
       pageTools?: PageBridge['tools']
       connector?: boolean
       tools?: import('../shared/model.ts').CodingTool[]
     })
 export type Reply =
+  | { type: 'question'; task: string; question: import('../shared/interaction.ts').Question }
+  | { type: 'dismiss'; task: string }
   | { type: 'title'; value: string }
   | PageCall
   | { type: 'catalog'; value: PiCatalog }
@@ -186,13 +189,16 @@ export class LocalPi implements AgentRuntime {
       (durable ? this.#pool.take(session, scope) : undefined) ??
       this.#worker(folder, discussion || this.#options.preview ? dir : undefined)
     const token = randomUUID()
+    const { ask, ...serialized } = options ?? {}
+    const prompts = new Map<string, AbortController>()
     const job: Job = {
       type: 'turn',
+      interactive: !!ask && !discussion && !this.#options.preview,
       id,
       dir,
       requestId,
       text,
-      ...options,
+      ...serialized,
       selected,
       discussion,
       noTools: !!this.#options.noTools,
@@ -209,7 +215,8 @@ export class LocalPi implements AgentRuntime {
       ? idle
       : { ...idle, failure: 'Pi를 시작하지 못했습니다. 로그인과 세션 파일을 확인하세요.' }
     let force: NodeJS.Timeout | undefined
-    const startup = setTimeout(() => child.kill('SIGKILL'), 45000)
+    let ready = false
+    let startup = setTimeout(() => child.kill('SIGKILL'), 45000)
     const turn: Turn = {
       live,
       status: { state: 'working', answers: [] },
@@ -223,6 +230,28 @@ export class LocalPi implements AgentRuntime {
     this.#turns.set(session, turn)
     const receive = (reply: Reply & { token?: string }) => {
       if (reply.token !== token) return
+      if (reply.type === 'dismiss') {
+        prompts.get(reply.task)?.abort()
+        return
+      }
+      if (reply.type === 'question') {
+        // A startup extension can prompt before the worker reports ready.
+        if (job.interactive) clearTimeout(startup)
+        const controller = new AbortController()
+        prompts.set(reply.task, controller)
+        const result =
+          job.interactive && ask && !force ? ask(reply.question, controller.signal) : Promise.resolve(null)
+        void result
+          .catch(() => null)
+          .then((value) => {
+            if (prompts.delete(reply.task) && child.connected && !force) {
+              if (!ready && !prompts.size && job.interactive)
+                startup = setTimeout(() => child.kill('SIGKILL'), 45000)
+              child.send({ type: 'answer', token, task: reply.task, value })
+            }
+          })
+        return
+      }
       if (reply.type === 'page-tool') {
         const response: PageReply = { type: 'page-result', task: reply.task }
         if (reply.tool === 'orbit_mcp') {
@@ -260,6 +289,7 @@ export class LocalPi implements AgentRuntime {
         }
         if (child.connected) child.send({ ...response, token })
       } else if (reply.type === 'ready') {
+        ready = true
         clearTimeout(startup)
         // An interrupted submission must not be reported as a safely retryable error.
         final = idle
@@ -273,6 +303,8 @@ export class LocalPi implements AgentRuntime {
       }
     }
     const finish = () => {
+      for (const prompt of prompts.values()) prompt.abort()
+      prompts.clear()
       child.off('message', receive)
       child.off('close', finish)
       clearTimeout(startup)

@@ -17,6 +17,7 @@ export function address(value: string, engine: keyof typeof searchEngines) {
 }
 const position = { x: z.number().min(0).max(1), y: z.number().min(0).max(1) }
 export const browserInput = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('manual'), enabled: z.boolean() }),
   z.strictObject({
     action: z.literal('size'),
     width: z.int().min(300).max(1920),
@@ -62,11 +63,19 @@ export const browserInput = z.discriminatedUnion('action', [
 ])
 export type BrowserInput = z.infer<typeof browserInput>
 export type TabInfo = { title: string; url: string }
-export type BrowserState = { tabs: TabInfo[]; current: number; info?: string }
+export type BrowserState = { manual?: boolean; tabs: TabInfo[]; current: number; info?: string }
 const control = {
   role: z.enum(['button', 'link', 'tab', 'checkbox', 'radio']),
   name: z.string().min(1).max(256),
 }
+export const profileLabels = {
+  private: '이 대화 전용',
+  work: '업무용',
+  research: '조사용',
+  preview: '개발 미리보기',
+}
+export const profileName = z.enum(['private', 'work', 'research', 'preview'])
+export type ProfileName = z.infer<typeof profileName>
 export const agentInput = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('open'), url: z.url({ protocol: /^https?$/ }).max(3500) }),
   z.strictObject({ action: z.literal('inspect') }),
