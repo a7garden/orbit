@@ -1,3 +1,4 @@
+import { Dropdown } from './dropdown.tsx'
 import { useEffect, useRef, useState } from 'react'
 import {
   AppWindow,
@@ -108,7 +109,7 @@ export function Appearance() {
             <i />
             <i />
           </span>
-          <select
+          <Dropdown
             value={palettes[base]}
             onChange={(e) => {
               const value = e.target.value
@@ -120,7 +121,7 @@ export function Appearance() {
             <option value="default">기본</option>
             <option value="graphite">그래파이트</option>
             <option value="lagoon">라군</option>
-          </select>
+          </Dropdown>
         </label>
       ))}
     </div>

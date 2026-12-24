@@ -1,3 +1,4 @@
+import { Dropdown } from '../../web/dropdown.tsx'
 import { Studio, Changes } from './studio.tsx'
 import { getJSON } from '../../web/resource.ts'
 import { appProposal, type AppProposal } from './proposal.ts'
@@ -181,13 +182,13 @@ export function PackagePreview({
           {defs.length > 1 && (
             <label>
               미리보기 페이지
-              <select value={page} onChange={(e) => select(e.target.value)}>
+              <Dropdown value={page} onChange={(e) => select(e.target.value)}>
                 {defs.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name} · {d.id}
                   </option>
                 ))}
-              </select>
+              </Dropdown>
             </label>
           )}
           <Editor

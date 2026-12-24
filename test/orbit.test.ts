@@ -46,6 +46,7 @@ test('one permanent main: new database, legacy default adoption, manual bot pres
   let db = open()
   const id = db.ensureMain()
   assert.equal(db.ensureMain(), id)
+  assert.equal(db.target(id).name, '오빗')
   assert.throws(() => db.execute({ type: 'staff.archive', id, archived: true }), /메인/)
   db.execute({ type: 'staff.edit', id, name: 'Lead', role: 'Coordinate' })
   db.close()
@@ -59,6 +60,7 @@ test('one permanent main: new database, legacy default adoption, manual bot pres
     old.bind(existing, 'session')
     assert.equal(old.ensureMain() === existing, adopt)
     assert.equal(old.target(existing).session, 'session')
+    assert.equal(old.target(existing).name, adopt ? '오빗' : '업무 비서')
     assert.equal(old.view('pi').threads.filter((t) => t.main).length, 1)
     assert.ok(old.view('pi').threads[0].main)
     old.close()
@@ -383,4 +385,17 @@ test('Intelligence UI accepts only a fixed component catalog and bounded values'
   }
   for (const raw of ['<script>', '{}', '{"type":"html"}', 'x'.repeat(11000)])
     assert.equal(parseWidget(raw), undefined)
+})
+
+test('locale names only the default bot and never overwrites later edits', () => {
+  const db = new Workspace(':memory:')
+  try {
+    const main = db.ensureMain('en-US')
+    assert.equal(db.target(main).name, 'Orbit')
+    db.execute({ type: 'staff.edit', id: main, name: '업무 비서', role: legacyRole })
+    assert.equal(db.ensureMain('ko'), main)
+    assert.equal(db.target(main).name, '업무 비서')
+  } finally {
+    db.close()
+  }
 })

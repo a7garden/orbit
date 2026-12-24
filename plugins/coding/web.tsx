@@ -1,3 +1,4 @@
+import { Dropdown } from '../../web/dropdown.tsx'
 import type { WebFacet } from '../../web/host.ts'
 import { useState } from 'react'
 import { useOrbit } from '../../web/ui.tsx'
@@ -33,14 +34,14 @@ function PromptPage({ page }: { page: PageContent }) {
               go('thread', thread)
           }}
         >
-          <select aria-label="요청할 대화" value={thread} onChange={(e) => choose(e.target.value)} required>
+          <Dropdown aria-label="요청할 대화" value={thread} onChange={(e) => choose(e.target.value)} required>
             <option value="">대화 선택</option>
             {threads.map((t) => (
               <option value={t.id} key={t.id}>
                 {t.name}
               </option>
             ))}
-          </select>
+          </Dropdown>
           <input
             aria-label="추가 요청"
             placeholder="추가 요청 (선택)"

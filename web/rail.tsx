@@ -36,7 +36,6 @@ function rows(state: View) {
         signal: signals.get(t.id) ?? '',
         status,
         bucket,
-        done: !status && last?.phase === 'done',
       }
     })
 }

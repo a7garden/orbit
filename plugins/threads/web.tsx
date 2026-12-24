@@ -1,3 +1,4 @@
+import { Dropdown } from '../../web/dropdown.tsx'
 import type { WebFacet } from '../../web/host.ts'
 import { RailRow, type SectionProps, type Row } from '../../web/rail.tsx'
 import { Pane } from '../../web/pane.tsx'
@@ -6,12 +7,14 @@ import { useState, useRef, useEffect } from 'react'
 import { ChevronRight, Plus, SlidersHorizontal } from 'lucide-react'
 import { roomMembers } from '../../shared/rooms.ts'
 import type { Thread } from '../../shared/model.ts'
-import { useDevice } from '../../web/preferences.ts'
+import { useWindowTabs } from '../../web/workspace.tsx'
+import { sessionBucket } from '../../shared/sidebar.ts'
 import { Chat } from './chat.tsx'
 const filters = ['전체', '실행 중', '대기 중', '단체방', '세션']
 function ThreadPane({ title, all, now, focus }: SectionProps) {
-  const { state, edit, current, page } = useOrbit()
-  const projectsVisible = !useDevice().hidden['section:projects']
+  const { state, edit } = useOrbit()
+  const { tabs } = useWindowTabs()
+  const open = new Set(tabs)
   const [filter, choose] = useState('전체')
   const [query, set] = useState('')
   const [options, show] = useState(false)
@@ -41,20 +44,9 @@ function ThreadPane({ title, all, now, focus }: SectionProps) {
     )
   }
   const visible = all
-    .filter(({ t, last, bucket }) => {
-      // Project conversations already appear below their project; keep global search and filters complete.
-      if (
-        projectsVisible &&
-        t.kind === 'project' &&
-        t.project &&
-        filter === '전체' &&
-        !options &&
-        !q &&
-        !bucket
-      )
-        return false
-      if (!last && t.kind === 'staff' && !q && !bucket && !(page === 'thread' && current === t.id))
-        return false
+    .map((row) => ({ ...row, group: sessionBucket(open, row.t.id, row.last?.phase, row.bucket) }))
+    .filter(({ t, group, bucket }) => {
+      if (!group) return false
       return (
         (filter === '전체' ||
           bucket === filter ||
@@ -69,12 +61,9 @@ function ThreadPane({ title, all, now, focus }: SectionProps) {
         Number(b.status === '승인 대기') - Number(a.status === '승인 대기') ||
         (b.last?.created ?? 0) - (a.last?.created ?? 0),
     )
-  const done = visible.filter(
-    (r) => r.done && filter === '전체' && !q && !(page === 'thread' && current === r.t.id),
-  )
-  const finished = new Set(done)
+  const done = visible.filter((row) => row.group === 'done')
   const render = (row: Row) => <RailRow key={row.t.id} row={row} now={now} />
-  const activeRows = visible.filter((row) => !finished.has(row))
+  const activeRows = visible.filter((row) => row.group === 'active')
   return (
     <Pane
       title={title}
@@ -111,17 +100,17 @@ function ThreadPane({ title, all, now, focus }: SectionProps) {
             value={query}
             onChange={(e) => set(e.target.value)}
           />
-          <select aria-label="스레드 필터" value={filter} onChange={(e) => choose(e.target.value)}>
+          <Dropdown aria-label="스레드 필터" value={filter} onChange={(e) => choose(e.target.value)}>
             {filters.map((f) => (
               <option key={f}>{f}</option>
             ))}
-          </select>
+          </Dropdown>
         </div>
       )}
-      {visible.filter((row) => !finished.has(row)).map(render)}
+      {activeRows.map(render)}
       {!visible.length && (
         <p className="rail-empty">
-          {q || filter !== '전체' ? '일치하는 스레드가 없습니다.' : '새 세션을 열거나 봇에게 요청해 보세요.'}
+          {q || filter !== '전체' ? '일치하는 스레드가 없습니다.' : '열린 세션이 없습니다.'}
         </p>
       )}
       {!!done.length && (

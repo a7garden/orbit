@@ -1,3 +1,4 @@
+import { askConfirm } from '../../web/confirm.ts'
 import { useEffect, useRef, useState } from 'react'
 import { Copy, Power, Search } from 'lucide-react'
 import { SearchAddon } from '@xterm/addon-search'
@@ -81,12 +82,14 @@ export default function Console({ id, close }: { id: string; close?: () => void 
         const selected = term.getSelection()
         if (selected && document.activeElement === term.textarea) copy(selected)
       })
-    function mayPaste(value: string) {
-      return (
-        !options.pasteLines ||
-        !/[\r\n]/.test(value) ||
-        confirm('여러 줄을 터미널에 붙여넣을까요? 줄바꿈마다 메시지가 전송될 수 있습니다.')
+    const needsConfirmation = (value: string) => options.pasteLines && /[\r\n]/.test(value)
+    async function sendPaste(value: string) {
+      if (
+        needsConfirmation(value) &&
+        !(await askConfirm('여러 줄을 터미널에 붙여넣을까요? 줄바꿈마다 메시지가 전송될 수 있습니다.'))
       )
+        return
+      if (terminal.current === term && host.getClientRects().length) term.paste(value)
     }
     async function paste(e: MouseEvent) {
       if (!options.contextPaste) return
@@ -94,7 +97,7 @@ export default function Console({ id, close }: { id: string; close?: () => void 
       e.stopImmediatePropagation()
       try {
         const value = await navigator.clipboard.readText()
-        if (terminal.current === term && host.getClientRects().length && mayPaste(value)) term.paste(value)
+        await sendPaste(value)
       } catch {
         say('클립보드를 읽지 못했습니다. 붙여넣기 단축키를 사용하세요.')
       }
@@ -102,9 +105,10 @@ export default function Console({ id, close }: { id: string; close?: () => void 
     host.addEventListener('contextmenu', paste, true)
     function checkPaste(e: ClipboardEvent) {
       const value = e.clipboardData?.getData('text')
-      if (value && !mayPaste(value)) {
+      if (value && needsConfirmation(value)) {
         e.preventDefault()
         e.stopImmediatePropagation()
+        void sendPaste(value)
       }
     }
     host.addEventListener('paste', checkPaste, true)
@@ -195,7 +199,13 @@ export default function Console({ id, close }: { id: string; close?: () => void 
             }
           }}
         >
-          <input ref={field} autoFocus aria-label="터미널에서 찾기" placeholder="터미널 출력 검색…" maxLength={180} />
+          <input
+            ref={field}
+            autoFocus
+            aria-label="터미널에서 찾기"
+            placeholder="터미널 출력 검색…"
+            maxLength={180}
+          />
           <button type="button" onClick={() => find(true)}>
             이전
           </button>

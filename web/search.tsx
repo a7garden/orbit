@@ -1,3 +1,4 @@
+import { Dropdown } from './dropdown.tsx'
 import { useEffect, useState, useRef } from 'react'
 import { Search } from 'lucide-react'
 import type { Run } from '../shared/model.ts'
@@ -92,7 +93,7 @@ export function SearchMessages({ thread, initial }: { thread?: string; initial?:
           />
         </label>
         <div className="search-filters">
-          <select
+          <Dropdown
             aria-label="프로젝트 선택"
             value={project}
             onChange={(e) => {
@@ -104,8 +105,8 @@ export function SearchMessages({ thread, initial }: { thread?: string; initial?:
             {state.projects.map((p) => (
               <option key={p.id}>{p.id}</option>
             ))}
-          </select>
-          <select aria-label="대화 선택" value={owner} onChange={(e) => select(e.target.value)}>
+          </Dropdown>
+          <Dropdown aria-label="대화 선택" value={owner} onChange={(e) => select(e.target.value)}>
             <option value="">모든 대화</option>
             {state.threads
               .filter((t) => !project || t.project === project)
@@ -115,15 +116,15 @@ export function SearchMessages({ thread, initial }: { thread?: string; initial?:
                   {t.archived ? ' · 보관' : ''}
                 </option>
               ))}
-          </select>
-          <select aria-label="작업 상태" value={phase} onChange={(e) => filter(e.target.value)}>
+          </Dropdown>
+          <Dropdown aria-label="작업 상태" value={phase} onChange={(e) => filter(e.target.value)}>
             <option value="">모든 상태</option>
             {Object.entries(labels).map(([k, label]) => (
               <option key={k} value={k}>
                 {label}
               </option>
             ))}
-          </select>
+          </Dropdown>
           <label>
             시작일
             <input
@@ -212,13 +213,13 @@ export function Delegate({ run }: { run: Run }) {
         >
           <label>
             담당 봇
-            <select name="thread">
+            <Dropdown name="thread">
               {targets.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
                 </option>
               ))}
-            </select>
+            </Dropdown>
           </label>
           <label>
             전달할 내용

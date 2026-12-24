@@ -16,9 +16,9 @@
   flex: 1 1 170px;
   min-width: 0;
 }
-.page-create select,
+.page-create .orbit-picker,
 .page-create input,
-.work-board select {
+.work-board .orbit-picker {
   max-width: 100%;
 }
 .page-access {
@@ -80,7 +80,7 @@
 .studio .studio-row button {
   font-size: 13px;
 }
-.studio select {
+.studio .orbit-picker {
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -193,7 +193,7 @@
   height: 18px;
 }
 .record-editor input,
-.record-editor select,
+.record-editor .orbit-picker,
 .package-preview textarea {
   min-width: 0;
   width: 100%;
@@ -214,7 +214,7 @@
   margin: 0 auto 0 0;
 }
 .record-controls input,
-.record-controls select {
+.record-controls .orbit-picker {
   width: auto;
   max-width: 100%;
   min-height: 32px;
@@ -223,7 +223,7 @@
 .record-controls input {
   flex: 0 1 168px;
 }
-.record-controls select {
+.record-controls .orbit-picker {
   flex: 0 1 auto;
 }
 .record-group h3 {
@@ -355,7 +355,7 @@
   margin-top: 8px;
   justify-content: space-between;
 }
-.board-item select {
+.board-item .orbit-picker {
   font-size: 12px;
   min-width: 0;
   width: auto;

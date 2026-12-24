@@ -5,7 +5,7 @@
   flex-wrap: wrap;
   margin-block: 12px;
 }
-.operational .agent-actions select {
+.operational .agent-actions .orbit-picker {
   flex: 1;
   min-width: 100px;
 }
@@ -100,7 +100,7 @@
   margin-top: 8px;
 }
 .operational .event-form input,
-.operational .event-form select,
+.operational .event-form .orbit-picker,
 .operational .event-form textarea {
   max-width: 100%;
   min-width: 0;

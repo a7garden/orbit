@@ -1,3 +1,4 @@
+import { Dropdown } from '../../web/dropdown.tsx'
 import { matches } from './values.ts'
 import { useState } from 'react'
 import type { ThingItems } from '../../shared/thing.ts'
@@ -44,7 +45,7 @@ export function Collection({
           />
         )}
         {filterField && (
-          <select
+          <Dropdown
             aria-label={filterField.label + ' 필터'}
             value={filter}
             onChange={(e) => choose(e.target.value)}
@@ -55,7 +56,7 @@ export function Collection({
                 {display(v)}
               </option>
             ))}
-          </select>
+          </Dropdown>
         )}
       </div>
       {!count && (

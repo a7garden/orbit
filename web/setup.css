@@ -174,7 +174,7 @@
   font-weight: 550;
   min-width: 0;
 }
-.engine-fields select {
+.engine-fields .orbit-picker {
   width: 100%;
   min-width: 0;
 }

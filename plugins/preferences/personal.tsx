@@ -1,3 +1,4 @@
+import { askConfirm } from '../../web/confirm.ts'
 import { useState } from 'react'
 import { Plus, RotateCcw } from 'lucide-react'
 import { sections } from '../../shared/plugins.ts'
@@ -145,8 +146,8 @@ export function ChatOptions() {
           <Row key={t.name} title={'/내:' + t.name} hint={t.text}>
             <button
               className="btn-sm"
-              onClick={() => {
-                if (confirm('이 명령을 삭제할까요?'))
+              onClick={async () => {
+                if (await askConfirm('이 명령을 삭제할까요?'))
                   configure({ templates: d.templates.filter((_, j) => i !== j) })
               }}
             >

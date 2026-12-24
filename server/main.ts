@@ -8,7 +8,7 @@ import { execFile } from 'node:child_process'
 import { attachPanels } from './panels.ts'
 import { serve } from '@hono/node-server'
 import { DatabaseSync } from 'node:sqlite'
-import { mkdirSync, existsSync } from 'node:fs'
+import { mkdirSync, existsSync, readFileSync } from 'node:fs'
 import { Deployment } from './deployment.ts'
 import { homedir } from 'node:os'
 import { resolve, join } from 'node:path'
@@ -123,7 +123,11 @@ async function close(code: number) {
 const server = serve({ fetch: api.fetch, hostname: host, port }, async () => {
   try {
     if (demo) demo.seed(db)
-    db.ensureMain()
+    // Match the UI language, not the launch agent's fixed UTF-8 process locale.
+    const language = readFileSync(join(dist, 'index.html'), 'utf8').match(
+      /<html\b[^>]*\blang=["']([^"']+)/i,
+    )?.[1]
+    db.ensureMain(language)
     engine.start()
     storage.start(() => db.policy().backupDays)
     console.log('orbit · ' + engine.mode + ' · http://' + host + ':' + port)

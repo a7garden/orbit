@@ -84,7 +84,7 @@
   padding: 4px 0;
   margin-bottom: 10px;
 }
-.project-page .app-chooser select {
+.project-page .app-chooser .orbit-picker {
   min-width: 0;
   flex: 1 1 190px;
 }

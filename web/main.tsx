@@ -23,6 +23,7 @@ import './rooms.css'
 import './rail.css'
 import './preferences.css'
 import './controls.css'
+import './scrollbars.ts'
 import { ProviderUsage } from './provider-usage.tsx'
 import { RailLists } from './rail.tsx'
 
@@ -392,7 +393,7 @@ function App() {
 
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (route().page === 'setup') return
+      if (route().page === 'setup' || document.querySelector('dialog.orbit-confirm[open]')) return
       // The surface prompt is a modal window but not a sheet, so ask the document as well.
       if (document.querySelector('dialog[open]') && sheet?.kind !== 'switch') return
       if (!sheet && matches(e, 'sidebar') && page !== 'settings') {
@@ -670,28 +671,28 @@ function App() {
                 </button>
               </div>
             )}
-            <Sidebar
-              mode={mode}
-              selectList={selectList}
-              open={open}
-              compact={compact}
-              width={sidebarWidth}
-              resizing={resizingSidebar}
-              onResize={resizeSidebar}
-              onResizeState={setResizingSidebar}
-              toggle={() => toggleSidebar()}
-              focus={threadFocus}
-              connected={connected}
-            />
-            {open && compact && (
-              <button
-                type="button"
-                aria-label="사이드바 닫기"
-                className="veil"
-                onClick={() => toggleSidebar(false)}
-              />
-            )}
             <WorkspaceProvider key={state.mode} focusSurface={focusSurface}>
+              <Sidebar
+                mode={mode}
+                selectList={selectList}
+                open={open}
+                compact={compact}
+                width={sidebarWidth}
+                resizing={resizingSidebar}
+                onResize={resizeSidebar}
+                onResizeState={setResizingSidebar}
+                toggle={() => toggleSidebar()}
+                focus={threadFocus}
+                connected={connected}
+              />
+              {open && compact && (
+                <button
+                  type="button"
+                  aria-label="사이드바 닫기"
+                  className="veil"
+                  onClick={() => toggleSidebar(false)}
+                />
+              )}
               <Workbench
                 key={project ? 'workspace:' + project.id : page + '-' + current}
                 thread={thread}

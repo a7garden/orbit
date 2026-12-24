@@ -93,3 +93,31 @@ test('moves, focus, split, resizing and closing survive layout round trips', () 
   assert.deepEqual(restore(l, available, l.focus).tabs, ['project/A', 'thread/c'])
   assert.deepEqual(arrange(l, { type: 'reset' }), restore(null, available, l.focus))
 })
+
+test('bots, rooms and personal sessions have closable tabs without a project layout', () => {
+  const targets = windowTargets({
+    ...state,
+    threads: [
+      ...state.threads,
+      ...(['staff', 'room', 'project'] as const).map((kind) => ({
+        id: kind,
+        kind,
+        name: kind,
+        project: null,
+      })),
+    ] as View['threads'],
+  })
+  const bot = windowLayout([], targets, 'thread/staff', null)
+  assert.equal(bot.layout, undefined)
+  const room = windowLayout(bot.tabs, targets, 'thread/room', null)
+  const split = windowLayout(room.tabs, targets, 'project/A', null)
+  assert.deepEqual(split.layout?.tabs, ['project/A'])
+  const next = windowLayout(
+    split.tabs.filter((key) => key !== 'thread/staff'),
+    targets,
+    'thread/project',
+    null,
+  )
+  assert.deepEqual(next.tabs, ['thread/room', 'project/A', 'thread/project'])
+  assert.equal(targets.has('thread/staff'), true)
+})

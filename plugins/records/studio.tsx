@@ -1,3 +1,4 @@
+import { Dropdown } from '../../web/dropdown.tsx'
 import { useState } from 'react'
 import { useOrbit } from '../../web/ui.tsx'
 import { useResource } from '../../web/resource.ts'
@@ -85,12 +86,12 @@ function Permissions({ project, head }: { project: string; head: Head }) {
       </summary>
       <label>
         플러그인 접근
-        <select value={access} onChange={(e) => select(e.target.value as typeof access)}>
+        <Dropdown value={access} onChange={(e) => select(e.target.value as typeof access)}>
           <option value="inherit">프로젝트 기본값</option>
           <option value="off">차단</option>
           <option value="read">조회만</option>
           {head.agentEdit && <option value="edit">편집 범위 지정</option>}
-        </select>
+        </Dropdown>
       </label>
       <p className="hint">
         프로젝트 권한과 패키지가 모두 허용한 범위에서만 작동합니다.{' '}
@@ -181,14 +182,14 @@ function Releases({
       <Permissions project={project} head={head} />
       <label>
         검토할 버전
-        <select value={target} onChange={(e) => select(Number(e.target.value))}>
+        <Dropdown value={target} onChange={(e) => select(Number(e.target.value))}>
           {head.versions.map((v) => (
             <option value={v.version} key={v.version}>
               v{v.version}
               {v.version === head.version ? ' (현재)' : ''}
             </option>
           ))}
-        </select>
+        </Dropdown>
       </label>
       {preview?.failed && <p role="alert">버전을 불러오지 못했습니다.</p>}
       {value && prior?.data && (
@@ -284,24 +285,24 @@ export function Studio({
               <div className="studio-row">
                 <label>
                   모델을 사용할 대화
-                  <select value={target?.id} onChange={(e) => select(e.target.value)}>
+                  <Dropdown value={target?.id} onChange={(e) => select(e.target.value)}>
                     {candidates.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name}
                       </option>
                     ))}
-                  </select>
+                  </Dropdown>
                 </label>
                 <label>
                   초안 대상
-                  <select value={app} onChange={(e) => choose(e.target.value)}>
+                  <Dropdown value={app} onChange={(e) => choose(e.target.value)}>
                     <option value="">새 플러그인</option>
                     {list.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name} · v{p.version}
                       </option>
                     ))}
-                  </select>
+                  </Dropdown>
                 </label>
               </div>
               <label>
@@ -362,13 +363,13 @@ export function Studio({
             <>
               <label>
                 설치한 플러그인
-                <select value={current.id} onChange={(e) => manage(e.target.value)}>
+                <Dropdown value={current.id} onChange={(e) => manage(e.target.value)}>
                   {list.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} · {p.enabled ? '사용 중' : '중지됨'}
                     </option>
                   ))}
-                </select>
+                </Dropdown>
               </label>
               <Releases
                 key={current.revision}

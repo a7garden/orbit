@@ -1,3 +1,4 @@
+import { Dropdown } from './dropdown.tsx'
 import { engineNames, engines, type Override } from '../shared/preferences.ts'
 import { useOrbit } from './ui.tsx'
 export type Selection = Pick<Override, 'engine' | 'computer'>
@@ -21,7 +22,7 @@ export function EngineFields({
     <div className="engine-fields">
       <label>
         {bot ? '봇 엔진' : '기본 엔진'}
-        <select
+        <Dropdown
           disabled={busy}
           value={bot ? (value.engine ?? '') : engine}
           onChange={(e) => {
@@ -40,7 +41,7 @@ export function EngineFields({
               {!available(id) ? ' · 사용 불가' : ''}
             </option>
           ))}
-        </select>
+        </Dropdown>
       </label>
       <small>
         {engine === 'orbit'
@@ -49,7 +50,7 @@ export function EngineFields({
       </small>
       <label>
         Mac 앱 제어
-        <select
+        <Dropdown
           disabled={busy}
           value={bot ? (value.computer ?? '') : computer}
           onChange={(e) =>
@@ -64,7 +65,7 @@ export function EngineFields({
             에이전트 도구 · Geist{!geist(engine) ? ' · 스킬 미감지' : ''}
           </option>
           <option value="off">사용 안 함</option>
-        </select>
+        </Dropdown>
       </label>
       <small>
         {computer === 'off'

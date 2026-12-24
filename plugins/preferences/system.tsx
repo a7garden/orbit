@@ -1,3 +1,4 @@
+import { askConfirm } from '../../web/confirm.ts'
 import { useEffect, useState } from 'react'
 import { BarChart3, CheckCircle2, Copy, Check as CheckIcon, PanelTop, RefreshCw, Search, Sparkles } from 'lucide-react'
 import { useOrbit, Avatar } from '../../web/ui.tsx'
@@ -341,7 +342,7 @@ export function StoragePage() {
 
   async function prune(id: string) {
     if (
-      !confirm(
+      !await askConfirm(
         new Date(Number(id.split('-')[1])).toLocaleString('ko-KR') +
           ' 백업만 영구 삭제할까요? 복원할 수 없습니다.',
       )
@@ -376,7 +377,7 @@ export function StoragePage() {
   async function manage(action: 'backup' | 'restore' | 'export') {
     if (
       action === 'restore' &&
-      !confirm(
+      !await askConfirm(
         '선택한 백업을 새 폴더로 복원할까요? 현재 데이터는 그대로 유지하며 복원본의 자동화는 일시 정지됩니다.',
       )
     )
@@ -671,8 +672,8 @@ export function Archived() {
                 <button
                   className="btn-sm danger-btn"
                   disabled={busy}
-                  onClick={() => {
-                    if (confirm(page.name + ' 페이지와 모든 항목을 영구 삭제할까요? 되돌릴 수 없습니다.'))
+                  onClick={async () => {
+                    if (await askConfirm(page.name + ' 페이지와 모든 항목을 영구 삭제할까요? 되돌릴 수 없습니다.'))
                       void execute({ type: 'trash.purge', id: page.id, revision: page.revision })
                   }}
                 >
@@ -758,7 +759,7 @@ function InstalledPlugins({ project }: { project: Project }) {
               disabled={busy}
               onClick={async () => {
                 if (
-                  !confirm(
+                  !await askConfirm(
                     item.enabled
                       ? '이 플러그인을 중지할까요?'
                       : item.name +

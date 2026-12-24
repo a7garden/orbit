@@ -1,3 +1,5 @@
+import { Dropdown } from '../../web/dropdown.tsx'
+import { askConfirm } from '../../web/confirm.ts'
 import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { usePi } from '../../web/pi-controls.tsx'
@@ -40,7 +42,7 @@ function Inventory({ id }: { id: string }) {
   }, [id])
 
   async function check(item: Connector) {
-    if (!item.probe || !confirm(item.probe + '에 연결해 도구 이름만 확인할까요? 도구를 실행하지 않습니다.'))
+    if (!item.probe || !await askConfirm(item.probe + '에 연결해 도구 이름만 확인할까요? 도구를 실행하지 않습니다.'))
       return
     wait(true)
     try {
@@ -82,7 +84,7 @@ function Inventory({ id }: { id: string }) {
       return say('입력값은 JSON 객체여야 합니다.')
     }
     if (
-      !confirm(
+      !await askConfirm(
         bot.name +
           ' 봇에 ' +
           item.name +
@@ -115,7 +117,7 @@ function Inventory({ id }: { id: string }) {
   async function change(item: Connector, patch: object, description: string) {
     if (
       !item.revision ||
-      !confirm(
+      !await askConfirm(
         id +
           ' 프로젝트의 .pi/mcp.json에서 ' +
           item.name +
@@ -226,21 +228,21 @@ function Inventory({ id }: { id: string }) {
                   >
                     <label>
                       조회할 봇
-                      <select name="thread">
+                      <Dropdown name="thread">
                         {bots.map((b) => (
                           <option key={b.id} value={b.id}>
                             {b.name}
                           </option>
                         ))}
-                      </select>
+                      </Dropdown>
                     </label>
                     <label>
                       읽기 전용 도구
-                      <select name="tool">
+                      <Dropdown name="tool">
                         {available[item.name].map((t) => (
                           <option key={t.name}>{t.name}</option>
                         ))}
-                      </select>
+                      </Dropdown>
                     </label>
                     <label>
                       조회 인수 (JSON)

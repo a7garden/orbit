@@ -1,3 +1,4 @@
+import { Dropdown } from '../../web/dropdown.tsx'
 import { PackagePreview } from '../records/preview.tsx'
 import { webHost } from '../../web/host.ts'
 import { useEffect, useState } from 'react'
@@ -121,7 +122,7 @@ function CreatePage({ project }: { project: string }) {
         if (id) go('page', id)
       }}
     >
-      <select aria-label="앱 유형" value={kind} onChange={(e) => choose(e.target.value)}>
+      <Dropdown aria-label="앱 유형" value={kind} onChange={(e) => choose(e.target.value)}>
         {data.map((a) => (
           <optgroup key={a.id} label={a.name}>
             {a.actions.map((item) => (
@@ -131,7 +132,7 @@ function CreatePage({ project }: { project: string }) {
             ))}
           </optgroup>
         ))}
-      </select>
+      </Dropdown>
       <input
         aria-label="앱 페이지 이름"
         placeholder={selected?.name}
@@ -160,7 +161,7 @@ export function ProjectTools({ project }: { project: Project }) {
       <section>
         <h2>봇의 앱 접근 권한</h2>
         <p className="hint">이 프로젝트의 Orbit 대화와 봇이 앱 데이터를 어디까지 다룰지 정합니다.</p>
-        <select
+        <Dropdown
           className="page-access"
           aria-label="봇의 앱 접근 권한"
           value={project.pageAccess ?? 'off'}
@@ -176,7 +177,7 @@ export function ProjectTools({ project }: { project: Project }) {
           <option value="off">허용 안 함</option>
           <option value="read">조회만</option>
           <option value="edit">조회 및 편집</option>
-        </select>
+        </Dropdown>
         <p className="hint">
           조회를 허용하면 앱 데이터와 요청 내용이 모델에 전달될 수 있습니다. 편집을 허용하면 별도 승인 없이
           페이지를 만들고 허용된 항목을 바꿀 수 있습니다. 단체방과 자동화는 제외됩니다.

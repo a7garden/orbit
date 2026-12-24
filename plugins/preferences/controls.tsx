@@ -1,3 +1,4 @@
+import { Dropdown } from '../../web/dropdown.tsx'
 import { useState, type ReactNode } from 'react'
 import { Check as CheckIcon, ChevronRight, Copy } from 'lucide-react'
 import { useOrbit } from '../../web/ui.tsx'
@@ -136,13 +137,13 @@ export function Choice({
 }) {
   return (
     <Row title={title} hint={hint}>
-      <select aria-label={title} disabled={disabled} value={value} onChange={(e) => change(e.target.value)}>
+      <Dropdown aria-label={title} disabled={disabled} value={value} onChange={(e) => change(e.target.value)}>
         {options.map(([v, label]) => (
           <option key={String(v)} value={v}>
             {label}
           </option>
         ))}
-      </select>
+      </Dropdown>
     </Row>
   )
 }

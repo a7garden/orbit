@@ -116,7 +116,7 @@ function Surface({
 
 type Focus = (page: Destination['page'] | 'inbox', id?: string) => void
 function useWindowWorkspace(focusSurface: Focus) {
-  const { state, page, current, go } = useOrbit()
+  const { state, page, current, go, execute } = useOrbit()
   const here = page + '/' + current
   const targets = useMemo(() => windowTargets(state), [state])
   const project = targets.get(here)?.project
@@ -145,7 +145,7 @@ function useWindowWorkspace(focusSurface: Focus) {
       setOrder(moveTab(tabs, action.key, action.before))
       return
     }
-    if (action.type === 'open' && !available.has(action.key)) {
+    if (action.type === 'open' && (!layout || !available.has(action.key))) {
       const target = targets.get(action.key)
       if (target) go(target.page, target.id)
       return
@@ -153,8 +153,8 @@ function useWindowWorkspace(focusSurface: Focus) {
     if (action.type === 'close') {
       const kept = tabs.filter((k) => k !== action.key)
       setOrder(kept)
-      if (!available.has(action.key)) return
-      if (layout?.tabs.length === 1) {
+      if (!available.has(action.key) || (!layout && action.key !== here)) return
+      if (!layout || layout.tabs.length === 1) {
         const target = targets.get(kept[Math.min(tabs.indexOf(action.key), kept.length - 1)])
         if (target) focusSurface(target.page, target.id)
         else focusSurface('inbox')
@@ -170,10 +170,25 @@ function useWindowWorkspace(focusSurface: Focus) {
     save({ storage, value: { ...next, windowTabs: true } })
     if (next.focus !== here) focusSurface(to.page, to.id)
   }
-  return { tabs, targets, project, available, here, layout, change, width, measure }
+  async function newSession(thread: string, owner: string | null) {
+    const from = location.hash
+    const id = await execute(
+      owner ? { type: 'project.session', project: owner } : { type: 'session.add', project: null },
+    )
+    if (!id || from !== location.hash) return
+    // Replace only this window's tab, never the agent's stored session or running work.
+    setOrder((prev: unknown) =>
+      Array.isArray(prev) ? prev.map((k) => (k === 'thread/' + thread ? 'thread/' + id : k)) : prev,
+    )
+    focusSurface('thread', id)
+  }
+  return { tabs, targets, project, available, here, layout, change, width, measure, newSession }
 }
 
 const WorkspaceContext = createContext<ReturnType<typeof useWindowWorkspace> | null>(null)
+export function useWindowTabs() {
+  return useContext(WorkspaceContext)!
+}
 export function WorkspaceProvider({ children, focusSurface }: { children: ReactNode; focusSurface: Focus }) {
   const value = useWindowWorkspace(focusSurface)
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
@@ -260,7 +275,9 @@ export function WorkspaceTabs({ label }: { label: string }) {
   }
   return (
     <>
-      {!layout && <b className="window-label truncate">{conversation?.name ?? label}</b>}
+      {!layout && !targets.has(here) && (
+        <b className="window-label truncate">{conversation?.name ?? label}</b>
+      )}
       {!layout && conversation && (
         <Icon label="새 세션" onClick={() => edit({ kind: 'session' })}>
           <Plus />
@@ -315,7 +332,7 @@ export function WorkspaceTabs({ label }: { label: string }) {
                   <button
                     className="plain"
                     aria-current={k === here ? 'page' : undefined}
-                    title={t.page === 'project' ? t.label : t.project + ' / ' + t.label}
+                    title={t.page === 'project' || !t.project ? t.label : t.project + ' / ' + t.label}
                     onDoubleClick={() => {
                       const thread = t.page === 'thread' && state.threads.find((row) => row.id === t.id)
                       if (thread && thread.kind === 'project') edit({ kind: 'rename', thread })

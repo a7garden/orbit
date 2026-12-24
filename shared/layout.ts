@@ -33,8 +33,8 @@ export function windowTargets(state: View) {
   for (const p of state.pages ?? [])
     if (ids.has(p.project)) add({ page: 'page', id: p.id, label: p.name, project: p.project })
   for (const t of state.threads)
-    if (t.project && ids.has(t.project) && !t.archived)
-      add({ page: 'thread', id: t.id, label: t.name, project: t.project })
+    if (!t.archived && (!t.project || ids.has(t.project)))
+      add({ page: 'thread', id: t.id, label: t.name, project: t.project ?? '' })
   return targets
 }
 
@@ -49,7 +49,10 @@ export function windowLayout(
   const tabs = unique(raw, targets)
   const project = targets.get(here)?.project
   const local = new Map([...targets].filter(([, t]) => t.project === project))
-  if (!project) return { tabs, local, layout: undefined }
+  if (!project) {
+    if (local.has(here) && !tabs.includes(here)) tabs.push(here)
+    return { tabs, local, layout: undefined }
+  }
   const previous = restore(saved, local, here)
   const migrated =
     typeof saved === 'object' && saved !== null && 'windowTabs' in saved && saved.windowTabs === true

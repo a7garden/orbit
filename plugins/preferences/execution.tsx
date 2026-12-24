@@ -1,3 +1,4 @@
+import { askConfirm } from '../../web/confirm.ts'
 import { useState } from 'react'
 import { BarChart3, Clock3, RefreshCw } from 'lucide-react'
 import { Check, Choice, Group, NavRow, Row, Segmented, Toggle, useHost } from './controls.tsx'
@@ -256,7 +257,7 @@ function ClearBrowser({ thread }: { thread: Thread }) {
   const [busy, wait] = useState(false)
   async function clear() {
     if (
-      !confirm(
+      !await askConfirm(
         thread.name +
           ' 브라우저의 쿠키, 로그인 상태, 사이트 데이터를 모두 지울까요? 이 작업은 되돌릴 수 없습니다.',
       )

@@ -1,3 +1,4 @@
+import { Dropdown } from '../../web/dropdown.tsx'
 import type { WebFacet } from '../../web/host.ts'
 import { useState } from 'react'
 import { Trash2, Plus } from 'lucide-react'
@@ -23,7 +24,7 @@ function Board({ page }: { page: PageContent }) {
               <div key={item.id} className="board-item">
                 <div>{item.title}</div>
                 <div className="actions">
-                  <select
+                  <Dropdown
                     aria-label={item.title + ' 상태'}
                     disabled={busy}
                     value={i}
@@ -42,7 +43,7 @@ function Board({ page }: { page: PageContent }) {
                         {v}
                       </option>
                     ))}
-                  </select>
+                  </Dropdown>
                   <Icon
                     label={item.title + ' 삭제'}
                     onClick={() => void execute({ type: 'page.drop', ...ref, item: item.id })}

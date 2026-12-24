@@ -1,3 +1,5 @@
+import { Dropdown } from './dropdown.tsx'
+import { askConfirm } from './confirm.ts'
 import { EngineFields, type Selection } from './engines.tsx'
 import { forThread } from '../shared/preferences.ts'
 import { SearchMessages, Delegate } from './search.tsx'
@@ -112,10 +114,10 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
   const groupSelect = (parent?: string | null) => (
     <label>
       {s.kind === 'group' ? '상위 그룹' : '프로젝트 그룹'}
-      <select name="group" defaultValue={parent ?? ''}>
+      <Dropdown name="group" defaultValue={parent ?? ''}>
         <option value="">없음</option>
         {groupOptions}
-      </select>
+      </Dropdown>
     </label>
   )
   let fields, title: string
@@ -187,12 +189,12 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
           ) : (
             <label>
               작업 위치
-              <select name="project" defaultValue={s.offer?.project ?? s.project ?? ''}>
+              <Dropdown name="project" defaultValue={s.offer?.project ?? s.project ?? ''}>
                 <option value="">봇 전용 폴더</option>
                 {state.projects.map((p) => (
                   <option key={p.id}>{p.id}</option>
                 ))}
-              </select>
+              </Dropdown>
               <small>
                 프로젝트를 선택하면 해당 폴더에서 그룹 지침을 따릅니다. 생성 후에는 작업 위치가 고정됩니다.
               </small>
@@ -288,12 +290,12 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
           ) : (
             <label>
               작업 위치
-              <select name="project">
+              <Dropdown name="project">
                 <option value="">개인 세션 · 전용 폴더</option>
                 {state.projects.map((p) => (
                   <option key={p.id}>{p.id}</option>
                 ))}
-              </select>
+              </Dropdown>
               <small>기존 봇 대화와 분리된 새 Pi 세션을 사용합니다.</small>
             </label>
           )}
@@ -308,11 +310,11 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
           </label>
           <label>
             열기 방식
-            <select name="surface" defaultValue={s.surface ?? ''}>
+            <Dropdown name="surface" defaultValue={s.surface ?? ''}>
               <option value="">설정 따르기</option>
               <option value="chat">채팅으로 열기</option>
               <option value="terminal">터미널로 열기</option>
-            </select>
+            </Dropdown>
           </label>
         </>
       )
@@ -445,14 +447,14 @@ function AutomationForm({ sheet: s }: { sheet: Extract<Sheet, { kind: 'automatio
           <Name label="업무 이름" value={a?.name} placeholder="예: 일일 업무 보고" />
           <label>
             담당 봇
-            <select name="thread" required value={owner} onChange={(e) => pick(e.target.value)}>
+            <Dropdown name="thread" required value={owner} onChange={(e) => pick(e.target.value)}>
               {employees.map((t) => (
                 <option value={t.id} key={t.id}>
                   {t.name}
                   {t.paused ? ' · 일시 정지' : ''}
                 </option>
               ))}
-            </select>
+            </Dropdown>
           </label>
           <label>
             업무 지시
@@ -468,7 +470,7 @@ function AutomationForm({ sheet: s }: { sheet: Extract<Sheet, { kind: 'automatio
           <fieldset>
             <legend>실행 일정 · 한국 시간</legend>
             <div className="controls">
-              <select
+              <Dropdown
                 aria-label="반복"
                 value={kind}
                 onChange={(e) => set(e.target.value as Schedule['kind'])}
@@ -478,15 +480,15 @@ function AutomationForm({ sheet: s }: { sheet: Extract<Sheet, { kind: 'automatio
                 <option value="weekly">매주</option>
                 <option value="once">한 번</option>
                 <option value="manual">수동</option>
-              </select>
+              </Dropdown>
               {kind === 'weekly' && (
-                <select name="day" aria-label="요일" defaultValue={when?.kind === 'weekly' ? when.day : 1}>
+                <Dropdown name="day" aria-label="요일" defaultValue={when?.kind === 'weekly' ? when.day : 1}>
                   {dayNames.map((n, i) => (
                     <option key={n} value={i}>
                       {n}요일
                     </option>
                   ))}
-                </select>
+                </Dropdown>
               )}
               {kind !== 'manual' &&
                 (kind === 'once' ? (
@@ -528,7 +530,7 @@ function AutomationForm({ sheet: s }: { sheet: Extract<Sheet, { kind: 'automatio
               type="button"
               onClick={async () => {
                 if (
-                  confirm(
+                  await askConfirm(
                     a.name + ' 자동화를 보관할까요? 대기 중인 요청을 취소하고 기존 기록은 보존합니다.',
                   ) &&
                   (await execute({ type: 'automation.archive', id: a.id, archived: true }))

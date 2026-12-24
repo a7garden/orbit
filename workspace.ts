@@ -146,10 +146,23 @@ export class Workspace {
     }
   }
   // Bootstrap once per database, not once per window. Only adopt the exact previous onboarding preset.
-  ensureMain() {
+  ensureMain(locale = 'ko') {
     return this.#transaction(() => {
       const existing = this.#all<{ value: string }>("SELECT value FROM settings WHERE id='mainBot'")[0]
-      if (existing) return existing.value
+      const base = /^en(?:[-_]|$)/i.test(locale) ? 'Orbit' : '오빗'
+      if (existing) {
+        // Upgrade only the old, unchanged main preset. Never rename a user-edited agent.
+        const t = this.target(existing.value)
+        if (
+          t.name === '업무 비서' &&
+          t.role === legacyRole &&
+          !t.project &&
+          !this.#setting('mainNameMigrated')
+        ) {
+          this.#renamePreset(t.id, base)
+        }
+        return existing.value
+      }
       const bots = this.#all<Thread>('SELECT ' + threadFields + " FROM threads WHERE kind='staff'")
       const legacy = bots.length === 1 ? bots[0] : undefined
       let id: string
@@ -162,9 +175,10 @@ export class Workspace {
         legacy.role === legacyRole
       ) {
         id = legacy.id
+        this.#renamePreset(id, base)
       } else {
-        let name = '오빗'
-        for (let index = 2; bots.some((b) => b.name === name); index++) name = '오빗 ' + index
+        let name = base
+        for (let index = 2; bots.some((b) => b.name === name); index++) name = base + ' ' + index
         id = this.#addBot({
           name,
           role: mainRole,
@@ -175,6 +189,13 @@ export class Workspace {
       this.#write("INSERT INTO settings(id,value) VALUES('mainBot',?)", id)
       return id
     })
+  }
+  #renamePreset(id: string, base: string) {
+    let name = base
+    for (let i = 2; this.#all("SELECT 1 FROM threads WHERE kind='staff' AND name=?", name).length; i++)
+      name = base + ' ' + i
+    this.#write('UPDATE threads SET name=? WHERE id=?', name, id)
+    this.#save('mainNameMigrated', '1')
   }
   #setting(key: string) {
     return this.#all<{ value: string }>('SELECT value FROM settings WHERE id=?', key)[0]?.value
@@ -921,6 +942,7 @@ export class Workspace {
           ) {
             throw new InputError('봇을 찾을 수 없습니다.')
           }
+          if (this.#setting('mainBot') === c.id) this.#save('mainNameMigrated', '1')
           this.#botExecution(c.id, c)
           this.#mark('bot:' + c.id, c.icon)
           return c.id

@@ -1,3 +1,4 @@
+import { Dropdown } from './dropdown.tsx'
 import { useState } from 'react'
 import { Download } from 'lucide-react'
 import {
@@ -114,14 +115,14 @@ export function TerminalPreferences() {
           </label>
           <label>
             커서
-            <select
+            <Dropdown
               value={style.shape}
               onChange={(e) => update({ shape: e.target.value as TerminalStyle['shape'] })}
             >
               <option value="bar">세로선</option>
               <option value="block">블록</option>
               <option value="underline">밑줄</option>
-            </select>
+            </Dropdown>
           </label>
           <label>
             기록 줄 수

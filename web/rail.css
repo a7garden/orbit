@@ -500,11 +500,11 @@ aside.navigation-shell.is-resizing {
   gap: 5px;
 }
 .pane-list input:focus-visible,
-.rail-filters select:focus-visible {
+.rail-filters .orbit-picker:focus-visible {
   outline-offset: -2px;
 }
 .pane-list input,
-.rail-filters select {
+.rail-filters .orbit-picker {
   min-width: 0;
   padding: 5px 8px;
   height: 29px;
@@ -513,7 +513,7 @@ aside.navigation-shell.is-resizing {
   background: var(--bg);
   border-color: var(--line);
 }
-.rail-filters select {
+.rail-filters .orbit-picker {
   width: 82px;
   flex: none;
 }
@@ -644,11 +644,11 @@ aside.navigation-shell.is-resizing {
     min-height: 34px;
   }
   .pane-list input,
-  .rail-filters select {
+  .rail-filters .orbit-picker {
     font-size: 16px;
     height: 36px;
   }
-  .rail-filters select {
+  .rail-filters .orbit-picker {
     width: 97px;
   }
 }

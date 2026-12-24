@@ -23,3 +23,19 @@ export function threadSignals(state: Pick<View, 'runs' | 'latest'>) {
   }
   return signals
 }
+
+// The thread rail is a projection of open tabs, not a second copy of session history.
+// Navigating to a finished conversation must never promote it to active.
+export function sessionBucket(
+  tabs: ReadonlySet<string>,
+  id: string,
+  phase: View['runs'][number]['phase'] | undefined,
+  status: string,
+) {
+  if (!tabs.has('thread/' + id)) return null
+  if (status === '일시 정지') return null
+  if (status || phase === 'approval' || phase === 'queued' || (phase && active(phase))) return 'active'
+  if (phase === 'done') return 'done'
+  if (phase === undefined) return 'active'
+  return null
+}

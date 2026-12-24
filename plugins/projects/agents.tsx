@@ -1,3 +1,4 @@
+import { Dropdown } from '../../web/dropdown.tsx'
 import { useState, useRef } from 'react'
 import { jobLabels, providers, type AgentJob, type Provider } from '../../shared/agents.ts'
 import { useResource } from '../../web/resource.ts'
@@ -86,7 +87,7 @@ function Job({ job, follow }: { job: AgentJob; follow: (job: AgentJob, resume: b
               </div>
               {candidate && (
                 <div className="agent-actions">
-                  <select
+                  <Dropdown
                     aria-label="내부 검토 담당"
                     value={candidate.id}
                     onChange={(e) => pick(e.target.value)}
@@ -96,7 +97,7 @@ function Job({ job, follow }: { job: AgentJob; follow: (job: AgentJob, resume: b
                         {t.name}
                       </option>
                     ))}
-                  </select>
+                  </Dropdown>
                   <button
                     disabled={busy}
                     onClick={() =>
@@ -211,7 +212,7 @@ export function ProjectAgents({ project }: { project: string }) {
               )}
               <label>
                 에이전트
-                <select
+                <Dropdown
                   value={agent}
                   disabled={followup?.resume}
                   onChange={(e) => select(e.target.value as Provider)}
@@ -221,18 +222,18 @@ export function ProjectAgents({ project }: { project: string }) {
                       {p}
                     </option>
                   ))}
-                </select>
+                </Dropdown>
               </label>
               <label>
                 공유할 페이지
-                <select value={page} onChange={(e) => share(e.target.value)}>
+                <Dropdown value={page} onChange={(e) => share(e.target.value)}>
                   <option value="">없음</option>
                   {pages.map((p) => (
                     <option value={p.id} key={p.id}>
                       {p.name}
                     </option>
                   ))}
-                </select>
+                </Dropdown>
               </label>
               <label>
                 검토 요청

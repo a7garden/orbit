@@ -1,3 +1,4 @@
+import { askConfirm } from './confirm.ts'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { openingSurface } from '../shared/preferences.ts'
 import {
@@ -264,14 +265,14 @@ export function Workbench({
     }
   }, [enabled, sheet, panel, home, thread?.id, thread?.archived, !!project, choosing])
 
-  function confirmEnd(id: Tool) {
+  async function confirmEnd(id: Tool) {
     return (
       !(
         id === 'terminal' &&
         thread &&
         currentDevice().confirmClose &&
         state.runs.some((r) => r.thread === thread.id && ['running', 'starting', 'queued'].includes(r.phase))
-      ) || confirm('터미널 연결을 닫을까요? 실행 중인 작업은 계속됩니다.')
+      ) || await askConfirm('터미널 연결을 닫을까요? 실행 중인 작업은 계속됩니다.')
     )
   }
 
@@ -508,8 +509,8 @@ export function Workbench({
                       thread,
                       project,
                       select,
-                      close: () => {
-                        if (!confirmEnd(id)) return
+                      close: async () => {
+                        if (!(await confirmEnd(id))) return
                         keep((ids) => ids.filter((t) => t !== id))
                         if (panel === id) select(null)
                       },

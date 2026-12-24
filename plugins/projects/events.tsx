@@ -1,3 +1,4 @@
+import { Dropdown } from '../../web/dropdown.tsx'
 import { useState } from 'react'
 import { triggers, rule, type Topic, type ProjectEvent, type Subscription } from '../../shared/events.ts'
 import type { ProjectApp } from '../../shared/model.ts'
@@ -96,7 +97,7 @@ function RuleForm({ project, close }: { project: string; close: () => void }) {
       </label>
       <label>
         시작 조건
-        <select
+        <Dropdown
           value={topic}
           onChange={(e) => {
             select(e.target.value as Topic)
@@ -108,19 +109,19 @@ function RuleForm({ project, close }: { project: string; close: () => void }) {
               {label}
             </option>
           ))}
-        </select>
+        </Dropdown>
       </label>
       {page && (
         <label>
           원본 페이지
-          <select value={source} onChange={(e) => choose(e.target.value)}>
+          <Dropdown value={source} onChange={(e) => choose(e.target.value)}>
             <option value="">프로젝트 전체</option>
             {pages.map((p) => (
               <option value={p.id} key={p.id}>
                 {p.name}
               </option>
             ))}
-          </select>
+          </Dropdown>
         </label>
       )}
       {item && (
@@ -138,23 +139,23 @@ function RuleForm({ project, close }: { project: string; close: () => void }) {
       )}
       <label>
         후속 작업
-        <select value={kind} onChange={(e) => set(e.target.value)}>
+        <Dropdown value={kind} onChange={(e) => set(e.target.value)}>
           <option value="bot">봇에 요청</option>
           <option value="append">다른 페이지에 항목 추가</option>
-        </select>
+        </Dropdown>
       </label>
       {kind === 'bot' ? (
         <>
           <label>
             담당 봇
-            <select name="thread" required>
+            <Dropdown name="thread" required>
               {!bots.length && <option value="">프로젝트 봇이 필요합니다</option>}
               {bots.map((b) => (
                 <option value={b.id} key={b.id}>
                   {b.name}
                 </option>
               ))}
-            </select>
+            </Dropdown>
           </label>
           <label>
             봇에게 보낼 요청
@@ -173,14 +174,14 @@ function RuleForm({ project, close }: { project: string; close: () => void }) {
         <>
           <label>
             대상 페이지
-            <select value={dest?.id ?? ''} onChange={(e) => append(e.target.value)} required>
+            <Dropdown value={dest?.id ?? ''} onChange={(e) => append(e.target.value)} required>
               {!records.length && <option value="">다른 플러그인 페이지가 필요합니다</option>}
               {records.map((p) => (
                 <option value={p.id} key={p.id}>
                   {p.name}
                 </option>
               ))}
-            </select>
+            </Dropdown>
           </label>
           {def?.kind === 'records' && (
             <p className="hint">대상 필드: {def.fields.map((f) => f.key + ' (' + f.type + ')').join(', ')}</p>

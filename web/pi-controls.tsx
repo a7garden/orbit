@@ -5,6 +5,7 @@ import { navigationCommands } from './navigation.tsx'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, ChevronDown, Gauge, RefreshCw, Slash } from 'lucide-react'
 import { Dialog, Icon, useOrbit } from './ui.tsx'
+import { useWindowTabs } from './workspace.tsx'
 import { RoomUsage } from './rooms.tsx'
 import type { Thread } from '../shared/model.ts'
 import type { PiCatalog } from '../shared/pi.ts'
@@ -214,7 +215,8 @@ export function AgentPreferences() {
                 <b>Intelligence UI</b>
               </div>
               <small>
-                답변에 차트, 체크리스트, 선택지를 표시합니다. 선택한 답변은 초안에 들어가며 전송 전에 확인할 수 있습니다.
+                답변에 차트, 체크리스트, 선택지를 표시합니다. 선택한 답변은 초안에 들어가며 전송 전에 확인할
+                수 있습니다.
               </small>
             </div>
             <div className="option-control">
@@ -234,7 +236,8 @@ export function AgentPreferences() {
                 <b>사용 한도 초기화 후 자동으로 이어가기</b>
               </div>
               <small>
-                로컬 Pi가 ChatGPT 사용 한도와 재개 시각을 확인하면 같은 세션에서 최대 3번 이어갑니다. 자동화와 Mac 앱 조작은 제외됩니다.
+                로컬 Pi가 ChatGPT 사용 한도와 재개 시각을 확인하면 같은 세션에서 최대 3번 이어갑니다. 자동화와
+                Mac 앱 조작은 제외됩니다.
                 {scheduled > 0 ? ' 끄면 대기 중인 ' + scheduled + '건이 취소됩니다.' : ''}
               </small>
             </div>
@@ -272,6 +275,7 @@ export function AgentPreferences() {
 type Command = { key: string; title: string; run: () => void }
 export function useComposer(thread: Thread, draft: string, replace: (s: string) => void, disabled: boolean) {
   const { state, edit, go, execute, showThreads, sheet } = useOrbit()
+  const { newSession } = useWindowTabs()
   const { data } = usePi()
   const engine = thread.kind === 'room' ? 'orbit' : forThread(state, thread).engine
   const pi = state.mode === 'pi' && engine === 'orbit'
@@ -304,7 +308,7 @@ export function useComposer(thread: Thread, draft: string, replace: (s: string) 
   const list: Command[] = []
   const add = (key: (typeof chatCommands)[number], title: string, run: () => void) =>
     list.push({ key, title, run })
-  add('new', '새 세션', () => edit({ kind: 'session', project: thread.project ?? undefined }))
+  add('new', '현재 탭에서 새 세션', () => void newSession(thread.id, thread.project))
   add('room', '새 단체방', () => edit({ kind: 'room' }))
   if (pi) {
     if (thread.kind !== 'room') add('model', '모델 선택', model)

@@ -1,3 +1,4 @@
+import { askConfirm } from '../../web/confirm.ts'
 import { Team } from '../bots/team.tsx'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -95,7 +96,7 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
                 disabled={busy}
                 onClick={async () => {
                   if (
-                    confirm('이 세션을 보관할까요? 기록은 설정의 보관함에서 복원할 수 있습니다.') &&
+                    await askConfirm('이 세션을 보관할까요? 기록은 설정의 보관함에서 복원할 수 있습니다.') &&
                     (await execute({ type: 'session.archive', id: thread.id, archived: true }))
                   )
                     go('settings', 'archived')

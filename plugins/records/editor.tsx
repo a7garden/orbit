@@ -1,3 +1,4 @@
+import { Dropdown } from '../../web/dropdown.tsx'
 import { valuesFor, displayFields, linkRows, matches, metric, type Links } from './values.ts'
 import { useRef, useState } from 'react'
 import { Collection, type Quick } from './collection.tsx'
@@ -65,7 +66,7 @@ export function Editor({
           <label key={f.key}>
             {f.label}
             {f.type === 'reference' ? (
-              <select required name={'field-' + f.key} defaultValue={String(value ?? '')}>
+              <Dropdown required name={'field-' + f.key} defaultValue={String(value ?? '')}>
                 <option value="">
                   {links[f.key]?.length ? '연결할 항목 선택' : '대상 페이지에 항목을 먼저 추가하세요'}
                 </option>
@@ -74,15 +75,15 @@ export function Editor({
                     {option.label}
                   </option>
                 ))}
-              </select>
+              </Dropdown>
             ) : f.type === 'choice' ? (
-              <select name={'field-' + f.key} defaultValue={String(value ?? f.options[0])}>
+              <Dropdown name={'field-' + f.key} defaultValue={String(value ?? f.options[0])}>
                 {f.options.map((v) => (
                   <option key={v} value={v}>
                     {v}
                   </option>
                 ))}
-              </select>
+              </Dropdown>
             ) : f.type === 'flag' ? (
               <input type="checkbox" name={'field-' + f.key} defaultChecked={value === true} />
             ) : (
