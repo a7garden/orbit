@@ -174,7 +174,12 @@ export class Engine {
   drafts(project: string, request?: string) {
     return this.#db.drafts(project, request)
   }
-  appNetwork(project:string,target:string,release:string){return this.#db.appNetwork(project,target,release)}
+  appLive(input: Parameters<Workspace['appLive']>[0], signal: AbortSignal) {
+    return this.#db.appLive(input, signal)
+  }
+  appNetwork(project: string, target: string, release: string) {
+    return this.#db.appNetwork(project, target, release)
+  }
   library(project: string, page?: string) {
     return this.#db.library(project, page)
   }
@@ -610,6 +615,26 @@ export class Engine {
     }
   }
 
+  async #verifyApp(row: Run) {
+    const item = this.#db.pendingCheck(row.id)
+    if (!item || this.#closed) return
+    const { checkApp } = await import('./app-check.ts')
+    const report = await checkApp(item.app)
+    if (this.#closed || !this.#db.recordCheck(item.app.id, report)) return
+    this.#changed()
+    if (item.version === 2 && report.status === 'failed' && !report.limited && !this.#stopping.has(row.id)) {
+      await this.execute({
+        type: 'studio.generate',
+        screen: true,
+        project: item.project,
+        request: randomUUID(),
+        thread: row.thread,
+        repair: item.app.id,
+        parent: item.app.parent ?? undefined,
+        prompt: row.prompt,
+      })
+    }
+  }
   async #observe(row: Run, stopping = false) {
     try {
       const session = this.#db.session(row)
@@ -634,7 +659,15 @@ export class Engine {
       }
       if (failure) this.#db.finish(row.id, 'failed', failure)
       else if (answer) {
-        if (this.#db.finish(row.id, 'done', answer.text)) void this.#nameSession(row, stats?.model ?? row.model)
+        if (this.#db.finish(row.id, 'done', answer.text)) {
+          void this.#nameSession(row, stats?.model ?? row.model)
+          if (!stopping && this.#db.isolated(row)?.kind === 'studio') {
+            this.#changed()
+            await this.#verifyApp(row).catch(() => {
+              /* a dismissed draft or paused thread cannot be retried */
+            })
+          }
+        }
       } else if (!this.#idle.has(row.id)) {
         this.#idle.add(row.id)
         return

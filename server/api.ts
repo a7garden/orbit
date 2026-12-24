@@ -8,6 +8,8 @@ import { plugins } from '../shared/plugins.ts'
 import { tools } from './tools.ts'
 import type { Tailnet } from './access.ts'
 import { authorizedOrigin, type CloudAccess } from './cloud-access.ts'
+import { fetchPackage, fetchChannel } from './app-sources.ts'
+import { liveInput } from './app-live.ts'
 import { Hono } from 'hono'
 import { allowOrigin } from './access.ts'
 import { importedStyles, terminalProfiles } from './terminal-style.ts'
@@ -104,6 +106,17 @@ export function createAPI(
     if (input === undefined || !/^[a-z][a-z0-9-]{0,47}$/.test(c.req.param('method')))
       return c.json({ error: '확장 요청을 확인하세요.' }, 400)
     return c.json({ value: await requestExtension(page, c.req.param('method'), input) })
+  })
+  app.post('/api/studio/source', bodyLimit({ maxSize: 1024 }), async (c) => {
+    const data = await c.req.json<{ source: string; catalog?: boolean }>().catch(() => null)
+    if (data?.catalog === true) return c.json(await fetchChannel(data.source))
+    return c.json(await fetchPackage(data?.source ?? ''))
+  })
+  app.post('/api/studio/live', bodyLimit({ maxSize: 8192 }), async (c) => {
+    const input = liveInput.safeParse(await c.req.json().catch(() => null))
+    if (!input.success) return c.json({ error: '잘못된 연결 요청입니다.' }, 400)
+    const stream = engine.appLive(input.data, c.req.raw.signal)
+    return stream ? c.body(stream, 200, { 'Content-Type': 'application/x-ndjson' }) : c.body(null, 204)
   })
   app.get('/api/studio', (c) => c.json(engine.library(c.req.query('project') ?? '', c.req.query('page'))))
   app.get('/api/studio/:id', (c) => c.json(engine.design(c.req.param('id'))))
