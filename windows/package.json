@@ -1,0 +1,38 @@
+{
+  "name": "orbit-windows",
+  "version": "0.6.0",
+  "private": true,
+  "description": "Orbit desktop",
+  "author": "a7garden",
+  "main": "main.cjs",
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.a7garden.orbit",
+    "productName": "Orbit",
+    "files": [
+      "*.cjs"
+    ],
+    "extraResources": [
+      {
+        "from": "runtime",
+        "to": "runtime",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "artifactName": "Orbit-${version}-x64.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "runAfterFinish": true
+    }
+  }
+}

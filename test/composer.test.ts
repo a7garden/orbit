@@ -61,7 +61,12 @@ test('Mac attachment is opt-in, respects project policy, capability and host mod
   assert.deepEqual(macControl(state, thread), { agent: false, ready: true })
   for (const mode of ['offline', 'preview'] as const)
     assert.equal(macControl({ ...state, mode }, thread), null)
-  assert.equal(macControl({ ...state, tools: { ...tools, platform: 'win32' } }, thread), null)
+  const windows = { ...tools, platform: 'win32' }
+  assert.deepEqual(macControl({ ...state, tools: windows }, thread), { agent: false, ready: true })
+  assert.deepEqual(macControl({ ...state, tools: { ...windows, cua: null } }, thread), {
+    agent: false,
+    ready: false,
+  })
   assert.equal(macControl(state, { ...thread, kind: 'room' }), null)
   assert.equal(macControl(state, { ...thread, policy: { computer: 'off' } }), null)
   const project = { id: 'p', folder: '/demo', group_id: null, packs: [], policy: { native: false } }

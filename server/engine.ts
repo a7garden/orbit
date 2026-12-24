@@ -88,6 +88,10 @@ export class Engine {
   }
   #awake?: ChildProcess
   #power(on: boolean) {
+    if (process.platform === 'win32' && process.connected) {
+      process.send?.({ awake: on && this.mode === 'pi' })
+      return
+    }
     if (!on) {
       this.#awake?.kill()
       this.#awake = undefined
@@ -227,7 +231,7 @@ export class Engine {
 
   #checkGrants(row: Run) {
     const grants = this.#db.effective(this.#db.target(row.thread))
-    if (row.native_app && !grants.native) throw new InputError('Mac 제어 권한을 회수했습니다.')
+    if (row.native_app && !grants.native) throw new InputError('앱 제어 권한을 회수했습니다.')
     if ((row.depth ?? 0) > this.#db.policy().delegation) throw new InputError('위임이 차단되었습니다.')
     return grants
   }
@@ -332,7 +336,7 @@ export class Engine {
       const policy = this.#db.effective(
         this.#db.target(command.type === 'message.send' ? command.thread : this.#db.run(command.id).thread),
       )
-      if (this.mode !== 'pi' || policy.computer === 'off') throw new InputError('Mac 제어가 꺼져 있습니다.')
+      if (this.mode !== 'pi' || policy.computer === 'off') throw new InputError('앱 제어가 꺼져 있습니다.')
       if (policy.computer === 'agent') {
         if (!this.tools?.geist?.includes(policy.engine))
           throw new InputError('선택한 엔진에서 Geist 스킬을 찾지 못했습니다.')
@@ -436,9 +440,9 @@ export class Engine {
       if (row.native_app) {
         const geist = policy.computer === 'agent'
         if (policy.computer === 'off' || policy.computer !== (row.computer ?? 'cua'))
-          throw new InputError('Mac 제어 설정이 바뀌었습니다. 다시 요청하세요.')
+          throw new InputError('앱 제어 설정이 바뀌었습니다. 다시 요청하세요.')
         if (geist ? !inventory().geist.includes(policy.engine) : !(await cuaReady()))
-          throw new InputError('선택한 Mac 제어 도구의 설치와 권한을 확인하세요.')
+          throw new InputError('선택한 앱 제어 도구의 설치와 권한을 확인하세요.')
       }
       const isolated = !!this.#db.isolated(row)
       const folder = this.#db.executionFolder(row, this.#root)

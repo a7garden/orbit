@@ -87,7 +87,7 @@ export class Rooms {
     return id
   }
   send(room: Thread, c: Send, now: number) {
-    if (c.nativeApp) throw new InputError('Mac 앱 조작은 개별 봇에게 요청하세요.')
+    if (c.nativeApp) throw new InputError('앱 조작은 개별 봇에게 요청하세요.')
     const prior = this.#all<Run>('SELECT * FROM runs WHERE id=?', c.request)[0]
     if (prior) {
       if (prior.round_id !== c.request || prior.thread !== room.id || prior.prompt !== c.prompt)

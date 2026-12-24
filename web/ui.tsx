@@ -534,7 +534,7 @@ export function Review({ run }: { run: Run }) {
               : state.mode === 'preview'
                 ? '미리보기 · 외부 도구 없음'
                 : '코딩 도구: ' + (grants.tools.join(', ') || '없음')}
-          {run.native_app ? ' · Mac 앱 제어 요청' : ''}
+          {run.native_app ? ' · 앱 제어 요청' : ''}
           {run.parent_run ? ' · 위임 ' + run.depth + '단계' : ''}
         </p>
         <div className="actions">

@@ -12,7 +12,7 @@ import {
 import { useOrbit } from '../../web/ui.tsx'
 import { useClientUpdate } from '../../web/update.tsx'
 import { configure, useDevice } from '../../web/preferences.ts'
-import { mac } from '../../web/device.tsx'
+import { mac, windowsApp } from '../../web/device.tsx'
 import { CopyCommand, Group, NavRow, Row, Segmented } from './controls.tsx'
 
 const headers = { 'X-Orbit-Client': '1' }
@@ -406,13 +406,43 @@ export function UpdateManagementCard({ detailed = false }: { detailed?: boolean 
   )
 }
 
+function WindowsUpdates() {
+  const [status, setStatus] = useState('시작할 때와 6시간마다 GitHub 릴리스를 확인합니다.')
+  return (
+    <Group title="업데이트 및 버전 관리">
+      <Row title={'Orbit Windows ' + windowsApp?.version} hint={status}>
+        <button
+          type="button"
+          onClick={async () => {
+            setStatus('확인 중…')
+            try {
+              setStatus(await windowsApp!.update())
+            } catch {
+              setStatus('다시 확인해 주세요.')
+            }
+          }}
+        >
+          업데이트 확인
+        </button>
+      </Row>
+    </Group>
+  )
+}
 export function AboutSection() {
   const { state, go } = useOrbit()
   const modeLabel =
     state.mode === 'pi' ? '로컬 Pi 연결됨' : state.mode === 'preview' ? '미리보기 모드' : '관리 전용 모드'
   return (
     <>
-      <UpdateManagementCard />
+      {windowsApp ? (
+        <WindowsUpdates />
+      ) : state.tools?.platform === 'win32' ? (
+        <Group title="업데이트">
+          <p>Windows 앱의 트레이 메뉴에서 확인하세요. 소스 실행 시 직접 빌드하세요.</p>
+        </Group>
+      ) : (
+        <UpdateManagementCard />
+      )}
       <Group title="실행 정보 및 안내">
         <Row
           title="현재 실행 모드"
@@ -433,7 +463,7 @@ export function AboutSection() {
         <NavRow
           icon={<Sparkles />}
           title="시작 안내"
-          hint="화면 모드, 기본 대화 엔진, Mac 앱 제어 도구 설정 안내를 다시 봅니다."
+          hint="화면 모드, 기본 대화 엔진, 앱 제어 도구 설정 안내를 다시 봅니다."
           onClick={() => go('setup')}
         />
       </Group>

@@ -111,8 +111,7 @@ export function AddMenu({
         </button>
         {native && (
           <button className="plain" role="menuitem" onClick={native}>
-            <Monitor />
-            Mac 앱 조작 요청
+            <Monitor />앱 조작 요청
           </button>
         )}
       </div>
@@ -149,7 +148,7 @@ export function Addition({
         <span className="truncate">{children}</span>
       </button>
       <Icon
-        label={native ? 'Mac 앱 조작 요청 해제' : `${children} 첨부 취소`}
+        label={native ? '앱 조작 요청 해제' : `${children} 첨부 취소`}
         onClick={remove}
         disabled={disabled}
       >

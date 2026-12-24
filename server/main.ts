@@ -149,6 +149,7 @@ const server = serve({ fetch: api.fetch, hostname: host, port }, async () => {
     engine.start()
     storage.start(() => db.policy().backupDays)
     console.log('orbit · ' + engine.mode + ' · http://' + host + ':' + port)
+    if (process.platform === 'win32' && process.connected) process.send?.({ ready: port })
     if (values.desktop && process.platform === 'win32') {
       execFile(join(process.env.SystemRoot ?? 'C:\\Windows', 'explorer.exe'), [
         'http://127.0.0.1:' + port + '/',
@@ -178,5 +179,11 @@ server.on('error', () => {
   console.error('서버 포트를 열 수 없습니다.')
   void close(1)
 })
+if (process.platform === 'win32' && process.connected) {
+  process.on('disconnect', () => void close(0))
+  process.on('message', (message) => {
+    if (message === 'shutdown') void close(0)
+  })
+}
 process.on('SIGTERM', () => void close(0))
 process.on('SIGINT', () => void close(0))

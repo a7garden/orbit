@@ -61,8 +61,7 @@ export function macControl(
   policy = forThread(state, thread),
 ) {
   const { native, computer, engine } = policy
-  if (state.mode !== 'pi' || state.tools?.platform === 'win32' || thread.kind === 'room' || !native)
-    return null
+  if (state.mode !== 'pi' || thread.kind === 'room' || !native) return null
   if (computer === 'cua') return { agent: false, ready: !!state.tools?.cua && !!state.tools.cuaReady }
   if (computer === 'agent' && state.tools?.geist?.includes(engine)) return { agent: true, ready: true }
   return null

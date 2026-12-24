@@ -134,7 +134,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
   const problem =
     imageProblem ||
     (nativeMissing
-      ? 'Mac 앱을 조작할 수 없습니다. 대상 앱을 다시 선택하거나 요청을 해제하세요.'
+      ? '앱을 조작할 수 없습니다. 대상 앱을 다시 선택하거나 요청을 해제하세요.'
       : over > 0
         ? '첨부 내용을 포함해 ' + over.toLocaleString() + '자 초과했습니다.'
         : '')
@@ -774,7 +774,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
               {nativeApp && (
                 <Addition
                   native
-                  label={'조작할 Mac 앱 변경 · ' + nativeApp}
+                  label={'조작할 앱 변경 · ' + nativeApp}
                   open={chooseApp}
                   remove={() => setTarget(null)}
                 >

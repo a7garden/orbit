@@ -57,7 +57,7 @@ export function Setup({ connected }: { connected: boolean }) {
   const [step, change] = useState(() => Math.max(0, steps.indexOf(preference('step') || '')))
   const [selection, select] = useState<Selection>({
     engine: state.policy?.engine ?? 'orbit',
-    computer: state.tools?.platform === 'win32' ? 'off' : (state.policy?.computer ?? 'cua'),
+    computer: state.policy?.computer ?? 'cua',
   })
   const valid =
     (selection.engine === 'orbit' || state.tools?.engines?.includes(selection.engine!)) &&
@@ -143,7 +143,7 @@ export function Setup({ connected }: { connected: boolean }) {
             {
               [
                 'orbit 시작하기',
-                state.tools?.platform === 'win32' ? '대화 엔진' : '엔진과 Mac 앱 제어',
+                state.tools?.platform === 'win32' ? '엔진과 Windows 앱 제어' : '엔진과 Mac 앱 제어',
                 '어디서 시작할까요?',
               ][step]
             }

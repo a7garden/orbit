@@ -1386,7 +1386,7 @@ export class Workspace {
               run.native_app &&
               (!this.effective(thread).native || this.effective(thread).computer === 'off')
             )
-              throw new InputError('Mac 제어가 차단되었습니다.')
+              throw new InputError('앱 제어가 차단되었습니다.')
             if ((run.depth ?? 0) > this.policy().delegation)
               throw new InputError('허용된 위임 깊이를 넘었습니다.')
             if (
@@ -1517,7 +1517,7 @@ export class Workspace {
     if (thread.paused) throw new InputError('일시 정지된 대화입니다.')
     const policy = this.effective(thread)
     if (nativeApp && (!policy.native || policy.computer === 'off'))
-      throw new InputError('이 대화에서 Mac 제어가 차단되었습니다.')
+      throw new InputError('이 대화에서 앱 제어가 차단되었습니다.')
     const approval =
       !!parent ||
       !!isolated?.approval ||
@@ -1549,7 +1549,7 @@ export class Workspace {
       id,
       threadId,
       automation?.id ?? null,
-      isolated?.title ?? automation?.name ?? (nativeApp ? 'Mac 앱 조작 · ' + nativeApp : null),
+      isolated?.title ?? automation?.name ?? (nativeApp ? '앱 조작 · ' + nativeApp : null),
       nativeApp ?? null,
       prompt,
       isolated?.guide ?? this.#context(thread, nativeApp),

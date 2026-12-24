@@ -14,7 +14,7 @@ import { autoIcon } from '../shared/identity.ts'
 import { Plus } from 'lucide-react'
 import { dayNames, type Schedule, type Command } from '../shared/model.ts'
 import { Dialog, Save, type Sheet, useOrbit, Switcher } from './ui.tsx'
-import { Access, mac } from './device.tsx'
+import { Access, mac, windowsApp } from './device.tsx'
 import { MarkPicker, readIcon, ProjectMark } from './marks.tsx'
 import { ProjectFields } from './setup.tsx'
 import { RunDetail } from '../plugins/activity/operations.tsx'
@@ -72,9 +72,9 @@ function NativeTarget({ sheet }: { sheet: Extract<Sheet, { kind: 'nativeTarget' 
   const ready = sheet.agent || (state.tools?.cua && state.tools.cuaReady)
   const valid = app.trim() && app.length <= 60 && !/\p{Cc}/u.test(app)
   return (
-    <Dialog title="Mac 앱 조작 요청">
+    <Dialog title="앱 조작 요청">
       <p className="hint">
-        봇이 Mac에서 직접 클릭하거나 입력해야 할 때만 앱을 지정하세요. 메시지를 보낸 뒤 승인해야 실행됩니다.
+        봇이 직접 클릭하거나 입력해야 할 때만 앱을 지정하세요. 메시지를 보낸 뒤 승인해야 실행됩니다.
       </p>
       {!ready ? (
         <Access />
@@ -102,12 +102,14 @@ function NativeTarget({ sheet }: { sheet: Extract<Sheet, { kind: 'nativeTarget' 
                   setApp(e.target.value)
                 }}
               />
-              {mac && (
+              {(mac || windowsApp) && (
                 <button
                   type="button"
                   onClick={async () => {
                     try {
-                      const target = await mac?.postMessage('pick-app')
+                      const target = windowsApp
+                        ? await windowsApp.target()
+                        : await mac?.postMessage('pick-app')
                       if (typeof target === 'string') {
                         if (target.length > 60 || /\p{Cc}/u.test(target)) throw Error()
                         setApp(target)

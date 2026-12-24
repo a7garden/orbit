@@ -130,9 +130,19 @@ export function Appearance() {
     </div>
   )
 }
+export const windowsApp = (
+  window as Window & {
+    orbitWindows?: {
+      folder(): Promise<string | undefined>
+      target(): Promise<string | undefined>
+      update(): Promise<string>
+      version: string
+    }
+  }
+).orbitWindows
 export function FolderPicker({ onPick }: { onPick: (folder: string) => void }) {
   const [error, warn] = useState(false)
-  if (!mac) return null
+  if (!mac && !windowsApp) return null
   return (
     <>
       <button
@@ -140,7 +150,7 @@ export function FolderPicker({ onPick }: { onPick: (folder: string) => void }) {
         onClick={async () => {
           warn(false)
           try {
-            const path = await mac.postMessage('folder')
+            const path = windowsApp ? await windowsApp.folder() : await mac?.postMessage('folder')
             if (typeof path === 'string') onPick(path)
           } catch {
             warn(true)
@@ -163,7 +173,7 @@ export function Environment() {
       <div>
         <Terminal />
         <div>
-          <b>{pi ? '이 Mac의 Pi' : state.mode === 'offline' ? '관리 전용' : '미리보기'}</b>
+          <b>{pi ? '호스트의 Pi' : state.mode === 'offline' ? '관리 전용' : '미리보기'}</b>
           <small>
             {pi
               ? '기존 로그인과 기본 모델을 그대로 사용합니다.'
@@ -203,9 +213,19 @@ export function Access() {
       })
       if (!response.ok) throw Error()
       const result = await response.json()
-      notify(result.cuaReady ? '두 권한을 모두 확인했습니다.' : manual ? '상태를 다시 확인했습니다.' : '')
+      notify(
+        result.platform === 'win32'
+          ? result.cuaReady
+            ? '드라이버를 확인했습니다.'
+            : '드라이버를 찾지 못했습니다.'
+          : result.cuaReady
+            ? '두 권한을 모두 확인했습니다.'
+            : manual
+              ? '상태를 다시 확인했습니다.'
+              : '',
+      )
     } catch {
-      notify('Mac에 연결할 수 없습니다. 잠시 후 다시 확인하세요.')
+      notify('호스트에 연결할 수 없습니다. 잠시 후 다시 확인하세요.')
     } finally {
       set(false)
       inProgress.current = false
@@ -238,6 +258,21 @@ export function Access() {
       notify('Mac의 시스템 설정 → 개인정보 보호 및 보안에서 직접 열어 주세요.')
     }
   }
+  if (info?.platform === 'win32')
+    return (
+      <div className="access">
+        <p>
+          {info.cuaReady
+            ? 'Cua Driver ' + info.cua + ' 감지됨'
+            : 'Windows에 Cua Driver를 설치하고 Orbit을 완전히 종료한 뒤 다시 여세요.'}
+        </p>
+        <small>로그인한 데스크톱에서 일반 권한으로 연 앱만 지정하세요.</small>
+        <button type="button" disabled={checking} onClick={() => void refresh(true)}>
+          다시 확인
+        </button>
+        <small role="status">{message}</small>
+      </div>
+    )
   return (
     <div className="access">
       <div className="device-list">

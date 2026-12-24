@@ -1,0 +1,59 @@
+name: Windows
+on:
+  push:
+    branches: [main, a7garden/check-windows-macos-support]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: orbit-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.15.1
+      - run: npm ci
+      - run: npm run check
+      - run: node --test test/composer.test.ts test/windows-release.test.ts
+      - run: npm run build
+      - run: node windows/stage.mjs
+      - run: npm ci --prefix windows/runtime --omit=dev
+      - run: npm ci --prefix windows
+      - name: Package desktop and dedicated Node runtime
+        working-directory: windows
+        run: |
+          npm pkg set version=0.6.${{ github.run_number }}
+          npm exec -- electron-builder --win nsis --x64 --publish never
+      - run: node windows/smoke.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: windows/dist/Orbit-0.6.${{ github.run_number }}-x64.exe
+          if-no-files-found: error
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+      - name: Publish private installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version="0.6.$GITHUB_RUN_NUMBER"
+          file="Orbit-$version-x64.exe"
+          sha256sum "$file" > SHA256SUMS
+          gh release create "windows-v$version" "$file" SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Orbit Windows $version" --notes "Windows x64 · $GITHUB_SHA" --latest

@@ -16,7 +16,7 @@ import {
 } from '../../shared/preferences.ts'
 import { chooseSurface } from '../../web/preferences.ts'
 import { ProjectTools } from '../work-pages/pages.tsx'
-import { Access } from '../../web/device.tsx'
+import { Access, windowsApp } from '../../web/device.tsx'
 
 const surfaces = [
   ['chat', '채팅'],
@@ -164,30 +164,28 @@ export function Scope({ topic }: { topic: Topic }) {
           />
           {(
             [
-              ['native', 'Mac 앱 제어 요청'],
+              ['native', '앱 제어 요청'],
               ['browser', '브라우저 제어'],
               ['pages', '작업 페이지 도구 사용'],
             ] as const
-          )
-            .filter(([k]) => k !== 'native' || state.tools?.platform !== 'win32')
-            .map(([k, title]) => (
-              <Toggle
-                key={k}
-                title={title}
-                hint={
-                  parent?.[k] === false
-                    ? '상위 프로젝트 설정에서 차단되었습니다.'
-                    : k === 'pages'
-                      ? '프로젝트의 작업 페이지 허용 범위 안에서만 사용합니다.'
-                      : k === 'browser'
-                        ? '연결된 브라우저의 현재 페이지에서 봇이 별도 승인 없이 내용을 확인하고 클릭하거나 스크롤할 수 있습니다.'
-                        : '실제 제어 시점에는 별도로 허용해야 합니다.'
-                }
-                disabled={busy || parent?.[k] === false}
-                value={parent?.[k] !== false && local?.[k] !== false}
-                change={(v) => void save({ [k]: v })}
-              />
-            ))}
+          ).map(([k, title]) => (
+            <Toggle
+              key={k}
+              title={title}
+              hint={
+                parent?.[k] === false
+                  ? '상위 프로젝트 설정에서 차단되었습니다.'
+                  : k === 'pages'
+                    ? '프로젝트의 작업 페이지 허용 범위 안에서만 사용합니다.'
+                    : k === 'browser'
+                      ? '연결된 브라우저의 현재 페이지에서 봇이 별도 승인 없이 내용을 확인하고 클릭하거나 스크롤할 수 있습니다.'
+                      : '실제 제어 시점에는 별도로 허용해야 합니다.'
+              }
+              disabled={busy || parent?.[k] === false}
+              value={parent?.[k] !== false && local?.[k] !== false}
+              change={(v) => void save({ [k]: v })}
+            />
+          ))}
           {thread && (
             <>
               <Row
@@ -486,9 +484,9 @@ export function Execution() {
           ]}
           change={(v) => void save({ delegation: Number(v) })}
         />
-        {state.tools?.platform !== 'win32' && (
+        {(state.tools?.platform !== 'win32' || windowsApp) && (
           <Toggle
-            title="작업 중 Mac 자동 잠자기 방지"
+            title="작업 중 자동 잠자기 방지"
             hint="화면은 꺼질 수 있으며 로컬 Pi 실행 중에만 동작합니다."
             value={policy.awake}
             disabled={busy}
@@ -553,16 +551,11 @@ export function Security() {
         <Tools value={policy.tools} parent={codingTools} change={(tools) => void save({ tools })} />
       </Group>
       <Scope topic="access" />
-      {state.tools?.platform !== 'win32' && (
-        <Group
-          title="Mac 앱 제어"
-          description="Mac 앱 조작은 매 요청마다 받은함에서 승인합니다. 기기 권한을 회수하려면 시스템 설정에서 Cua Driver를 끄세요."
-        >
-          <div className="settings-card-pad">
-            <Access />
-          </div>
-        </Group>
-      )}
+      <Group title="앱 제어" description="앱 조작은 매 요청마다 받은함에서 승인합니다.">
+        <div className="settings-card-pad">
+          <Access />
+        </div>
+      </Group>
     </>
   )
 }

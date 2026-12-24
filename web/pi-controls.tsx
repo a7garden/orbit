@@ -304,7 +304,7 @@ export function AgentPreferences() {
               </div>
               <small>
                 로컬 Pi가 ChatGPT 사용 한도와 재개 시각을 확인하면 같은 세션에서 최대 3번 이어갑니다. 자동화와
-                Mac 앱 조작은 제외됩니다.
+                앱 조작은 제외됩니다.
                 {scheduled > 0 ? ' 끄면 대기 중인 ' + scheduled + '건이 취소됩니다.' : ''}
               </small>
             </div>
