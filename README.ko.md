@@ -64,7 +64,7 @@ Mac 앱은 호스트를 설치할 수 있는 번들을 포함한다. 기존 Pi �
 
 ## Windows에서 실행
 
-**macOS 26 이상 · Apple Silicon**: [GitHub Releases](https://github.com/a7garden/orbit/releases/latest)에서 `Orbit-*-macOS-arm64.zip`과 `SHA256SUMS`를 받는다. `shasum -a 256 Orbit-*-macOS-arm64.zip` 결과를 ZIP 항목과 비교한 뒤 압축을 풀고 `orbit.app`을 응용 프로그램 폴더로 옮긴다. 임시 서명만 적용했으며 Developer ID 서명과 Apple 공증은 없다. Gatekeeper가 차단하면 소스에서 빌드한다.
+**macOS 26 이상 · Apple Silicon**: [GitHub Releases](https://github.com/a7garden/orbit/releases/latest)에서 `Orbit-*-macOS-arm64.zip`과 `SHA256SUMS`를 받는다. `shasum -a 256 Orbit-*-macOS-arm64.zip` 결과를 ZIP 항목과 비교한 뒤 압축을 풀고 `orbit.app`을 응용 프로그램 폴더로 옮긴다. 0.6.11부터 macOS 앱에는 Developer ID 서명과 Apple 공증이 적용된다.
 
 **Windows x64 설치본**: [GitHub Releases](https://github.com/a7garden/orbit/releases/latest)에서 `Orbit-*-x64.exe`를 받는다. Node는 포함되며 Pi 로그인, Chrome, [Cua Driver](https://cua.ai/docs/cua-driver)는 별도다. 창을 닫으면 트레이에서 계속 실행된다. 자동 시작과 종료는 트레이 메뉴에서 선택한다. 0.6.5부터 로그인 없이 업데이트를 확인한다. [배포와 업데이트](docs/windows.md)
 
