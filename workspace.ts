@@ -15,6 +15,7 @@ import type { BotOffer } from './shared/model.ts'
 import { nativeToolNote } from './server/tools.ts'
 import { AgentJobs } from './server/agent-jobs.ts'
 import { EventHub } from './server/events.ts'
+import { appRows } from './server/app-rows.ts'
 import { designGuide, drafts } from './server/studio.ts'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { readFileSync, realpathSync, statSync, mkdirSync, lstatSync } from 'node:fs'
@@ -54,6 +55,9 @@ function directory(folder: string) {
   }
   throw new InputError('호스트에 있는 폴더의 절대 경로를 확인하세요.')
 }
+
+// One checkout per project. Conversations share the folder instead of branching into worktrees.
+const folderRule = '이 폴더에서 직접 작업합니다. Git 워크트리나 임시 체크아웃을 만들지 마세요.'
 
 type AutomationRow = Omit<Automation, 'schedule'> & { schedule: string }
 type Target = Thread & { session: string | null }
@@ -470,6 +474,17 @@ export class Workspace {
   hasApp(id: string) {
     return !!this.#db.prepare('SELECT 1 FROM project_apps WHERE id=?').get(id)
   }
+  trialInstall(
+    project: string,
+    release: string,
+    settings: Record<string, unknown>,
+    initial: Record<string, unknown>,
+  ) {
+    if (this.#db.location() !== null) throw new InputError('검사용 임시 저장소가 필요합니다.')
+    const plan = randomUUID()
+    this.#apps.studio.services.plan(plan, project, release, { summary: '미리보기', initial, settings })
+    return this.execute({ type: 'studio.install', project, plan })
+  }
   pendingCheck(run: string) {
     const [row] = this.#all<{ draft: string; project: string; version: number }>(
       'SELECT c.draft,i.project,i.version FROM studio_checks c JOIN isolated_runs i ON c.run=i.run WHERE c.run=? AND c.report IS NULL',
@@ -477,7 +492,18 @@ export class Workspace {
     )
     if (!row) return
     const app = this.library(row.project).drafts.find((d) => d.id === row.draft)
-    if (app) return { ...row, app }
+    if (app) {
+      const previous = [...(app.parent ? (this.design(app.parent).scenarios ?? []) : [])]
+      const [original] = this.#all<{ draft: string }>('SELECT draft FROM studio_checks WHERE repair=?', run)
+      if (original)
+        for (const scenario of this.#apps.studio.services.features(original.draft).scenarios ?? []) {
+          if (!previous.some((s) => JSON.stringify(s) === JSON.stringify(scenario))) previous.push(scenario)
+        }
+      const provider = app.parent
+        ? this.#apps.studio.catalog().find((v) => v.id === app.parent)?.provider
+        : undefined
+      return { ...row, app, previous, provider }
+    }
   }
   recordCheck(id: string, report: import('./server/app-check.ts').CheckReport) {
     const changed = this.#write(
@@ -744,7 +770,8 @@ export class Workspace {
     const project = thread.project ? this.project(thread.project) : undefined
     const source = layers(this.#rules(), project)
     if (thread.role) source.unshift({ label: '봇 · ' + thread.name, instructions: thread.role })
-    if (project) source.push({ label: '프로젝트 · ' + project.id, instructions: project.folder })
+    if (project)
+      source.push({ label: '프로젝트 · ' + project.id, instructions: project.folder + '\n' + folderRule })
     const context = source
       .filter((s) => s.instructions)
       .map((s) => '[' + s.label + ']\n' + s.instructions)
@@ -890,10 +917,23 @@ export class Workspace {
             operation: c.enabled.join(',') || 'off',
           })
           return c.project
-        case 'studio.invoke':{
-          const page=this.#apps.page(c.id)
-          const result=this.#apps.studio.services.invoke(page,c.revision,c.release,c.method,c.input,false)
-          this.#events.page(page.id,'host','plugin-'+c.method,now)
+        case 'studio.rows': {
+          const result = appRows(this.#db, c)
+          if (result.revision !== c.revision)
+            this.#events.page(c.id, 'host', 'rows-' + c.query.op, now, result.value.id)
+          return JSON.stringify(result)
+        }
+        case 'studio.invoke': {
+          const page = this.#apps.page(c.id)
+          const result = this.#apps.studio.services.invoke(
+            page,
+            c.revision,
+            c.release,
+            c.method,
+            c.input,
+            false,
+          )
+          if (result.revision !== page.revision) this.#events.page(page.id, 'host', 'plugin-' + c.method, now)
           return JSON.stringify(result)
         }
         case 'studio.channel':
@@ -948,7 +988,8 @@ export class Workspace {
                         : 'add'
           const id = this.#apps.change(c)
           const input = c.type === 'page.apply' ? (c.input as { id?: unknown; item?: unknown }) : undefined
-          this.#events.page(id, 'host', op, now, 'item' in c ? c.item : (input?.id ?? input?.item), removed)
+          if (c.type !== 'page.apply' || this.#apps.page(id).revision !== c.revision)
+            this.#events.page(id, 'host', op, now, 'item' in c ? c.item : (input?.id ?? input?.item), removed)
           return id
         }
         case 'plugin.install':
@@ -1037,6 +1078,26 @@ export class Workspace {
           this.#mark('project:' + c.id, c.icon)
           if (c.instructions !== undefined) this.#save('instructions:' + c.id, c.instructions)
           for (const pack of c.packs) this.#write('INSERT INTO membership VALUES (?,?)', c.id, pack)
+          return c.id
+        case 'project.relocate': {
+          this.project(c.id)
+          const folder = directory(c.folder)
+          if (this.#db.prepare('SELECT 1 FROM projects WHERE folder=? AND id<>?').get(folder, c.id))
+            throw new InputError('다른 프로젝트가 사용하는 폴더입니다.')
+          // The folder path is part of every pending run's context, so nothing may be in flight.
+          if (
+            this.#db
+              .prepare(
+                "SELECT 1 FROM runs r JOIN threads t ON t.id=r.thread WHERE t.project=? AND r.phase IN ('approval','queued','starting','running') LIMIT 1",
+              )
+              .get(c.id)
+          )
+            throw new InputError('진행 중인 대화를 멈춘 뒤 폴더를 옮기세요.')
+          this.#write('UPDATE projects SET folder=? WHERE id=?', folder, c.id)
+          return c.id
+        }
+        case 'project.prune':
+          this.project(c.id)
           return c.id
         case 'offer.accept':
         case 'offer.dismiss': {
@@ -1571,6 +1632,26 @@ export class Workspace {
     const path = this.project(thread.project).folder
     if (directory(path) !== path) throw new InputError('프로젝트 경로가 변경되었습니다.')
     return path
+  }
+  // Durable conversations record their folder; a relocation carries them along.
+  sessions(project: string) {
+    return this.#all<{ session: string }>(
+      "SELECT session FROM threads WHERE project=? AND session LIKE 'pi:durable:%'",
+      project,
+    ).map((row) => row.session)
+  }
+  // A dispatch-time snapshot. It is never stored: a run's context must stay comparable until it finishes.
+  sharedNote(row: Run) {
+    const thread = this.target(row.thread)
+    if (!thread.project || this.isolated(row)) return ''
+    const others = this.#db
+      .prepare(
+        "SELECT COUNT(DISTINCT thread) AS n FROM runs WHERE thread IN (SELECT id FROM threads WHERE project=?) AND thread<>? AND id<>? AND phase IN ('queued','starting','running')",
+      )
+      .get(thread.project, thread.id, row.id) as { n: number }
+    return others.n
+      ? `[공유 폴더]\n같은 프로젝트의 다른 대화 ${others.n}개가 진행 중입니다. git checkout·switch·reset·stash·clean·restore로 작업 트리를 바꾸지 말고, 필요하면 사용자에게 확인을 요청하세요.`
+      : ''
   }
   requirePiSessions() {
     const other = this.#all(

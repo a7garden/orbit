@@ -360,17 +360,16 @@ export class ProjectApps {
       this.studio.services.features(String(current)).methods?.some((m) => 'plugin-' + m.id === args.operation)
     ) {
       const page = this.page(args.id)
-      const result = JSON.stringify(
-        this.studio.services.invoke(
-          page,
-          args.revision,
-          String(current),
-          args.operation.slice(7),
-          args.input,
-          true,
-        ),
+      const response = this.studio.services.invoke(
+        page,
+        args.revision,
+        String(current),
+        args.operation.slice(7),
+        args.input,
+        true,
       )
-      changed?.(args.id, args.operation)
+      const result = JSON.stringify(response)
+      if (response.revision !== page.revision) changed?.(args.id, args.operation)
       this.#db
         .prepare('INSERT INTO page_tool_receipts(run,task,fingerprint,result) VALUES(?,?,?,?)')
         .run(run, call.task, fingerprint, result)

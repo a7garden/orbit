@@ -278,7 +278,16 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
               <Name value={s.project.id} locked label="프로젝트 이름" />
               <label>
                 호스트 폴더 경로
-                <input name="folder" readOnly defaultValue={s.project.folder} />
+                <input
+                  name="folder"
+                  readOnly={s.project.id === state.homeProject}
+                  defaultValue={s.project.folder}
+                />
+                {s.project.id !== state.homeProject && (
+                  <small>
+                    폴더를 옮겼다면 새 경로를 입력하세요. 진행 중인 대화가 없어야 하고, 기존 대화는 새 폴더에서 이어집니다.
+                  </small>
+                )}
               </label>
             </>
           ) : (
@@ -432,6 +441,12 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
           : { type: 'session.add', name: name || undefined, project: field(data, 'project') || null }
         break
       default:
+        return
+    }
+    if (s.kind === 'project' && s.project) {
+      const folder = field(data, 'folder')
+      // Relocate first: a refused path leaves the other edits unapplied.
+      if (folder !== s.project.folder && !(await execute({ type: 'project.relocate', id: s.project.id, folder })))
         return
     }
     const id = await execute(command)

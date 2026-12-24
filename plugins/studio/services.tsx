@@ -40,6 +40,7 @@ export function downloadBundle(app: Design) {
     icon: app.icon ?? undefined,
     origins: app.origins,
     methods: app.methods,
+    scenarios: app.scenarios,
     dependencies: app.dependencies,
   })
   const a = document.createElement('a')
@@ -154,6 +155,7 @@ export function Plans({
               <AppFrame
                 preview
                 project={project}
+                methods={app.methods}
                 html={plan.html ?? app.html}
                 setup={plan}
                 provider={library.releases.find((d) => d.id === app.id)?.provider}

@@ -6,6 +6,7 @@ import { AgentExchange, type Question } from './agent.tsx'
 import { liveChannel } from './live.ts'
 import { cdn } from './contract.ts'
 type Props = {
+  methods?: import('./contract.ts').Capabilities['methods']
   dependencies?: string[]
   setup?: import('./contract.ts').Installation
   network?: string[]
@@ -20,6 +21,7 @@ type Props = {
 }
 export function AppFrame({
   project,
+  methods,
   html: documentSource,
   dependencies,
   page,
@@ -48,6 +50,9 @@ export function AppFrame({
   const html = imports
     ? documentSource.replace(/^(\s*<!doctype[^>]*>)?/i, (m) => m + imports)
     : documentSource
+  const spec = preview
+    ? JSON.stringify({ methods, provider, initial: setup?.initial, settings: setup?.settings })
+    : ''
   const frameUrl =
     release && !preview
       ? '/widget-frame?' +
@@ -103,8 +108,8 @@ export function AppFrame({
     latest.current = { context, execute, go }
   })
   useEffect(() => {
-    port.current?.postMessage({ context: JSON.parse(snapshot) })
-  }, [snapshot])
+    if (!preview) port.current?.postMessage({ context: JSON.parse(snapshot) })
+  }, [snapshot, preview])
   const id = page?.id
   const writable = page?.definition.kind === 'canvas'
   const board = page?.definition.kind === 'board'
@@ -113,7 +118,20 @@ export function AppFrame({
     let live: ReturnType<typeof liveChannel> | undefined
     let active = true,
       pending = false
-    function ready(e: MessageEvent) {
+    let trialKey = ''
+    async function trial(body: unknown) {
+      const res = await fetch('/api/studio/trial', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Orbit-Client': '1' },
+        body: JSON.stringify(body),
+      })
+      if (!res.ok) throw Error()
+      return res.json()
+    }
+    const cleanup = () => {
+      if (trialKey) void trial({ key: trialKey, close: true }).catch(() => {})
+    }
+    async function ready(e: MessageEvent) {
       if (
         e.source !== frame.current?.contentWindow ||
         e.origin !== 'null' ||
@@ -125,8 +143,29 @@ export function AppFrame({
       const client = e.ports[0]
       port.current = client
       if (release && !preview) live = liveChannel(project, id ?? 'home', release, client)
-      let sample = latest.current.context
-      client.postMessage({ html, context: sample })
+      const sample = latest.current.context
+      if (preview) {
+        try {
+          const result = await trial({ spec: JSON.parse(spec) })
+          trialKey = result.key
+          if (!active) {
+            cleanup()
+            return
+          }
+          client.postMessage({
+            html,
+            context: {
+              ...result.context,
+              view: 'preview',
+              preview: true,
+              items: sample.items.length ? sample.items : result.context.items,
+            },
+          })
+        } catch {
+          if (active) setStatus('미리보기를 열지 못했습니다. 다시 시도하세요.')
+          return
+        }
+      } else client.postMessage({ html, context: sample })
       client.onmessage = async ({ data }) => {
         if (!active || !data || typeof data !== 'object') return
         if (typeof data.live === 'string') {
@@ -150,6 +189,25 @@ export function AppFrame({
         }
         if (!Number.isSafeInteger(data.id)) return
         const reply = (ok: boolean, value?: unknown) => client.postMessage({ reply: data.id, ok, value })
+        if (preview) {
+          if (pending || data.request === 'agent') return reply(false)
+          pending = true
+          try {
+            const result = await trial({
+              key: trialKey,
+              message: { operation: data.operation, input: data.input, request: data.request },
+            })
+            if (result.context)
+              client.postMessage({ context: { ...result.context, view: 'preview', preview: true } })
+            reply(true, result.value)
+          } catch {
+            reply(false)
+            setStatus('미리보기 작업에 실패했습니다. 입력과 코드를 확인하세요.')
+          } finally {
+            pending = false
+          }
+          return
+        }
         if (data.request === 'agent') {
           if (
             preview ||
@@ -176,17 +234,28 @@ export function AppFrame({
             return reply(false)
           pending = true
           try {
-            const output = await current.execute({
-              type: 'studio.invoke',
-              id,
-              release,
-              method: data.operation,
-              input: data.input ?? null,
-              revision: data.revision,
-            })
+            const output = await current.execute(
+              data.request === 'rows'
+                ? {
+                    type: 'studio.rows',
+                    id,
+                    release,
+                    revision: data.revision,
+                    table: data.operation,
+                    query: data.input,
+                  }
+                : {
+                    type: 'studio.invoke',
+                    id,
+                    release,
+                    method: data.operation,
+                    input: data.input ?? null,
+                    revision: data.revision,
+                  },
+            )
             if (!output) return reply(false)
             const result = JSON.parse(output)
-            if (current.context.revision === data.revision) {
+            if (result.revision !== data.revision && current.context.revision === data.revision) {
               current.context.revision = result.revision
               client.postMessage({ context: current.context })
             }
@@ -241,23 +310,6 @@ export function AppFrame({
           }
           return
         }
-        if (preview) {
-          if (data.operation === 'save') sample = { ...sample, state: data.input }
-          else if (provider === 'boards/tasks' && data.input) {
-            const { item, title, column } = data.input
-            const rows = sample.items as PageContent['items']
-            if (data.operation === 'add')
-              sample = { ...sample, items: [...rows, { id: crypto.randomUUID(), title, column }] }
-            else if (data.operation === 'drop')
-              sample = { ...sample, items: rows.filter((r) => r.id !== item) }
-            else if (data.operation === 'update')
-              sample = { ...sample, items: rows.map((r) => (r.id === item ? { ...r, title, column } : r)) }
-            else return reply(false)
-          } else return reply(false)
-          client.postMessage({ context: sample })
-          reply(true)
-          return
-        }
         if (
           !id ||
           pending ||
@@ -305,12 +357,13 @@ export function AppFrame({
     ask(undefined)
     return () => {
       active = false
+      cleanup()
       live?.close()
       window.removeEventListener('message', ready)
       port.current?.close()
       port.current = null
     }
-  }, [html, id, preview, extension, writable, project, board, listing, release, provider, frameUrl])
+  }, [html, id, preview, extension, writable, project, board, listing, release, provider, frameUrl, spec])
   return (
     <div className="canvas-host">
       <iframe

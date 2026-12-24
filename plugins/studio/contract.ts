@@ -72,7 +72,34 @@ const dependency = z
     /^(?:@[a-z0-9][a-z0-9_-]*\/)?[a-z0-9][a-z0-9._-]*@\d+\.\d+\.\d+\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:js|css)$/,
   )
 export const cdn = 'https://cdn.jsdelivr.net'
+const selector = z.string().trim().min(1).max(140)
+const step = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('fill'), selector, value: z.string().max(300) }),
+  z.strictObject({ op: z.literal('click'), selector }),
+  z.strictObject({ op: z.literal('reload') }),
+  z.strictObject({ op: z.literal('expect'), selector, text: z.string().trim().min(1).max(300) }),
+])
+export const scenarios = z
+  .array(
+    z.strictObject({
+      name,
+      steps: z
+        .array(step)
+        .min(2)
+        .max(14)
+        .refine(
+          (s) =>
+            s.at(-1)?.op === 'expect' &&
+            s.some((t) => t.op === 'click' || t.op === 'fill') &&
+            s.filter((t) => t.op === 'reload').length <= 1,
+        ),
+    }),
+  )
+  .max(4)
+  .refine((s) => JSON.stringify(s).length <= 8192)
+export type Scenario = z.infer<typeof scenarios>[number]
 export const capabilities = z.strictObject({
+  scenarios: scenarios.optional(),
   dependencies: z.array(dependency).max(8).optional(),
   origins: z
     .array(resourceOrigin)
@@ -117,7 +144,36 @@ export const invoke = z.strictObject({
   method: method.shape.id,
   input: z.json(),
 })
+const rowKey = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,47}$/)
+const rowValue = z.union([z.string().max(4096), z.number(), z.boolean(), z.null()])
+const fields = z
+  .record(rowKey, rowValue)
+  .refine((v) => !Object.hasOwn(v, 'id') && Object.keys(v).length > 0 && Object.keys(v).length <= 64)
+export const rowQuery = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('insert'), values: fields }),
+  z.strictObject({ op: z.literal('update'), id: z.uuid(), values: fields }),
+  z.strictObject({ op: z.literal('remove'), id: z.uuid() }),
+  z.strictObject({
+    op: z.literal('list'),
+    where: z.record(rowKey, rowValue).optional(),
+    search: z.string().max(120).optional(),
+    order: rowKey.optional(),
+    desc: z.boolean().optional(),
+    sum: rowKey.optional(),
+    offset: z.int().min(0).max(100000).optional(),
+    limit: z.int().min(1).max(100).optional(),
+  }),
+])
+export const rowsCommand = z.strictObject({
+  type: z.literal('studio.rows'),
+  id: z.uuid(),
+  revision: z.uuid(),
+  release: z.uuid(),
+  table: rowKey,
+  query: rowQuery,
+})
 export const studioCommands = [
+  rowsCommand,
   invoke,
   z.strictObject({
     type: z.literal('studio.channel'),
@@ -189,7 +245,11 @@ export type Library = {
     string,
     {
       report?: {
-        status: 'passed' | 'failed' | 'unavailable'
+        status: 'passed' | 'failed' | 'unavailable' | 'partial'
+        scenarios?: string[]
+        regressions?: number
+        screens?: { width: number; dark: boolean; issues: string[]; image: string }[]
+        reloaded?: boolean
         errors: string[]
         controls: number
         limited: boolean

@@ -162,8 +162,62 @@ test('a reviewed remote update is a new version, not an implicit switch, and pac
   db.execute({ type: 'studio.bind', project, page: id, release, previous: update })
   assert.equal(db.design(release).html, html)
 })
+test('row storage is isolated, paginated, revision checked, and preserved across versions and restart', (t) => {
+  const { db, path } = setup(t)
+  const release = db.execute({ type: 'studio.publish', project, name, html })
+  const id = db.execute({ type: 'studio.open', project, name, release })
+  const other = db.execute({ type: 'studio.open', project: 'B', name, release })
+  const rows = (
+    query: import('zod').infer<typeof import('../plugins/studio/contract.ts').rowQuery>,
+    page = id,
+    version = release,
+    host = db,
+  ) =>
+    JSON.parse(
+      host.execute({
+        type: 'studio.rows',
+        table: 'ledger',
+        id: page,
+        release: version,
+        revision: host.page(page).revision,
+        query,
+      }),
+    ).value
+  const revision = db.page(id).revision
+  const a = rows({ op: 'insert', values: { name: 'Lunch', amount: 8, paid: true } })
+  assert.throws(() =>
+    db.execute({
+      type: 'studio.rows',
+      table: 'ledger',
+      id,
+      release,
+      revision,
+      query: { op: 'remove', id: a.id },
+    }),
+  )
+  const b = rows({ op: 'insert', values: { name: 'Drink', amount: 3, paid: true } })
+  const after = db.page(id).revision
+  const result = rows({ op: 'list', where: { paid: true }, order: 'amount', sum: 'amount', limit: 1 })
+  assert.deepEqual(result, { count: 2, sum: 11, rows: [{ name: 'Drink', amount: 3, paid: true, id: b.id }] })
+  rows({ op: 'update', id: b.id, values: { amount: 3 } })
+  assert.equal(after, db.page(id).revision)
+  assert.equal(rows({ op: 'list' }, other).count, 0)
+  assert.throws(() => rows({ op: 'remove', id: b.id }, other))
+  rows({ op: 'update', id: a.id, values: { amount: 12 } })
+  assert.equal(rows({ op: 'list', search: 'LUNCH', sum: 'amount' }).sum, 12)
+  rows({ op: 'remove', id: b.id })
+  const next = db.execute({ type: 'studio.publish', parent: release, project, name, html })
+  db.execute({ type: 'studio.bind', project, page: id, release: next, previous: release })
+  assert.throws(() => rows({ op: 'list' }))
+  const fresh = new Workspace(path)
+  try {
+    assert.equal(rows({ op: 'list', sum: 'amount' }, id, next, fresh).sum, 12)
+  } finally {
+    fresh.close()
+  }
+})
 test('approved event workers receive metadata once and stop when their release changes', (t) => {
-  const { db } = setup(t)
+  const { db, access, bridge } = setup(t)
   const methods = [
     {
       id: 'record',
@@ -171,7 +225,7 @@ test('approved event workers receive metadata once and stop when their release c
       background: true,
       body: 'store.n=(store.n??0)+1;store.topic=input.event.topic',
     },
-    { id: 'read', description: 'read', body: 'return store' },
+    { id: 'read', description: 'read', body: 'return store', agent: true },
   ]
   const release = db.execute({ type: 'studio.publish', project, name, html, methods })
   const page = db.execute({ type: 'studio.open', project, name, release })
@@ -196,6 +250,18 @@ test('approved event workers receive metadata once and stop when their release c
         release: r,
       }),
     ).value
+  const revision = db.page(id).revision
+  db.execute({ type: 'studio.invoke', id, method: 'read', input: null, release, revision })
+  db.execute({ type: 'page.apply', id, operation: 'plugin-read', input: null, revision })
+  access('edit')
+  bridge().invoke({
+    type: 'page-tool',
+    tool: 'orbit_update',
+    task: 55,
+    args: { op: 'apply', id, operation: 'plugin-read', input: null, revision },
+  })
+  assert.equal(db.page(id).revision, revision)
+  assert.deepEqual(read(release), {})
   save()
   assert.deepEqual(read(release), { n: 1, topic: 'page.changed' })
   const next = db.execute({ type: 'studio.publish', project, parent: release, name, html, methods })

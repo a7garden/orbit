@@ -13,6 +13,7 @@ import { InputError, type Workspace } from '../workspace.ts'
 import type { Command, Run, View } from '../shared/model.ts'
 import type { AgentRuntime } from './runtime.ts'
 import { cliTitleGuide, sessionTitle, splitTitle, titleProgress } from './session-title.ts'
+import { pruneWorktrees, repoState } from './git.ts'
 
 const unknown =
   '전송 또는 결과를 확인하지 못했습니다. 중복 실행을 막기 위해 재전송하지 않았습니다. Pi 작업 상태를 확인하세요.'
@@ -210,6 +211,9 @@ export class Engine {
   projectRoot(id: string) {
     return this.#db.project(id).folder
   }
+  repo(id: string) {
+    return repoState(this.#db.project(id).folder)
+  }
   folder(id: string, path: string) {
     return listFolder(this.#db.project(id).folder, path)
   }
@@ -354,6 +358,10 @@ export class Engine {
     ) {
       command = { ...command, icon: (await projectIcon(this.#db.project(command.id).folder)) ?? null }
     }
+    if (command.type === 'project.prune') {
+      if (this.mode === 'preview') throw new InputError('미리보기에서는 git을 실행할 수 없습니다.')
+      await pruneWorktrees(this.#db.project(command.id).folder)
+    }
     // Recheck after any awaited model or permission lookup, before the write.
     if (this.#snapshot) throw new InputError('백업 중입니다. 잠시 후 다시 시도하세요.')
     if (this.#closed || this.deployment?.held)
@@ -367,7 +375,14 @@ export class Engine {
       Date.now(),
       command.type === 'message.send' && this.#grants.has(command.request),
     )
+    if (
+      (command.type === 'studio.invoke' || command.type === 'studio.rows') &&
+      JSON.parse(id).revision === command.revision
+    )
+      return id
     this.#changed()
+    if (command.type === 'project.relocate')
+      this.#runtime?.relocate?.(this.#db.sessions(command.id), this.#db.project(command.id).folder)
     if (command.type === 'room.stop') {
       const current = this.#db.inFlight().find((r) => r.round_id === command.round)
       if (current) await this.#stop(current)
@@ -434,6 +449,7 @@ export class Engine {
             .filter(Boolean)
             .join('\n\n')
         : ''
+      const shared = this.#db.sharedNote(row)
       if (row.engine && row.engine !== 'orbit') {
         if (this.mode !== 'pi' || grant || policy.tools.length !== 4)
           throw new InputError('제한된 코딩 도구나 MCP 요청에는 Orbit 엔진을 사용하세요.')
@@ -441,6 +457,7 @@ export class Engine {
         const nameSession = this.#db.wantsTitle(row)
         const prompt = [
           row.context,
+          shared,
           guide,
           this.#db.cliHistory(row),
           nameSession ? cliTitleGuide : '',
@@ -496,7 +513,7 @@ export class Engine {
         !row.prompt.startsWith('/')
           ? '여러 도구를 쓰는 긴 작업만: 도구 실행 전 공개 진행 메시지에 [작업 목록]을 한 줄로 쓰고 그 아래 단계별로 "- [ ] 대기", "- [>] 진행", "- [x] 완료", "- [!] 실패" 형식으로 실제 할 일을 짧게 적으세요. 단계가 바뀌면 전체 목록을 갱신하세요. 비밀이나 내부 추론은 적지 마세요. 최종 답변에는 반복하지 마세요.'
           : ''
-      const context = [row.context, extra, guide, ui, history, mcp, plan].filter(Boolean).join('\n\n')
+      const context = [row.context, shared, extra, guide, ui, history, mcp, plan].filter(Boolean).join('\n\n')
       let text = context ? context + '\n\n[요청]\n' + row.prompt : row.prompt
       let model = row.model
       if (this.mode === 'pi') {
@@ -619,7 +636,7 @@ export class Engine {
     const item = this.#db.pendingCheck(row.id)
     if (!item || this.#closed) return
     const { checkApp } = await import('./app-check.ts')
-    const report = await checkApp(item.app)
+    const report = await checkApp(item.app, { previous: item.previous, provider: item.provider })
     if (this.#closed || !this.#db.recordCheck(item.app.id, report)) return
     this.#changed()
     if (item.version === 2 && report.status === 'failed' && !report.limited && !this.#stopping.has(row.id)) {

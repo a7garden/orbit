@@ -1,6 +1,16 @@
 import { fork } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { accessSync, constants, mkdirSync, mkdtempSync, realpathSync, existsSync, rmSync } from 'node:fs'
+import {
+  accessSync,
+  constants,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  existsSync,
+  rmSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import type { PiCatalog } from '../shared/pi.ts'
 import { restrictedOptions } from './worker-policy.ts'
@@ -129,6 +139,21 @@ export class LocalPi implements AgentRuntime {
     const id = randomUUID()
     mkdirSync(join(this.#dir, id), { mode: 0o700 })
     return 'pi:durable:' + id
+  }
+  // A relocated project keeps its conversations; only the recorded folder changes.
+  relocate(sessions: readonly string[], folder: string) {
+    for (const session of sessions) {
+      if (!session.startsWith('pi:durable:')) continue
+      const marker = join(this.#dir, session.slice(11), '.submitted')
+      if (!existsSync(marker)) continue
+      try {
+        const identity = JSON.parse(readFileSync(marker, 'utf8'))
+        if (identity && typeof identity.cwd === 'string')
+          writeFileSync(marker, JSON.stringify({ ...identity, cwd: folder }), { mode: 0o600 })
+      } catch {
+        /* a marker that is not ours is left alone */
+      }
+    }
   }
   async send(
     session: string,

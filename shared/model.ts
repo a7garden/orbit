@@ -202,6 +202,12 @@ export const command = z.discriminatedUnion('type', [
   }),
   z.strictObject({ type: z.literal('project.icon'), id: name, icon: icon.unwrap() }),
   z.strictObject({ type: z.literal('project.move'), id: name, group: nullableName }),
+  z.strictObject({
+    type: z.literal('project.relocate'),
+    id: name,
+    folder: z.string().trim().min(1).max(4096),
+  }),
+  z.strictObject({ type: z.literal('project.prune'), id: name }),
   z.strictObject({ type: z.literal('project.edit'), id: name, ...membership }),
   z.strictObject({ type: z.literal('staff.add'), ...executionFields, ...profile, icon: botIcon }),
   z.strictObject({

@@ -18,7 +18,11 @@ export const frameDocument = `<!doctype html><meta charset="utf-8"><script>
  if (parent === window) return;
  const channel = new MessageChannel(), port = channel.port1;
  const pending = new Map();
- let seq = 0;
+ let seq = 0, dirty=false;
+ function notify(){
+   if(pending.size){dirty=true;return}
+   dirty=false;dispatchEvent(new Event('orbitchange'));
+ }
  function apply(operation,input,request=false) {
    return new Promise((resolve,reject)=>{
      if (pending.size) return reject(Error('저장 중입니다.'));
@@ -33,7 +37,7 @@ export const frameDocument = `<!doctype html><meta charset="utf-8"><script>
    watch(fn){watchers.add(fn);port.postMessage({live:'watch'});fn(peers);return ()=>watchers.delete(fn)},
    set(value){port.postMessage({live:'set',value})}
  };
- const orbit={presence,ask:prompt=>apply('ask',prompt,'agent'),apply:(operation,input)=>apply(operation,input),request:(method,input)=>apply(method,input,true),save:value=>apply('save',value),open:id=>port.postMessage({open:id})};
+ const orbit={get saving(){return pending.size>0},presence,rows:(table,query)=>apply(table,query,'rows'),ask:prompt=>apply('ask',prompt,'agent'),apply:(operation,input)=>apply(operation,input),request:(method,input)=>apply(method,input,true),save:value=>apply('save',value),open:id=>port.postMessage({open:id})};
  port.onmessage = ({data})=>{
    if(data.peers){
      peers=data.peers;
@@ -42,6 +46,7 @@ export const frameDocument = `<!doctype html><meta charset="utf-8"><script>
      const p=pending.get(data.reply);
      pending.delete(data.reply);
      if(p) data.ok?p.resolve(data.value):p.reject(Error('요청을 처리하지 못했거나 취소했습니다.'));
+     if(dirty)queueMicrotask(notify);
    } else {
      Object.assign(orbit,data.context);
      if(typeof data.html==='string'){
@@ -52,7 +57,7 @@ export const frameDocument = `<!doctype html><meta charset="utf-8"><script>
        addEventListener('unhandledrejection',e=>log(e.reason));
        document.write(data.html);
        document.close();
-     } else dispatchEvent(new Event('orbitchange'));
+     } else notify();
    }
  };
  parent.postMessage('orbit:ready','*',[channel.port2]);

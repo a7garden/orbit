@@ -9,6 +9,7 @@ import { tools } from './tools.ts'
 import type { Tailnet } from './access.ts'
 import { authorizedOrigin, type CloudAccess } from './cloud-access.ts'
 import { fetchPackage, fetchChannel } from './app-sources.ts'
+import { trials } from './app-trial.ts'
 import { liveInput } from './app-live.ts'
 import { Hono } from 'hono'
 import { allowOrigin } from './access.ts'
@@ -106,6 +107,14 @@ export function createAPI(
     if (input === undefined || !/^[a-z][a-z0-9-]{0,47}$/.test(c.req.param('method')))
       return c.json({ error: '확장 요청을 확인하세요.' }, 400)
     return c.json({ value: await requestExtension(page, c.req.param('method'), input) })
+  })
+  const trial = trials()
+  app.post('/api/studio/trial', bodyLimit({ maxSize: 256 * 1024 }), async (c) => {
+    try {
+      return c.json(trial(await c.req.json()))
+    } catch {
+      return c.json({ error: '미리보기에서 이 작업을 실행할 수 없습니다.' }, 400)
+    }
   })
   app.post('/api/studio/source', bodyLimit({ maxSize: 1024 }), async (c) => {
     const data = await c.req.json<{ source: string; catalog?: boolean }>().catch(() => null)
@@ -224,6 +233,7 @@ export function createAPI(
     }
     return c.json({ branch: null })
   })
+  app.get('/api/project-git', async (c) => c.json(await engine.repo(c.req.query('id') ?? '')))
   app.get('/api/folder', async (c) =>
     c.json(await engine.folder(c.req.query('id') ?? '', c.req.query('path') ?? '')),
   )
