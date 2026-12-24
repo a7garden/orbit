@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import {
   ChevronRight,
   ChevronsDownUp,
@@ -6,6 +6,7 @@ import {
   FolderPlus,
   Layers3,
   PanelsTopLeft,
+  Rows2,
   Plus,
 } from 'lucide-react'
 import type { Group, Project } from '../../shared/model.ts'
@@ -15,6 +16,12 @@ import { useDevice } from '../../web/preferences.ts'
 import { ProjectMark } from '../../web/marks.tsx'
 import { windowTargets, projectResume } from '../../shared/layout.ts'
 import { Pane } from '../../web/pane.tsx'
+import { elapsed, type Row, type SectionProps } from '../../web/rail.tsx'
+
+const ProjectSessions = createContext<{ sessions: Map<string, Row[]>; now: number }>({
+  sessions: new Map(),
+  now: 0,
+})
 function NavItem({
   label,
   icon,
@@ -79,14 +86,21 @@ function ProjectBranch({ project: p }: { project: Project }) {
   const pages = useDevice().hidden['projectPages']
     ? []
     : (state.pages?.filter((item) => item.project === p.id) ?? [])
+  const { sessions, now } = useContext(ProjectSessions)
+  const chats = sessions.get(p.id) ?? []
+  const count = pages.length + chats.length
   const [expanded, set] = useExpansion('project:' + p.id)
   useEffect(() => {
-    if (page === 'page' && pages.some((t) => t.id === current)) set(true)
+    if (
+      (page === 'page' && pages.some((t) => t.id === current)) ||
+      (page === 'thread' && chats.some((r) => r.t.id === current))
+    )
+      set(true)
   }, [page, current])
   return (
     <div className="proj-tree">
       <div className="tree-head">
-        {pages.length > 0 ? (
+        {count > 0 ? (
           <Icon
             label={p.id + (expanded ? ' 접기' : ' 펼치기')}
             aria-expanded={expanded}
@@ -101,14 +115,33 @@ function ProjectBranch({ project: p }: { project: Project }) {
           <span className="tree-spacer" aria-hidden />
         )}
         <NavItem page="project" id={p.id} label={p.id} icon={<ProjectMark project={p} />}>
-          {!expanded && pages.length > 0 && <span className="tree-count">{pages.length}</span>}
+          {!expanded && count > 0 && <span className="tree-count">{count}</span>}
         </NavItem>
         <Icon label={p.id + ' 새 대화'} onClick={() => edit({ kind: 'session', project: p.id })}>
           <Plus />
         </Icon>
       </div>
-      {expanded && pages.length > 0 && (
+      {expanded && count > 0 && (
         <div className="branch-chats">
+          {chats.map(({ t, last, signal }) => (
+            <NavItem key={t.id} page="thread" id={t.id} label={t.name} icon={<Rows2 />}>
+              {signal ? (
+                <span
+                  className="project-signal"
+                  role="img"
+                  aria-label={signal}
+                  title={signal}
+                  data-signal={signal}
+                />
+              ) : (
+                last && (
+                  <time title={new Date(last.created).toLocaleString('ko-KR')}>
+                    {elapsed(last.created, now)}
+                  </time>
+                )
+              )}
+            </NavItem>
+          ))}
           {pages.map((item) => (
             <NavItem key={item.id} page="page" id={item.id} label={item.name} icon={<PanelsTopLeft />} />
           ))}
@@ -123,7 +156,24 @@ function GroupBranch({ group: g }: { group: Group }) {
     state.groups.some((s) => s.parent === g.id) || state.projects.some((p) => p.group_id === g.id)
   const [expanded, set] = useExpansion('group:' + g.id)
   useEffect(() => {
-    if (page === 'group' && current === g.id) set(true)
+    const project =
+      page === 'project'
+        ? current
+        : page === 'thread'
+          ? state.threads.find((t) => t.id === current && t.kind === 'project')?.project
+          : page === 'page'
+            ? state.pages?.find((p) => p.id === current)?.project
+            : null
+    let group = page === 'group' ? current : state.projects.find((p) => p.id === project)?.group_id
+    const seen = new Set<string>()
+    while (group && !seen.has(group)) {
+      if (group === g.id) {
+        set(true)
+        break
+      }
+      seen.add(group)
+      group = state.groups.find((item) => item.id === group)?.parent
+    }
   }, [page, current, g.id])
   return (
     <div className="branch">
@@ -171,7 +221,14 @@ function Folders({ parent = null }: { parent?: string | null }) {
   )
 }
 
-export function Projects({ title }: { title: string }) {
+export function Projects({ title, all, now }: SectionProps) {
+  const sessions = new Map<string, Row[]>()
+  for (const row of all) {
+    if (row.t.kind !== 'project' || !row.t.project) continue
+    const children = sessions.get(row.t.project) ?? []
+    children.push(row)
+    sessions.set(row.t.project, children)
+  }
   const { state, edit } = useOrbit()
   function expand(all: boolean) {
     for (const p of state.projects) preference('project:' + p.id, all ? 'open' : 'closed')
@@ -202,7 +259,9 @@ export function Projects({ title }: { title: string }) {
         </>
       }
     >
-      <Folders />
+      <ProjectSessions.Provider value={{ sessions, now }}>
+        <Folders />
+      </ProjectSessions.Provider>
       {!state.projects.length && !state.groups.length && (
         <button className="nav understated" onClick={() => edit({ kind: 'project' })}>
           <FolderPlus />

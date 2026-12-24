@@ -8,6 +8,7 @@ export function Pane({
   count,
   buttons,
   children,
+  preview,
   compact = false,
   attention = 0,
   working = 0,
@@ -17,6 +18,7 @@ export function Pane({
   count?: number
   buttons: ReactNode
   children: ReactNode
+  preview?: ReactNode
   compact?: boolean
   attention?: number
   working?: number
@@ -26,10 +28,11 @@ export function Pane({
   useEffect(() => {
     if (focus) set(true)
   }, [focus])
+  const showingPreview = !expanded && !!preview
   const label = title + (expanded ? ' 축소' : ' 펼치기')
   return (
     <section className="rail-pane" aria-label={title} data-expanded={expanded}>
-      <div className="pane-heading">
+      <div className="pane-heading" data-preview={showingPreview}>
         <button
           type="button"
           className="plain pane-label"
@@ -64,15 +67,19 @@ export function Pane({
           <span className="fold-mark">
             <ChevronRight />
           </span>
-          {!expanded && attention > 0 && (
+          {!showingPreview && !expanded && attention > 0 && (
             <span className="fold-attention" aria-label={'확인 필요 ' + attention}>
               {attention}
             </span>
           )}
-          {!expanded && working > 0 && <span className="pulse" aria-label={'실행 중 ' + working} />}
-          {!expanded && typeof count === 'number' && count > 0 && <span className="pane-count">{count}</span>}
+          {!showingPreview && !expanded && working > 0 && (
+            <span className="pulse" aria-label={'실행 중 ' + working} />
+          )}
+          {!showingPreview && !expanded && typeof count === 'number' && count > 0 && (
+            <span className="pane-count">{count}</span>
+          )}
         </button>
-        <div className="pane-actions">{buttons}</div>
+        {showingPreview ? preview : <div className="pane-actions">{buttons}</div>}
       </div>
       <div className="pane-collapse" data-open={expanded} inert={!expanded || undefined}>
         <div className="pane-collapse-inner">

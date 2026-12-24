@@ -143,8 +143,7 @@
   .kind button {
     min-height: 40px;
   }
-  .pane-heading .icon,
-  .sidebar-toolbar-left .icon {
+  .pane-heading .icon {
     width: 36px;
     min-width: 36px;
     min-height: 36px;

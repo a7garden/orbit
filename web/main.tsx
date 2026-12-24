@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { ChevronRight, Plus, Search, X } from 'lucide-react'
 import type { Command, View } from '../shared/model.ts'
 import { Body, labels } from './screens.tsx'
-import { navigation } from './navigation.tsx'
+import { ACTIVITY_WIDTH, ActivityBar, ActivityList, railPage, type ListMode } from './activity-bar.tsx'
 import { Context, Icon, useOrbit, type Page, type Sheet } from './ui.tsx'
 import { SidebarUpdatePill, UpdateManager } from './update.tsx'
 import { ProjectWorkspace, WorkspaceProvider } from './workspace.tsx'
@@ -46,6 +46,8 @@ const MAX_SIDEBAR_WIDTH = 420
 const DEFAULT_SIDEBAR_WIDTH = 272
 
 function Sidebar({
+  mode,
+  selectList,
   open,
   compact,
   width,
@@ -56,6 +58,8 @@ function Sidebar({
   connected,
   focus,
 }: {
+  mode: ListMode
+  selectList: (mode: ListMode) => void
   open: boolean
   compact: boolean
   width: number
@@ -66,14 +70,9 @@ function Sidebar({
   connected: boolean
   focus: number
 }) {
-  const { state, edit, go, page } = useOrbit()
+  const { state, edit, go } = useOrbit()
   const device = useDevice()
   const [scrolled, setScrolled] = useState(false)
-  const navItems = navigation()
-  const topNav = navItems.filter((a) => a.activity === 'top' && !device.hidden['nav:' + a.id])
-  const bottomNav = navItems.filter(
-    (a) => a.activity === 'bottom' && (a.id === 'settings' || !device.hidden['nav:' + a.id]),
-  )
   const modeDot = !connected
     ? 'offline'
     : state.mode === 'offline'
@@ -87,12 +86,20 @@ function Sidebar({
       className={
         'navigation-shell' + (open ? ' is-open' : ' is-collapsed') + (resizing ? ' is-resizing' : '')
       }
-      style={!compact ? ({ '--sidebar-width': width + 'px' } as React.CSSProperties) : undefined}
-      inert={!open || undefined}
-      aria-hidden={!open || undefined}
+      style={
+        { '--activity-width': ACTIVITY_WIDTH + 'px', '--sidebar-width': width + 'px' } as React.CSSProperties
+      }
+      inert={(compact && !open) || undefined}
+      aria-hidden={(compact && !open) || undefined}
       aria-label="작업 공간"
     >
-      <div className="navigation-inner">
+      <ActivityBar mode={mode} open={open} select={selectList} />
+      <div
+        className="navigation-inner"
+        id="workspace-list-region"
+        inert={!open || undefined}
+        aria-hidden={!open || undefined}
+      >
         <div className="sidebar-header-row">
           {compact && (
             <button type="button" className="plain brand-pill" onClick={() => go('inbox')}>
@@ -114,9 +121,10 @@ function Sidebar({
             )}
           </div>
         </div>
-        <div className="sidebar-scroll-line" data-scrolled={scrolled} aria-hidden />
+        <div className="sidebar-scroll-line" data-scrolled={mode === 'workspaces' && scrolled} aria-hidden />
         <div
           className="sidebar-viewport"
+          hidden={mode !== 'workspaces'}
           onScroll={(e) => {
             const next = e.currentTarget.scrollTop > 2
             if (next !== scrolled) setScrolled(next)
@@ -133,54 +141,18 @@ function Sidebar({
               <span>검색</span>
               <kbd>{keyLabel(binding('switch'))}</kbd>
             </button>
-            {topNav.map(({ id, title, label, icon: Symbol, badge }) => {
-              const notice = badge?.(state)
-              const count = notice ? /\d+/.exec(notice)?.[0] : undefined
-              const urgent = notice?.includes('확인 필요')
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  className="nav sidebar-nav-item"
-                  title={notice ? `${label} · ${notice}` : label}
-                  aria-current={page === id ? 'page' : undefined}
-                  onClick={() => go(id)}
-                >
-                  <Symbol />
-                  <span className="truncate">{title}</span>
-                  {notice && (
-                    <span className={'nav-pill' + (urgent ? ' urgent' : '')} aria-label={notice}>
-                      {count ?? ''}
-                    </span>
-                  )}
-                </button>
-              )
-            })}
           </nav>
           <RailLists focus={focus} />
+        </div>
+        <div className="sidebar-viewport activity-list" hidden={mode !== 'activity'}>
+          <ActivityList />
         </div>
         <footer className="sidebar-footer">
           <SidebarUpdatePill />
           {device.quotaMode !== 'hidden' && state.mode !== 'offline' && (
             <ProviderUsage used={device.quotaMode === 'used'} />
           )}
-          <div className="sidebar-toolbar" role="toolbar" aria-label="하단 도구">
-            <div className="sidebar-toolbar-left">
-              {bottomNav.map((item) => {
-                const { id, label, icon: Symbol } = item
-                const shortcut = 'shortcut' in item ? item.shortcut : undefined
-                return (
-                  <Icon
-                    key={id}
-                    label={shortcut ? `${label} (${shortcut})` : label}
-                    aria-current={page === id ? 'page' : undefined}
-                    onClick={() => go(id)}
-                  >
-                    <Symbol />
-                  </Icon>
-                )
-              })}
-            </div>
+          <div className="sidebar-toolbar">
             <button
               type="button"
               className="mode plain"
@@ -217,7 +189,10 @@ function Sidebar({
             onResizeState(true)
           }}
           onPointerMove={(e) => {
-            if (e.currentTarget.hasPointerCapture(e.pointerId)) onResize(e.clientX)
+            if (e.currentTarget.hasPointerCapture(e.pointerId))
+              onResize(
+                e.clientX / (Number(getComputedStyle(document.documentElement).zoom) || 1) - ACTIVITY_WIDTH,
+              )
           }}
           onPointerUp={() => onResizeState(false)}
           onPointerCancel={() => onResizeState(false)}
@@ -244,11 +219,16 @@ function App() {
   const [error, warn] = useState('')
   const [connected, connect] = useState(true)
   const [compact, setCompact] = useState(matchMedia('(max-width: 760px)').matches)
-  const [open, setOpen] = useState(() =>
+  const [mode, setMode] = useState<ListMode>('workspaces')
+  const [listOpen, setOpen] = useState(() =>
     matchMedia('(max-width: 760px)').matches
       ? location.hash === '#threads'
       : preference('sidebar') !== 'closed' || location.hash === '#threads',
   )
+  const standalone = railPage(page) && !compact
+  const open = listOpen && !standalone
+  const lastSurface = useRef<{ page: Page; current?: string }>({ page: 'inbox' })
+  if (!railPage(page) && page !== 'settings' && page !== 'setup') lastSurface.current = { page, current }
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = Number(preference('sidebarWidth'))
     return saved >= MIN_SIDEBAR_WIDTH && saved <= MAX_SIDEBAR_WIDTH ? saved : DEFAULT_SIDEBAR_WIDTH
@@ -263,7 +243,21 @@ function App() {
     lastWorkspace.current = { page, current }
   }
 
+  function selectList(next: ListMode) {
+    if (page === 'settings') go(lastSurface.current.page, lastSurface.current.current)
+    else if (next === mode && !standalone) {
+      toggleSidebar()
+      return
+    }
+    setMode(next)
+    toggleSidebar(true)
+  }
   function toggleSidebar(next?: boolean) {
+    if (standalone && next !== false) {
+      const prev = lastSurface.current
+      go(prev.page, prev.current)
+      next = true
+    }
     setOpen((prev) => {
       const value = typeof next === 'boolean' ? next : !prev
       if (!compact) preference('sidebar', value ? 'open' : 'closed')
@@ -296,8 +290,9 @@ function App() {
 
   function showThreads() {
     setSheet(null)
+    setMode('workspaces')
     if (page === 'settings') {
-      const prev = lastWorkspace.current
+      const prev = railPage(lastWorkspace.current.page) ? lastSurface.current : lastWorkspace.current
       location.hash = prev.page + (prev.current ? '/' + encodeURIComponent(prev.current) : '')
     }
     toggleSidebar(true)
@@ -609,10 +604,6 @@ function App() {
   const project = state.projects.find(
     (p) => p.id === (page === 'project' ? current : (workPage?.project ?? thread?.project)),
   )
-  const inboxNotice = navigation()
-    .find((n) => n.id === 'inbox')
-    ?.badge?.(state)
-
   return (
     <Context.Provider
       value={{
@@ -640,7 +631,12 @@ function App() {
         {page === 'setup' ? (
           <Setup connected={connected} />
         ) : page === 'settings' ? (
-          <div className="app settings-shell" data-shell-card="">
+          <div
+            className="app settings-shell"
+            data-shell-card=""
+            style={{ '--activity-width': ACTIVITY_WIDTH + 'px' } as React.CSSProperties}
+          >
+            {!compact && <ActivityBar mode={mode} open={false} select={selectList} />}
             <Body />
             {sheet && <Forms sheet={sheet} key={sheet.kind} />}
           </div>
@@ -671,16 +667,12 @@ function App() {
                   onClick={() => toggleSidebar()}
                 >
                   <SidebarToggleIcon side="left" />
-                  {!open && inboxNotice && (
-                    <span
-                      className={'toggle-dot' + (inboxNotice.includes('확인 필요') ? ' urgent' : '')}
-                      aria-label={inboxNotice}
-                    />
-                  )}
                 </button>
               </div>
             )}
             <Sidebar
+              mode={mode}
+              selectList={selectList}
               open={open}
               compact={compact}
               width={sidebarWidth}
@@ -706,7 +698,7 @@ function App() {
                 project={project}
                 sidebarOpen={open}
                 compact={compact}
-                collapsedLeftWidth={collapsedLeftWidth}
+                collapsedLeftWidth={Math.max(0, collapsedLeftWidth - ACTIVITY_WIDTH)}
                 toggleSidebar={() => toggleSidebar()}
                 connected={connected}
                 onRefresh={refresh}

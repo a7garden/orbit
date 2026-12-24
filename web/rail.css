@@ -105,10 +105,10 @@
 aside.navigation-shell {
   --sidebar-width: 272px;
   position: relative;
-  width: var(--sidebar-width);
+  width: calc(var(--sidebar-width) + var(--activity-width));
   flex: none;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   padding: 0;
   background: var(--rail);
   border-right: 0;
@@ -116,7 +116,7 @@ aside.navigation-shell {
   transition: width 300ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 aside.navigation-shell.is-collapsed {
-  width: 0;
+  width: var(--activity-width);
   transition-duration: 200ms;
 }
 aside.navigation-shell.is-resizing {
@@ -213,7 +213,7 @@ aside.navigation-shell.is-resizing {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 6px 8px 8px;
+  padding: 0 8px 4px;
 }
 .rail-search.plain {
   display: flex;
@@ -221,9 +221,9 @@ aside.navigation-shell.is-resizing {
   justify-content: flex-start;
   width: 100%;
   gap: 8px;
-  height: 31px;
-  min-height: 31px;
-  margin-bottom: 3px;
+  height: 32px;
+  min-height: 32px;
+  margin-bottom: 0;
   padding: 0 9px;
   border-radius: 7px;
   background: color-mix(in srgb, var(--ink) 5%, transparent);
@@ -251,53 +251,6 @@ aside.navigation-shell.is-resizing {
 .rail-search:hover kbd,
 .rail-search:focus-visible kbd {
   opacity: 1;
-}
-
-.sidebar-nav-item.nav {
-  min-height: 31px;
-  height: 31px;
-  padding: 0 9px;
-  gap: 9px;
-  border-radius: 7px;
-  font-size: 13px;
-  font-weight: 500;
-  color: color-mix(in srgb, var(--ink) 76%, var(--muted));
-  margin: 0;
-}
-.sidebar-nav-item.nav svg {
-  width: 15.5px;
-  height: 15.5px;
-  stroke-width: 1.75;
-}
-.sidebar-nav-item.nav:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 5.5%, transparent);
-  color: var(--ink);
-}
-.sidebar-nav-item.nav[aria-current='page'] {
-  background: var(--on);
-  color: var(--ink);
-  font-weight: 600;
-}
-.sidebar-nav-item.nav[aria-current='page'] svg {
-  stroke-width: 2;
-}
-.nav-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 17px;
-  padding: 0 5.5px;
-  border-radius: 99px;
-  font-size: 11px;
-  font-weight: 620;
-  font-variant-numeric: tabular-nums;
-  background: var(--focus-bg);
-  color: var(--focus);
-}
-.nav-pill.urgent {
-  background: var(--warn-bg);
-  color: var(--warn);
 }
 
 /* Foldable Sections (Bots / Projects / Threads) */
@@ -613,29 +566,9 @@ aside.navigation-shell.is-resizing {
 .sidebar-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 4px;
   min-height: 30px;
-}
-.sidebar-toolbar-left {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.sidebar-toolbar-left .icon {
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  min-height: 28px;
-  border-radius: 6px;
-}
-.sidebar-toolbar-left .icon[aria-current='page'] {
-  background: var(--on);
-  color: var(--ink);
-}
-.sidebar-toolbar-left .icon svg {
-  width: 15px;
-  height: 15px;
 }
 .sidebar-toolbar .mode.plain {
   min-width: 0;
@@ -688,12 +621,13 @@ aside.navigation-shell.is-resizing {
     box-shadow: none;
   }
   .navigation-inner {
-    width: 100%;
+    width: calc(100% - var(--activity-width));
     min-width: 0;
     transform: none !important;
     opacity: 1 !important;
   }
   .sidebar-header-row {
+    margin-left: calc(-1 * var(--activity-width));
     justify-content: space-between;
     padding: 0 10px;
   }
@@ -703,8 +637,7 @@ aside.navigation-shell.is-resizing {
   .pane-actions {
     opacity: 1;
   }
-  .pane-heading .icon,
-  .sidebar-toolbar-left .icon {
+  .pane-heading .icon {
     width: 34px;
     min-width: 34px;
     height: 34px;
@@ -718,4 +651,250 @@ aside.navigation-shell.is-resizing {
   .rail-filters select {
     width: 97px;
   }
+}
+
+/* The activity bar stays available when the list is closed. */
+.activity-bar {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: var(--activity-width);
+  margin-top: var(--strip);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 0 max(8px, env(safe-area-inset-bottom));
+  background: var(--rail);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.is-open > .activity-bar,
+.settings-shell > .activity-bar {
+  box-shadow: inset -1px 0 var(--line);
+}
+.settings-shell > .settings-layout {
+  min-width: 0;
+  flex: 1;
+}
+.activity-bar > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.activity-bar .icon {
+  position: relative;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+  color: var(--muted);
+  border-radius: 7px;
+}
+.activity-bar .icon svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.7;
+}
+.activity-bar button.icon:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+.activity-bar button.icon:is([aria-pressed='true'], [aria-current='page']) {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  color: var(--ink);
+}
+.activity-dot {
+  position: absolute;
+  right: 1px;
+  top: 1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--focus);
+  box-shadow: 0 0 0 1.5px var(--rail);
+}
+.activity-dot[data-urgent='true'] {
+  background: var(--warn);
+}
+.activity-list {
+  padding: 0 8px;
+}
+.activity-inbox.nav {
+  height: 32px;
+  font-weight: 560;
+}
+.activity-group {
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.activity-group h3 {
+  font-size: 12px;
+  font-weight: 580;
+  color: var(--muted);
+  margin: 10px 8px 5px;
+}
+.activity-group h3 span {
+  margin-left: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.activity-group button.nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  text-align: left;
+  gap: 2px 8px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.activity-group button.nav span:last-child {
+  grid-column: 1/-1;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.activity-group small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.sidebar-viewport:not([hidden]) {
+  animation: fade-in 140ms ease-out;
+}
+.rail-lists > .rail-pane:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+@media (pointer: coarse) {
+  .activity-bar .icon {
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+  }
+  .activity-bar > div {
+    gap: 8px;
+  }
+}
+
+.pane-heading[data-preview='true'] {
+  gap: 0;
+}
+.pane-heading[data-preview='true'] .pane-label {
+  flex: 0 0 auto;
+  padding-right: 4px;
+}
+.bot-strip {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-padding-inline: 12px;
+  mask-image: linear-gradient(
+    to right,
+    var(--left-edge, #000),
+    #000 12px,
+    #000 calc(100% - 12px),
+    var(--right-edge, #000)
+  );
+}
+.bot-strip[data-before='true'] {
+  --left-edge: transparent;
+}
+.bot-strip[data-after='true'] {
+  --right-edge: transparent;
+}
+.bot-strip button.bot-face {
+  position: relative;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--ring, transparent);
+  transition:
+    box-shadow 150ms ease-out,
+    transform 150ms ease-out;
+}
+.bot-strip .bot-face .avatar {
+  height: 20px;
+  width: 20px;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.bot-strip .bot-face .avatar:not(.room-avatar) .mark {
+  border-radius: 50%;
+}
+.bot-strip .bot-face .avatar svg {
+  width: 13px;
+  height: 13px;
+}
+.bot-strip .bot-face:is([aria-current='page'], :hover) {
+  --ring: var(--ink);
+}
+.bot-strip .bot-face[data-signal='확인 필요'] {
+  --ring: var(--warn);
+}
+.bot-strip .bot-face[data-signal='읽지 않음'] {
+  --ring: var(--focus);
+}
+.bot-strip .bot-face[data-signal='실행 중'] {
+  --ring: var(--ok);
+}
+.bot-strip .bot-face:hover {
+  transform: translateY(-1px);
+}
+.bot-strip .bot-face[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: 7px;
+  width: 6px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+.bot-strip .bot-face:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.branch-chats .nav {
+  min-height: 34px;
+  padding: 4px 8px;
+  gap: 7px;
+}
+.branch-chats .nav .truncate {
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+}
+.branch-chats .nav time {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.project-signal {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--warn);
+}
+.project-signal[data-signal='읽지 않음'] {
+  background: var(--focus);
+  border-color: var(--focus);
+}
+.project-signal[data-signal='실행 중'] {
+  border-color: var(--ok);
+  border-right-color: transparent;
+  animation: spin 1.25s linear infinite;
 }

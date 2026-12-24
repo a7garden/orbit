@@ -6,10 +6,12 @@ import { useState, useRef, useEffect } from 'react'
 import { ChevronRight, Plus, SlidersHorizontal } from 'lucide-react'
 import { roomMembers } from '../../shared/rooms.ts'
 import type { Thread } from '../../shared/model.ts'
+import { useDevice } from '../../web/preferences.ts'
 import { Chat } from './chat.tsx'
 const filters = ['전체', '실행 중', '대기 중', '단체방', '세션']
 function ThreadPane({ title, all, now, focus }: SectionProps) {
   const { state, edit, current, page } = useOrbit()
+  const projectsVisible = !useDevice().hidden['section:projects']
   const [filter, choose] = useState('전체')
   const [query, set] = useState('')
   const [options, show] = useState(false)
@@ -40,6 +42,17 @@ function ThreadPane({ title, all, now, focus }: SectionProps) {
   }
   const visible = all
     .filter(({ t, last, bucket }) => {
+      // Project conversations already appear below their project; keep global search and filters complete.
+      if (
+        projectsVisible &&
+        t.kind === 'project' &&
+        t.project &&
+        filter === '전체' &&
+        !options &&
+        !q &&
+        !bucket
+      )
+        return false
       if (!last && t.kind === 'staff' && !q && !bucket && !(page === 'thread' && current === t.id))
         return false
       return (

@@ -55,7 +55,7 @@ export function Display() {
         <Check field="reduce" title="애니메이션 줄이기" hint="사이드바 전환과 패널 열기 효과를 즉시 반영합니다." />
       </Group>
 
-      <Group title="사이드바 구성" description="좌측 사이드바에 표시할 섹션과 바로가기를 선택합니다.">
+      <Group title="사이드바 구성" description="액티비티 바의 바로가기와 작업 영역에 표시할 섹션을 선택합니다.">
         <Check field="dense" title="간격 좁게 표시" hint="봇과 스레드 목록의 행 높이를 줄여 더 많은 항목을 한눈에 봅니다." />
         {visibility('projectPages', '프로젝트의 작업 페이지 표시', '프로젝트 트리 아래에 작업 페이지를 함께 펼칩니다.')}
         {sections.map((item) => visibility('section:' + item.id, item.title + ' 섹션 표시'))}

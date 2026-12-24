@@ -3,8 +3,10 @@ import { active, phaseLabels, type View } from '../shared/model.ts'
 import { Avatar, useOrbit } from './ui.tsx'
 import { useDevice } from './preferences.ts'
 import { sections } from '../shared/plugins.ts'
+import { threadSignals } from '../shared/sidebar.ts'
 import { webHost } from './host.ts'
 function rows(state: View) {
+  const signals = threadSignals(state)
   const latest = new Map((state.latest ?? state.runs).map((r) => [r.thread, r]))
   const running = new Set<string>(),
     approval = new Set<string>(),
@@ -28,11 +30,18 @@ function rows(state: View) {
               ? '대기 중'
               : ''
       const bucket = status === '승인 대기' ? '대기 중' : status
-      return { t, last, status, bucket, done: !status && last?.phase === 'done' }
+      return {
+        t,
+        last,
+        signal: signals.get(t.id) ?? '',
+        status,
+        bucket,
+        done: !status && last?.phase === 'done',
+      }
     })
 }
 export type Row = ReturnType<typeof rows>[number]
-function elapsed(at: number, now: number) {
+export function elapsed(at: number, now: number) {
   const minutes = Math.floor((now - at) / 60000)
   if (minutes < 1) return '지금'
   if (minutes < 60) return minutes + '분'
