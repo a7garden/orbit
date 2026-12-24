@@ -1,4 +1,4 @@
-import { configure, useDevice, currentDevice, matches, binding, keyLabel } from './preferences.ts'
+import { openAs, configure, useDevice, currentDevice, matches, binding, keyLabel } from './preferences.ts'
 import { Notifications } from './notifications.tsx'
 import { createRoot } from 'react-dom/client'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -280,9 +280,11 @@ function App() {
           project:
             page === 'project'
               ? current
-              : page === 'thread'
-                ? (state?.threads.find((t) => t.id === current)?.project ?? undefined)
-                : undefined,
+              : page === 'page'
+                ? state?.pages?.find((p) => p.id === current)?.project
+                : page === 'thread'
+                  ? (state?.threads.find((t) => t.id === current)?.project ?? undefined)
+                  : undefined,
         })
         return
       }
@@ -300,7 +302,7 @@ function App() {
     }
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
-  }, [compact, sheet, page, current, state?.threads])
+  }, [compact, sheet, page, current, state?.threads, state?.projects, state?.pages, state?.policy])
   useEffect(() => {
     if (current && page === 'thread' && state?.threads.some((t) => t.id === current && !t.archived))
       preference('recentThread', current)
@@ -341,7 +343,21 @@ function App() {
   }, [protect])
   function edit(s: Sheet | null) {
     warn('')
-    setSheet(s)
+    if (s?.kind === 'session' && s.project && !s.configure) {
+      const project = s.project
+      const surface =
+        s.surface ??
+        state?.projects.find((p) => p.id === project)?.policy?.surface ??
+        state?.policy?.surface ??
+        'chat'
+      const from = location.hash
+      setSheet(null)
+      void execute({ type: 'project.session', project }).then((id) => {
+        if (!id || location.hash !== from) return
+        openAs(id, surface)
+        go('thread', id)
+      })
+    } else setSheet(s)
     if (compact) toggle(false)
   }
   function go(page: Page, id?: string) {

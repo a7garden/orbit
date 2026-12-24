@@ -1,4 +1,4 @@
-import { useDevice } from '../../web/preferences.ts'
+import { requestedSurface, useDevice } from '../../web/preferences.ts'
 import { forThread } from '../../shared/preferences.ts'
 import { RoomEmpty, RoomHeader, useRecipients } from '../../web/rooms.tsx'
 import { useComposer } from '../../web/pi-controls.tsx'
@@ -526,6 +526,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
           )}
           <textarea
             aria-label="메시지"
+            autoFocus={requestedSurface(t.id)==='chat'}
             rows={2}
             spellCheck={device.spell}
             autoCorrect={device.spell ? 'on' : 'off'}

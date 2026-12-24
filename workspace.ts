@@ -333,8 +333,10 @@ export class Workspace {
         picture.length < 45 ||
         picture.length > 49152 ||
         picture.toString('hex', 0, 16) !== '89504e470d0a1a0a0000000d49484452' ||
-        picture.readUInt32BE(16) !== 96 ||
-        picture.readUInt32BE(20) !== 96 ||
+        [16, 20].some((offset) => {
+          const size = picture!.readUInt32BE(offset)
+          return size < 1 || size > 96 || (!owner.startsWith('project:') && size !== 96)
+        }) ||
         picture.toString('hex', picture.length - 8) !== '49454e44ae426082'
       )
         throw new InputError('아이콘을 읽지 못했습니다. 다른 이미지를 선택하세요.')
@@ -854,6 +856,10 @@ export class Workspace {
             throw new InputError('같은 프로젝트의 대화를 선택하세요.')
           return this.#enqueue(c.request, c.thread, this.#apps.prompt(c), now)
         }
+        case 'project.icon':
+          this.project(c.id)
+          this.#mark('project:' + c.id, c.icon)
+          return c.id
         case 'project.add':
         case 'project.edit':
           if (c.type === 'project.add') this.addProject(c.id, c.folder, c.group)
@@ -862,12 +868,7 @@ export class Workspace {
             this.#write('UPDATE projects SET group_id=? WHERE id=?', c.group, c.id)
             this.#write('DELETE FROM membership WHERE project=?', c.id)
           }
-          this.#mark(
-            'project:' + c.id,
-            c.type === 'project.add' && c.icon === undefined
-              ? autoIcon(c.id, true, this.#icons(true))
-              : c.icon,
-          )
+          this.#mark('project:' + c.id, c.icon)
           if (c.instructions !== undefined) this.#save('instructions:' + c.id, c.instructions)
           for (const pack of c.packs) this.#write('INSERT INTO membership VALUES (?,?)', c.id, pack)
           return c.id
@@ -888,10 +889,22 @@ export class Workspace {
         case 'session.add':
         case 'project.session': {
           const id = randomUUID()
+          let title = c.name
+          if (!title) {
+            const taken = new Set(
+              this.#all<{ name: string }>(
+                "SELECT name FROM threads WHERE project IS ? AND kind='project' AND name LIKE '새 대화%'",
+                c.project,
+              ).map((r) => r.name),
+            )
+            title = '새 대화'
+            for (let i = 2; taken.has(title); i++) title = '새 대화 ' + i
+            this.#save('untitled:' + id, '1')
+          }
           this.#write(
             "INSERT INTO threads (id,kind,name,role,project) VALUES (?,'project',?,'',?)",
             id,
-            c.name,
+            title,
             c.project,
           )
           return id
@@ -900,6 +913,7 @@ export class Workspace {
           if (this.target(c.id).kind === 'room') throw new InputError('단체방 설정에서 이름을 변경하세요.')
           if (!this.#write("UPDATE threads SET name=? WHERE id=? AND kind='project'", c.name, c.id))
             throw new InputError('프로젝트 대화를 찾을 수 없습니다.')
+          this.#save('untitled:' + c.id, '0')
           return c.id
         case 'staff.edit':
           if (
@@ -1178,7 +1192,7 @@ export class Workspace {
       !isolated &&
       thread.kind === 'project' &&
       this.policy().autoTitle &&
-      thread.name === '새 세션' &&
+      (this.#setting('untitled:' + threadId) ?? (thread.name === '새 세션' ? '1' : '0')) === '1' &&
       !this.#all('SELECT 1 FROM runs WHERE thread=? LIMIT 1', threadId).length
     )
       this.#write(

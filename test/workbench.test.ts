@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import { Workspace } from '../workspace.ts'
 import { command } from '../shared/model.ts'
 import { LiveTurn } from '../server/progress.ts'
+import { Engine } from '../server/engine.ts'
+import { projectIcon } from '../server/project-icon.ts'
 import { listFolder } from '../server/tree.ts'
 
 function fixture(t: TestContext) {
@@ -60,6 +62,44 @@ test('invalid artwork rolls back the entire edit and project marks reject bot-on
   )
   assert.equal(db.target(id).name, bot.name)
   db.close()
+})
+test('project artwork follows safe local icons, survives edits and can be rediscovered without changing settings', async (t) => {
+  const { open, folder } = fixture(t)
+  const db = open()
+  t.after(() => db.close())
+  const engine = new Engine(db, folder)
+  const raw = Buffer.from(png, 'base64')
+  const outside = join(folder, '..', 'outside.png')
+  writeFileSync(outside, raw)
+  symlinkSync(outside, join(folder, 'icon.png'))
+  symlinkSync(join(folder, '..'), join(folder, 'public'))
+  writeFileSync(join(folder, 'index.html'), '<link rel="icon" href="../outside.png">')
+  writeFileSync(join(folder, '..', 'favicon.png'), raw)
+  writeFileSync(join(folder, 'logo.png'), Buffer.alloc(600000))
+  writeFileSync(join(folder, 'favicon.png'), 'not an image')
+  assert.equal(await projectIcon(folder), undefined)
+  writeFileSync(join(folder, 'index.html'), '<link href="/symbol.png?v=2" rel="icon">')
+  writeFileSync(join(folder, 'symbol.png'), raw)
+  const image = await projectIcon(folder)
+  assert.match(image!, /^data:image\/png;base64,/)
+  await engine.execute({
+    type: 'project.add',
+    folder,
+    id: 'Game',
+    group: null,
+    packs: [],
+    instructions: 'keep',
+  })
+  const icon = db.project('Game').icon!
+  assert.match(icon, /^pic:/)
+  assert.deepEqual(Buffer.from(db.picture(icon.slice(4))!), Buffer.from(image!.split(',')[1], 'base64'))
+  await engine.execute({ type: 'project.edit', id: 'Game', group: null, packs: [] })
+  assert.equal(db.project('Game').icon, icon)
+  await engine.execute({ type: 'project.icon', id: 'Game', icon: '3:1' })
+  assert.equal(db.project('Game').icon, '3:1')
+  await engine.execute({ type: 'project.icon', id: 'Game', icon: null })
+  assert.match(db.project('Game').icon!, /^pic:/)
+  assert.equal(db.project('Game').instructions, 'keep')
 })
 test('renaming a project chat preserves its binding and cannot rename a bot', (t) => {
   const { open, folder } = fixture(t)

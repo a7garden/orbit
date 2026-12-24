@@ -298,6 +298,10 @@ export function WorkspaceTabs({ label }: { label: string }) {
                     className="plain"
                     aria-current={k === here ? 'page' : undefined}
                     title={t.page === 'project' ? t.label : t.project + ' / ' + t.label}
+                    onDoubleClick={() => {
+                      const thread = t.page === 'thread' && state.threads.find((row) => row.id === t.id)
+                      if (thread && thread.kind === 'project') edit({ kind: 'rename', thread })
+                    }}
                     onClick={() => change({ type: 'open', key: k })}
                   >
                     {t.page === 'project' ? (
@@ -349,6 +353,15 @@ export function WorkspaceTabs({ label }: { label: string }) {
                     }}
                   >
                     <Plus />새 프로젝트 대화
+                  </button>
+                  <button
+                    className="plain"
+                    onClick={() => {
+                      show(undefined)
+                      edit({ kind: 'session', project, configure: true })
+                    }}
+                  >
+                    이름과 열기 방식 지정…
                   </button>
                   {[...available.values()]
                     .filter((t) => t.label.toLowerCase().includes(query.trim().toLowerCase()))

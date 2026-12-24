@@ -261,7 +261,19 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
       break
     case 'rename':
       title = '대화 이름 변경'
-      fields = <Name label="대화 이름" value={s.thread.name} />
+      fields = (
+        <label>
+          대화 이름
+          <input
+            data-first
+            required
+            name="name"
+            maxLength={72}
+            defaultValue={s.thread.name}
+            onFocus={(e) => e.currentTarget.select()}
+          />
+        </label>
+      )
       break
     case 'session':
       title = s.project ? '프로젝트 대화 시작' : '새 세션'
@@ -285,11 +297,15 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
               <small>기존 봇 대화와 분리된 새 Pi 세션을 사용합니다.</small>
             </label>
           )}
-          <Name
-            label="대화 이름"
-            placeholder="예: 입력 처리 개선"
-            value={state.policy?.autoTitle ? '새 세션' : undefined}
-          />
+          <label>
+            대화 이름 (선택)
+            <input
+              data-first
+              name="name"
+              maxLength={72}
+              placeholder={state.policy?.autoTitle ? '첫 메시지로 이름 짓기' : '새 대화'}
+            />
+          </label>
           <label>
             열기 방식
             <select name="surface" defaultValue={s.surface ?? ''}>
@@ -340,8 +356,8 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
         break
       case 'session':
         command = s.project
-          ? { type: 'project.session', name, project: s.project }
-          : { type: 'session.add', name, project: field(data, 'project') || null }
+          ? { type: 'project.session', name: name || undefined, project: s.project }
+          : { type: 'session.add', name: name || undefined, project: field(data, 'project') || null }
         break
       default:
         return

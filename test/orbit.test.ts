@@ -129,14 +129,14 @@ test('no bot offers from subordinates, arbitrary fields, fabricated projects, or
   assert.equal(db.view('pi').threads.length, 2)
   db.close()
 })
-test('session, bot, and project icons resolve automatically; model choice is captured at enqueue', (t) => {
+test('bots get automatic artwork, projects can have no artwork and model choice is captured at enqueue', (t) => {
   const { open, path } = fixture(t)
   const db = open()
   const main = db.ensureMain()
   const other = db.execute({ type: 'staff.add', name: '리서처', role: '자료 조사', project: null })
   assert.notEqual(db.target(other).icon, db.target(main).icon)
   db.execute({ type: 'project.add', id: 'Game', folder: path, group: null, packs: [] })
-  assert.match(db.project('Game').icon!, /^3:/)
+  assert.equal(db.project('Game').icon, null) // No artwork: the client renders the project's initials.
   const session = db.execute({ type: 'session.add', name: '메모', project: null })
   assert.notEqual(session, main)
   assert.equal(db.target(session).main, 0)

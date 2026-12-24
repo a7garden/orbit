@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import type { SearchQuery } from '../shared/preferences.ts'
 import { widgetGuide } from '../shared/intelligence.ts'
+import { projectIcon } from './project-icon.ts'
 import { listFolder } from './tree.ts'
 import { cuaReady, type Tools } from './tools.ts'
 import { mkdirSync } from 'node:fs'
@@ -294,6 +295,14 @@ export class Engine {
         (command.type === 'run.review' && command.decision === 'approve'))
     ) {
       throw new InputError('Pi를 연결한 뒤 실행하세요.')
+    }
+    if (command.type === 'project.add' && command.icon == null) {
+      command = { ...command, icon: await projectIcon(command.folder) }
+    } else if (
+      (command.type === 'project.edit' || command.type === 'project.icon') &&
+      command.icon === null
+    ) {
+      command = { ...command, icon: (await projectIcon(this.#db.project(command.id).folder)) ?? null }
     }
     // Recheck after any awaited model or permission lookup, before the write.
     if (this.#snapshot) throw new InputError('백업 중입니다. 잠시 후 다시 시도하세요.')

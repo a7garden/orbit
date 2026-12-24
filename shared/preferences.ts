@@ -60,7 +60,7 @@ export const defaults = hostPolicy.parse({
   keepDays: 0,
   backupGB: 0,
   requireApproval: false,
-  autoTitle: false,
+  autoTitle: true,
 })
 export const override = z.strictObject({
   ...executionFields,
