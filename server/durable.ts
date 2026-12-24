@@ -1,7 +1,14 @@
 import { enabledTools } from '../shared/plugins.ts'
 import { installAgentTools } from './agent-host.ts'
 import { BACKGROUND_CONTEXT as ctx } from '@earendil-works/chord/context'
-import { AssistantEntry, createRegistry, Harness, LiveDoc, type LiveState } from '@earendil-works/pi-durable'
+import {
+  AssistantEntry,
+  createRegistry,
+  Harness,
+  LiveDoc,
+  ToolResultEntry,
+  type LiveState,
+} from '@earendil-works/pi-durable'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import type { AgentSession } from '@earendil-works/pi-coding-agent'
@@ -133,7 +140,7 @@ export async function durableTurn(
         active.delete(id)
         progress({ type: 'tool_execution_end', toolCallId: id })
       }
-      for (const { callId, name, status, unoffered } of slots) {
+      for (const { callId, name, status, unoffered, entry } of slots) {
         if (status === 'pending' || settled.has(callId)) continue
         // A fast call can already be done in the first observed revision.
         if (!active.has(callId)) {
@@ -143,7 +150,21 @@ export async function durableTurn(
         if (status === 'done') {
           active.delete(callId)
           settled.add(callId)
-          progress({ type: 'tool_execution_end', toolCallId: callId, isError: !!unoffered })
+          // Publish only the outcome bit, never the tool's model content.
+          const failed =
+            entry &&
+            (await root
+              .commit(async (tx) => {
+                const result = (await tx.entry(ToolResultEntry, entry))?.model?.[0]
+                return result?.role === 'toolResult' && result.isError
+              }, ctx)
+              .catch(() => false))
+          progress({
+            type: 'tool_execution_end',
+            toolCallId: callId,
+            isError: !!unoffered || !!failed,
+            interrupted: !entry && !unoffered,
+          })
         }
       }
       const message = live?.generation?.message

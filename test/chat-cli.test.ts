@@ -65,6 +65,76 @@ test('shared setup and bot overrides persist; reject arbitrary executables and d
     other.close()
   }
 })
+test('Claude accepts more than 2 MB of discarded wire data and stores only public tool history', async (t) => {
+  const { engine, db, bin, home, send } = fixture(t)
+  db.execute({ type: 'preferences.host', patch: { engine: 'claude' } })
+  writeFileSync(
+    join(bin, 'claude'),
+    `#!${process.execPath}
+process.stdin.resume()
+process.stdin.on('end', () => {
+  const emit = obj => console.log(JSON.stringify(obj))
+  for (let i = 0; i < 12; i++) {
+    emit({type:'assistant', message:{id:'msg'+i,content:[{type:'tool_use',name:'Read',id:'private'+i}]}})
+    emit({type:'user', message:{content:[{type:'tool_result',tool_use_id:'private'+i,content:'x'.repeat(175000),is_error:i===0}]}})
+  }
+  emit({type:'result', subtype:'success', result:'완료'})
+})
+`,
+    { mode: 0o700 },
+  )
+  const id = send('read')
+  engine.tick()
+  await engine.settle()
+  assert.equal(db.run(id).result, '완료')
+  const reopened = new Workspace(join(home, 'orbit.sqlite'))
+  try {
+    const activity = reopened.view('pi').runs.find((run) => run.id === id)?.activity
+    assert.deepEqual(reopened.run(id).activity, activity)
+    assert.equal(activity?.actions, 12)
+    assert.equal(activity?.errors, 1)
+    assert.equal(activity?.calls.length, 8)
+    assert.doesNotMatch(JSON.stringify(activity), /private|xxx/)
+  } finally {
+    reopened.close()
+  }
+})
+
+test(
+  'stopping Claude persists interrupted calls without saving the partial answer',
+  { timeout: 10000 },
+  async (t) => {
+    const { engine, db, bin, send } = fixture(t)
+    db.execute({ type: 'preferences.host', patch: { engine: 'claude' } })
+    writeFileSync(
+      join(bin, 'claude'),
+      `#!${process.execPath}
+process.stdin.resume()
+console.log(JSON.stringify({type:'assistant', message:{content:[{type:'text',text:'draft'},{type:'tool_use',id:'secret',name:'Bash'}]}}))
+const {port1,port2} = new MessageChannel()
+port1.onmessage = () => port2.close()
+`,
+      { mode: 0o700 },
+    )
+    const id = send('stop')
+    engine.tick()
+    const reader = engine.progress(id)!.getReader()
+    await reader.read()
+    const frame = await reader.read()
+    assert.equal(JSON.parse(new TextDecoder().decode(frame.value)).tool, 'Bash')
+    await engine.execute({ type: 'run.cancel', id })
+    await reader.cancel()
+    const run = db.view('pi').runs.find((r) => r.id === id)!
+    assert.equal(run.phase, 'cancelled')
+    assert.equal(run.result, null)
+    assert.deepEqual(run.activity, {
+      actions: 1,
+      interrupted: 1,
+      calls: [{ sequence: 1, name: 'Bash', state: 'interrupted' }],
+    })
+  },
+)
+
 test('CLI receives stdin, bounded history and no Pi session; restrictions fail closed', async (t) => {
   const { engine, db, thread, send } = fixture(t)
   const first = send('--flag $(echo nope)')

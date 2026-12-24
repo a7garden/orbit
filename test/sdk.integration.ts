@@ -557,6 +557,11 @@ test(
     assert.notEqual(runtime.idleWorker(parallel), worker)
 
     // Exercise the real Engine → fork → Durable → IPC → SQLite path using only the loopback model.
+    calls.push({ name: 'read', args: { path: 'missing-file-for-errors.txt' } })
+    const failedTool = await turn(project, false, ['read'])
+    assert.equal(failedTool.errors, 1)
+    assert.deepEqual(failedTool.calls, [{ sequence: 1, name: 'read', state: 'error' }])
+
     const db = new Workspace(join(preview.dir, 'page-test.sqlite'))
     const events = new EventEmitter()
     const engine = new Engine(db, preview.dir, runtime, () => {
@@ -585,6 +590,9 @@ test(
       await send('read')
       assert.deepEqual(exposed.at(-1), ['orbit_pages'])
       assert.match(replies.at(-1)!, /boards/)
+      assert.deepEqual(db.view('pi').runs.at(-1)?.activity?.calls, [
+        { sequence: 1, name: 'orbit_pages', state: 'ended' },
+      ])
       db.execute({
         type: 'app.install',
         project: 'Test',

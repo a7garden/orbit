@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, win32, posix } from 'node:path'
-import { ClaudeStream, type ToolEvent } from './claude-stream.ts'
+import { ClaudeStream, claudeWireLimit, type ToolEvent } from './claude-stream.ts'
 import { StringDecoder } from 'node:string_decoder'
 import { engines, engineNames, type EngineId } from '../shared/preferences.ts'
 import { InputError } from './input-error.ts'
@@ -85,7 +85,7 @@ export function launchChat(
   folder: string,
   text: string,
   signal: AbortSignal,
-  progress: (delta: string) => void,
+  progress: (delta: string, replace?: boolean) => void,
   tool: (event: ToolEvent) => void,
 ) {
   const program = executable(id)
@@ -108,6 +108,11 @@ export function launchChat(
     let size = 0,
       failed = false
     const claude = id === 'claude' ? new ClaudeStream(progress, tool) : undefined
+    let reason: InputError | undefined
+    const invalidRecord = (error: unknown) =>
+      error instanceof InputError
+        ? error
+        : new InputError('Claude Code 스트림 형식을 확인하세요. stream-json 지원 버전이 필요합니다.')
     const output: Buffer[] = []
     const decoder = new StringDecoder('utf8')
     function stop() {
@@ -120,17 +125,31 @@ export function launchChat(
           /* already exited */
         }
     }
-    const timer = setTimeout(stop, 30 * 60 * 1000)
+    const timer = setTimeout(
+      () => {
+        reason = new InputError(engineNames[id] + ' 실행 시간이 30분을 넘었습니다.')
+        stop()
+      },
+      30 * 60 * 1000,
+    )
     signal.addEventListener('abort', stop, { once: true })
     child.stdout.on('data', (chunk: Buffer) => {
+      if (failed) return
       size += chunk.length
-      if (size > 2_000_000) stop()
-      else if (!failed) {
+      if (size > (claude ? claudeWireLimit : 2_000_000)) {
+        reason = new InputError(
+          claude
+            ? 'Claude Code 이벤트 누계가 64 MB를 넘었습니다.'
+            : engineNames[id] + ' 출력이 2 MB를 넘었습니다.',
+        )
+        stop()
+      } else {
         const decoded = decoder.write(chunk)
         if (claude) {
           try {
             claude.write(decoded)
-          } catch {
+          } catch (error) {
+            reason = invalidRecord(error)
             stop()
           }
         } else {
@@ -150,14 +169,15 @@ export function launchChat(
       signal.removeEventListener('abort', stop)
       let answer = ''
       try {
-        if (claude) {
+        if (claude && !failed) {
           claude.write(decoder.end())
           answer = claude.finish()
         } else answer = Buffer.concat(output).toString('utf8').trim()
-      } catch {
-        failed = true
+      } catch (error) {
+        reason = invalidRecord(error)
       }
-      if (code !== 0 || failed || !answer)
+      if (reason) reject(reason)
+      else if (code !== 0 || failed || !answer)
         reject(
           new InputError(
             engineNames[id] + ' 응답을 받지 못했습니다. 호스트에서 로그인과 실행 권한을 확인하세요.',

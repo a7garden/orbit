@@ -10,6 +10,7 @@ export interface AgentRuntime {
   setIdleSeconds?(seconds: number): void
   catalog?(refresh?: boolean): Promise<PiCatalog>
   title?(model: string, prompt: string): Promise<string>
+  activity?(id: string): import('../shared/model.ts').ToolSummary | undefined
   progress?(id: string, incremental?: boolean): ReadableStream<Uint8Array> | undefined
   open(name: string, folder: string): Promise<string>
   send(

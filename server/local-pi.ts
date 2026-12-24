@@ -285,6 +285,9 @@ export class LocalPi implements AgentRuntime {
     child.once('close', finish)
     child.send({ job, preview: !!this.#options.preview, token })
   }
+  activity(id: string) {
+    for (const t of this.#turns.values()) if (t.live.requestId === id) return t.live.summary(true)
+  }
   progress(id: string, incremental = false) {
     for (const t of this.#turns.values()) if (t.live.requestId === id) return t.live.stream(incremental)
   }

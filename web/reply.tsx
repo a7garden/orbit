@@ -6,7 +6,7 @@ import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type Reac
 import type { Token, Tokens } from 'marked'
 import { parseDraft, type Draft } from './markdown-stream.ts'
 import { Check, ChevronRight, Copy } from 'lucide-react'
-import type { Progress, Run } from '../shared/model.ts'
+import type { Progress, Run, ToolActivity, ToolSummary } from '../shared/model.ts'
 import { Icon } from './ui.tsx'
 
 export function CopyText({ text, label = '복사' }: { text: string; label?: string }) {
@@ -167,16 +167,19 @@ const Markdown = memo(function Markdown({
     : text
 })
 
-function ToolProgress({
+export function ToolProgress({
   live,
+  saved,
   recovering,
-  seconds,
+  seconds = 0,
 }: {
   live?: Progress
-  recovering: boolean
-  seconds: number
+  saved?: ToolSummary
+  recovering?: boolean
+  seconds?: number
 }) {
-  const calls = live?.calls
+  const activity = saved ?? live
+  const calls = activity?.calls
   const label = recovering
     ? '답변 다시 연결 중…'
     : live?.tool
@@ -186,45 +189,64 @@ function ToolProgress({
         : '생각하는 중'
   const status = (
     <>
-      <span className="pulse" />
-      <span className="working-label" role="status">
-        {label}
-      </span>
-      {!recovering && live?.tool && (
-        <code className="tool-chip" title={live.tool}>
-          {live.tool}
-        </code>
+      {!saved && (
+        <>
+          <span className="pulse" />
+          <span className="working-label" role="status">
+            {label}
+          </span>
+          {!recovering && live?.tool && (
+            <code className="tool-chip" title={live.tool}>
+              {live.tool}
+            </code>
+          )}
+        </>
       )}
-      {live?.actions ? <span className="working-meta">도구 {live.actions}회</span> : null}
-      <time aria-hidden="true">
-        {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
-      </time>
+      {activity?.actions ? <span className="working-meta">도구 {activity.actions}회</span> : null}
+      {activity?.errors ? <span className="tool-error">오류 {activity.errors}건</span> : null}
+      {activity?.interrupted ? <span>중단 {activity.interrupted}건</span> : null}
+      {!saved && (
+        <time aria-hidden="true">
+          {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+        </time>
+      )}
     </>
   )
-  if (!calls?.length || !live) return <div className="working">{status}</div>
+  if (!calls?.length || !activity) return <div className="working">{status}</div>
+  const groups: (ToolActivity & { count: number })[] = []
+  for (const call of calls) {
+    const last = groups.at(-1)
+    if (
+      last &&
+      last.name === call.name &&
+      last.state === call.state &&
+      last.sequence + last.count === call.sequence
+    )
+      last.count++
+    else groups.push({ ...call, count: 1 })
+  }
+  const labels = {
+    active: recovering ? '확인 중' : '호출 중',
+    ended: '종료',
+    error: '오류',
+    interrupted: '중단',
+  }
   return (
     <details className="tool-progress">
       <summary className="working">
         {status}
         <ChevronRight size={13} aria-hidden="true" />
       </summary>
-      <ol aria-label="최근 도구 호출">
-        {live.actions > calls.length && <li>이전 {live.actions - calls.length}회 생략</li>}
-        {calls.map((call) => (
+      <ol aria-label="도구 호출 내역">
+        {activity.actions > calls.length && <li>종료된 호출 {activity.actions - calls.length}회 생략</li>}
+        {groups.map((call) => (
           <li key={call.sequence} data-state={call.state}>
             <span>{call.sequence}</span>
             <code className="tool-chip" title={call.name}>
               {call.name}
             </code>
-            <span>
-              {call.state === 'active'
-                ? recovering
-                  ? '확인 중'
-                  : '호출 중'
-                : call.state === 'error'
-                  ? '오류'
-                  : '종료'}
-            </span>
+            {call.count > 1 && <span>×{call.count}</span>}
+            <span>{labels[call.state]}</span>
           </li>
         ))}
       </ol>
@@ -242,10 +264,12 @@ export const Reply = memo(function Reply({
   text,
   interactive,
   pending,
+  activity,
 }: {
   text: string
   interactive?: boolean
   pending?: PendingReply
+  activity?: ToolSummary
 }) {
   const [live, set] = useState<Progress>()
   const [now, tick] = useState(Date.now)
@@ -321,18 +345,19 @@ export const Reply = memo(function Reply({
   return (
     <div className={pending ? 'answer streaming' : 'answer'}>
       <Markdown text={shown} streaming={!!pending} interactive={!pending && interactive} />
-      {!pending ? (
-        <div className="answer-buttons">
-          <CopyText text={text} label="답변 복사" />
-        </div>
-      ) : !pending.details ? (
+      {pending?.details || activity ? (
+        <ToolProgress live={live} saved={activity} recovering={recovering} seconds={seconds} />
+      ) : pending ? (
         recovering ? (
           <span role="status">답변 다시 연결 중…</span>
         ) : (
           !shown && <span role="status">작업 중…</span>
         )
-      ) : (
-        <ToolProgress live={live} recovering={recovering} seconds={seconds} />
+      ) : null}
+      {!pending && (
+        <div className="answer-buttons">
+          <CopyText text={text} label="답변 복사" />
+        </div>
       )}
     </div>
   )

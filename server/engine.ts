@@ -470,8 +470,19 @@ export class Engine {
           this.#changed()
           const emit = (delta: string) =>
             live.accept({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta } })
+          let publish = nameSession ? titleProgress(emit) : emit
           const answer = await launchChat(
-            row.engine, folder, prompt, controller.signal, nameSession ? titleProgress(emit) : emit,
+            row.engine,
+            folder,
+            prompt,
+            controller.signal,
+            (text, replace) => {
+              if (replace) {
+                live.accept({ type: 'replace_draft' })
+                publish = nameSession ? titleProgress(emit) : emit
+              }
+              publish(text)
+            },
             (event) => live.accept(event),
           )
           const { body, title } = nameSession ? splitTitle(answer) : { body: answer, title: undefined }
@@ -482,6 +493,7 @@ export class Engine {
         } finally {
           live.close()
           this.#cli.delete(row.id)
+          this.#db.recordActivity(row.id, live.summary(true))
         }
         this.#changed()
         return
@@ -657,12 +669,15 @@ export class Engine {
     try {
       const session = this.#db.session(row)
       if (!session) throw new Error('Missing session')
+      // LocalPi releases a finished turn on read; take its public summary first.
+      const activity = this.#runtime!.activity?.(row.id)
       const { state, answers, failure, reset, stats, quota } = await this.#runtime!.read(session)
       const answer = answers.findLast((a) => a.requestId === row.id)
       if (state === 'working') {
         this.#idle.delete(row.id)
         return
       }
+      this.#db.recordActivity(row.id, activity)
       this.#db.recordUsage(row.speaker ? row.thread + ':' + row.speaker : row.thread, stats, quota)
       if (
         !stopping &&
@@ -712,6 +727,7 @@ export class Engine {
       if (phase !== 'running') return
       const session = this.#db.session(row)
       if (!session) throw new InputError('중단 여부를 확인할 수 없습니다.')
+      const activity = this.#runtime.activity?.(row.id)
       if (!(await this.#runtime.stop(session))) {
         // The provider can finish between the previous observation and Stop.
         // Keep that answer instead of reporting a spurious cancellation failure.
@@ -719,6 +735,7 @@ export class Engine {
         if (this.#db.run(row.id).phase === 'running') throw new InputError('중단 여부를 확인할 수 없습니다.')
         return
       }
+      this.#db.recordActivity(row.id, activity)
       this.#db.finish(row.id, 'cancelled', null)
       this.#idle.delete(row.id)
       this.#changed()

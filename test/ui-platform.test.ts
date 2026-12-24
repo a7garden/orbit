@@ -231,7 +231,11 @@ test(
         assert.equal(db.run(request).result, id + ' 답변')
         const last = JSON.parse(data.trim().split('\n').at(-1)!)
         assert.equal(last.text, id + ' 답변')
-        if (id === 'claude') assert.deepEqual(last.calls, [{ sequence: 1, name: 'Read', state: 'ended' }])
+        if (id === 'claude') {
+          assert.deepEqual(last.calls, [{ sequence: 1, name: 'Read', state: 'ended' }])
+          const saved = db.view('pi').runs.find((r) => r.id === request)?.activity
+          assert.deepEqual(saved, { actions: 1, calls: last.calls })
+        }
         assert.doesNotMatch(data, /not public|private-id/)
         assert.equal(engine.progress(request), undefined)
       }

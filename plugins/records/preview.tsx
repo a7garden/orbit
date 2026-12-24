@@ -7,7 +7,7 @@ import { Studio, Changes } from './studio.tsx'
 import { getJSON } from '../../web/resource.ts'
 import { appProposal, type AppProposal } from './proposal.ts'
 import type { Thread } from '../../shared/model.ts'
-import { Reply, type PendingReply } from '../../web/reply.tsx'
+import { Reply, ToolProgress, type PendingReply } from '../../web/reply.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useOrbit } from '../../web/ui.tsx'
 import type { ThingItems } from '../../shared/thing.ts'
@@ -20,12 +20,14 @@ export function AppAnswer({
   thread,
   interactive,
   pending,
+  activity,
   allow,
 }: {
   text: string
   thread: Thread
   interactive: boolean
   pending?: PendingReply
+  activity?: import('../../shared/model.ts').ToolSummary
   allow: boolean
 }) {
   const { state, go } = useOrbit()
@@ -34,7 +36,7 @@ export function AppAnswer({
     [allow, text, thread.project, thread.main],
   )
   if (!result || !state.projects.some((p) => p.id === result.draft.project))
-    return <Reply text={text} interactive={interactive} pending={pending} />
+    return <Reply text={text} interactive={interactive} pending={pending} activity={activity} />
   const { draft, message } = result
   const page = state.pages?.find(
     (p) => p.project === draft.project && p.app === draft.manifest.id && p.action === 'entries',
@@ -42,6 +44,7 @@ export function AppAnswer({
   return (
     <>
       {message && <Reply text={message} interactive={interactive} />}
+      {activity && <ToolProgress saved={activity} />}
       <div className="app-answer">
         <small>{draft.project} · 프로젝트 앱</small>
         <b>{draft.manifest.name}</b>

@@ -186,6 +186,7 @@ CREATE TABLE IF NOT EXISTS runs (
   phase TEXT NOT NULL CHECK(phase IN ('approval','queued','starting','running','done','failed','cancelled','rejected','uncertain')),
   revision TEXT NOT NULL,
   result TEXT,
+  tool_activity TEXT,
   unread INTEGER NOT NULL DEFAULT 0,
   finished INTEGER
 ) STRICT;

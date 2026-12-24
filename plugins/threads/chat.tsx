@@ -30,6 +30,7 @@ import {
 } from 'lucide-react'
 import { active, messageLimit, type Run, type Thread } from '../../shared/model.ts'
 import { Avatar, Empty, Icon, Review, Time, useOrbit } from '../../web/ui.tsx'
+import { ToolProgress } from '../../web/reply.tsx'
 import { AppAnswer } from '../records/preview.tsx'
 import { Phase } from '../activity/operations.tsx'
 
@@ -437,7 +438,10 @@ export function Chat({ thread: t }: { thread: Thread }) {
                       </>
                     )
                   )}
-                  {(r.result || r.phase === 'running' || r.phase === 'starting') && (
+                  {(r.result ||
+                    r.phase === 'running' ||
+                    r.phase === 'starting' ||
+                    (device.tools && r.activity && r.phase === 'cancelled')) && (
                     <div className="message">
                       <div className="line">
                         <Avatar thread={bot} />
@@ -464,12 +468,16 @@ export function Chat({ thread: t }: { thread: Thread }) {
                             </button>
                           )}
                       </div>
-                      {r.result && r.phase !== 'done' ? (
-                        <p className="copy">{r.result}</p>
+                      {(r.result || r.phase === 'cancelled') && r.phase !== 'done' ? (
+                        <>
+                          {r.result && <p className="copy">{r.result}</p>}
+                          {device.tools && r.activity && <ToolProgress saved={r.activity} />}
+                        </>
                       ) : (
                         <>
                           <AppAnswer
                             text={r.result || ''}
+                            activity={device.tools && r.phase === 'done' ? r.activity : undefined}
                             thread={t}
                             interactive={state.intelligence !== false}
                             allow={

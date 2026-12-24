@@ -59,6 +59,10 @@ function directory(folder: string) {
 // One checkout per project. Conversations share the folder instead of branching into worktrees.
 const folderRule = '이 폴더에서 직접 작업합니다. Git 워크트리나 임시 체크아웃을 만들지 마세요.'
 
+type RunRow = Run & { tool_activity: string | null }
+const asRun = ({ tool_activity, ...run }: RunRow): Run =>
+  tool_activity ? { ...run, activity: JSON.parse(tool_activity) } : run
+
 type AutomationRow = Omit<Automation, 'schedule'> & { schedule: string }
 type Target = Thread & { session: string | null }
 const asAutomation = (r: AutomationRow): Automation => ({ ...r, schedule: JSON.parse(r.schedule) })
@@ -126,6 +130,7 @@ export class Workspace {
     const columns = new Set(this.#all<{ name: string }>('PRAGMA table_info(runs)').map((c) => c.name))
     for (const field of [
       'native_app TEXT',
+      'tool_activity TEXT',
       'engine TEXT',
       'computer TEXT',
       'model TEXT',
@@ -658,8 +663,11 @@ export class Workspace {
       this.#one<Target>('SELECT ' + threadFields + ',session FROM threads WHERE id=?', id),
     )
   }
+  recordActivity(id: string, activity: Run['activity']) {
+    if (activity) this.#write('UPDATE runs SET tool_activity=? WHERE id=?', JSON.stringify(activity), id)
+  }
   run(id: string) {
-    return this.#one<Run>('SELECT * FROM runs WHERE id=?', id)
+    return asRun(this.#one<RunRow>('SELECT * FROM runs WHERE id=?', id))
   }
   image(id: string, slot: number) {
     return this.#all<{ png: Uint8Array }>(
@@ -684,8 +692,8 @@ export class Workspace {
       `SELECT 1 FROM runs ${filter} ORDER BY rowid DESC LIMIT 1 OFFSET ?`,
       ...window,
     ).length
-    const runs = this.#all<Run>(
-      `SELECT id,thread,automation,title,native_app,engine,model,thinking,resume_at,attempts,round_id,speaker,speaker_name,parent_run,depth,prompt,created,phase,revision,result,unread,finished,
+    const runs = this.#all<RunRow>(
+      `SELECT tool_activity,id,thread,automation,title,native_app,engine,model,thinking,resume_at,attempts,round_id,speaker,speaker_name,parent_run,depth,prompt,created,phase,revision,result,unread,finished,
         (SELECT kind FROM isolated_runs WHERE run=runs.id) AS isolated,connector,queue_item,
         CASE WHEN phase='approval' THEN context ELSE '' END AS context FROM runs WHERE rowid IN (
           SELECT rowid FROM (SELECT rowid FROM runs ${filter} ORDER BY rowid DESC LIMIT ?)
@@ -697,7 +705,7 @@ export class Workspace {
       ...window,
       focus ?? null,
       thread ?? null,
-    )
+    ).map(asRun)
     const byId = new Map(runs.map((r) => [r.id, r]))
     if (runs.length) {
       // Room replies share one copy of the question and its images. Never inline bytes into /api/state.

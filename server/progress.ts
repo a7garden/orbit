@@ -1,7 +1,7 @@
 // A transient projection of public Pi events. Never forward tool input/output,
 // thinking blocks, raw provider responses or extension UI messages to a client.
 import { readTasks } from '../shared/tasks.ts'
-import type { Progress, ProgressFrame, ToolActivity } from '../shared/model.ts'
+import type { Progress, ProgressFrame, ToolActivity, ToolSummary } from '../shared/model.ts'
 type Event = {
   type: string
   message?: { role?: string }
@@ -9,6 +9,7 @@ type Event = {
   toolName?: string
   toolCallId?: string
   isError?: boolean
+  interrupted?: boolean
 }
 const limit = 2_000_000
 const encoder = new TextEncoder()
@@ -26,6 +27,24 @@ export class LiveTurn {
   constructor(requestId: string) {
     this.requestId = requestId
   }
+  summary(final = false): ToolSummary | undefined {
+    if (!this.#snapshot.actions) return
+    // Keep unfinished calls visible even when older than the completed tail.
+    const entries = [...this.#recent, ...this.#tools.values()]
+    const calls = (final ? entries.slice(-8) : entries)
+      .sort((a, b) => a.sequence - b.sequence)
+      .map((call): ToolActivity => ({
+        ...call,
+        state: final && call.state === 'active' ? 'interrupted' : call.state,
+      }))
+    const interrupted = (this.#snapshot.interrupted ?? 0) + (final ? this.#tools.size : 0)
+    return {
+      actions: this.#snapshot.actions,
+      calls,
+      ...(this.#snapshot.errors ? { errors: this.#snapshot.errors } : {}),
+      ...(interrupted ? { interrupted } : {}),
+    }
+  }
   current(): Progress {
     const visible = this.#snapshot.text.split(/```orbit-(?:bots|ui)/, 1)[0]
     const tasks = /작업 목록|TODO/i.test(visible) ? readTasks(visible) : []
@@ -33,13 +52,17 @@ export class LiveTurn {
       ...this.#snapshot,
       text: this.#prior + visible,
       ...(tasks.length ? { tasks } : {}),
-      ...(this.#recent.length ? { calls: this.#recent.map((call) => ({ ...call })) } : {}),
+      ...this.summary(),
     }
   }
   accept(event: Event) {
     if (this.#closed) return
     const delta = event.assistantMessageEvent
-    if (event.type === 'message_start' && event.message?.role === 'assistant') {
+    if (event.type === 'replace_draft') {
+      this.#snapshot.text = ''
+      this.#prior = ''
+      this.#afterTool = false
+    } else if (event.type === 'message_start' && event.message?.role === 'assistant') {
       const { text, tasks } = this.current()
       if (tasks) this.#snapshot.tasks = tasks
       // A tool round is a continuation; a provider rewrite without tools replaces the draft.
@@ -60,13 +83,15 @@ export class LiveTurn {
       if (this.#tools.has(key)) return
       const call: ToolActivity = { sequence: ++this.#snapshot.actions, name, state: 'active' }
       this.#tools.set(key, call)
-      this.#recent = [...this.#recent.slice(-7), call]
       this.#snapshot.tool = name
     } else if (event.type === 'tool_execution_end') {
       const key = event.toolCallId ?? event.toolName ?? this.#snapshot.tool ?? 'tool'
       const call = this.#tools.get(key)
       if (!call) return
-      call.state = event.isError ? 'error' : 'ended'
+      call.state = event.isError ? 'error' : event.interrupted ? 'interrupted' : 'ended'
+      if (call.state === 'interrupted') this.#snapshot.interrupted = (this.#snapshot.interrupted ?? 0) + 1
+      if (event.isError) this.#snapshot.errors = (this.#snapshot.errors ?? 0) + 1
+      this.#recent = [...this.#recent.slice(-7), call]
       this.#tools.delete(key)
       this.#snapshot.tool = [...this.#tools.values()].at(-1)?.name ?? null
     } else return

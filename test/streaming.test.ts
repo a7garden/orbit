@@ -51,6 +51,24 @@ test('tool rounds preserve explanations, track parallel calls and keep internal 
   })
 })
 
+test('active calls never age out; unfinished calls become interrupted only on finalization', () => {
+  const turn = new LiveTurn('parallel')
+  turn.accept({ type: 'tool_execution_start', toolName: 'Bash', toolCallId: 'long' })
+  for (let i = 0; i < 12; i++) {
+    turn.accept({ type: 'tool_execution_start', toolName: 'Read', toolCallId: String(i) })
+    turn.accept({ type: 'tool_execution_end', toolCallId: String(i), isError: i === 0 })
+  }
+  const live = turn.current()
+  assert.equal(live.calls?.length, 9)
+  assert.deepEqual(live.calls?.[0], { sequence: 1, name: 'Bash', state: 'active' })
+  assert.equal(live.errors, 1)
+  const history = turn.summary(true)
+  assert.equal(history?.interrupted, 1)
+  assert.deepEqual(history?.calls[0], { sequence: 1, name: 'Bash', state: 'interrupted' })
+  assert.equal(history?.errors, 1)
+  assert.equal(live.calls?.[0].state, 'active')
+})
+
 test('slow readers resume from the last delivered UTF-16 offset; replacement and reconnect start fresh', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const turn = new LiveTurn('test')

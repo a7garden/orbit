@@ -1305,7 +1305,8 @@ aside.dock-shell.is-resizing {
 .answer th {
   background: var(--rail);
 }
-.streaming .working {
+.streaming .working,
+.tool-progress .working {
   display: flex;
   align-items: center;
   overflow: hidden;
@@ -1334,6 +1335,11 @@ aside.dock-shell.is-resizing {
 .working time {
   font-variant-numeric: tabular-nums;
 }
+.tool-progress .working {
+  height: auto;
+  min-height: 28px;
+  flex-wrap: wrap;
+}
 .tool-progress summary {
   cursor: pointer;
   width: fit-content;
@@ -1350,7 +1356,7 @@ aside.dock-shell.is-resizing {
 .tool-progress[open] summary svg {
   transform: rotate(90deg);
 }
-.answer .tool-progress ol {
+.message .tool-progress ol {
   list-style: none;
   padding: 0 0 0 14px;
   border-left: 1px solid var(--edge);
@@ -1359,7 +1365,7 @@ aside.dock-shell.is-resizing {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.answer .tool-progress li {
+.message .tool-progress li {
   display: flex;
   gap: 10px;
   align-items: baseline;
@@ -1367,6 +1373,7 @@ aside.dock-shell.is-resizing {
   line-height: 1.9;
   white-space: nowrap;
 }
+.tool-progress .tool-error,
 .tool-progress li[data-state='error'] {
   color: var(--red);
 }

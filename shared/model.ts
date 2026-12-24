@@ -298,6 +298,7 @@ export type Phase =
 export type AlertRun = Pick<Run, 'id' | 'thread' | 'title' | 'prompt' | 'phase' | 'automation' | 'resume_at'>
 export type ThreadPreview = Pick<Run, 'thread' | 'created' | 'phase' | 'prompt' | 'title'>
 export type Run = {
+  activity?: ToolSummary
   // Ordinary chat only: -1 removed, 0 not editable, 1 waiting, 2 held for editing.
   queue_item?: number
   imageSlots?: number[]
@@ -344,9 +345,16 @@ export type HostTools = {
 }
 // An offset is relative to the last frame delivered on this connection, in UTF-16 units.
 export type ProgressFrame = Progress & { offset?: number }
-export type ToolActivity = { sequence: number; name: string; state: 'active' | 'ended' | 'error' }
+export type ToolActivity = {
+  sequence: number
+  name: string
+  state: 'active' | 'ended' | 'error' | 'interrupted'
+}
+export type ToolSummary = { actions: number; calls: ToolActivity[]; errors?: number; interrupted?: number }
 export type Progress = {
   calls?: ToolActivity[]
+  errors?: number
+  interrupted?: number
   text: string
   tool: string | null
   actions: number
