@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { WebSocket, WebSocketServer } from 'ws'
+import { connectBrowser } from '../plugins/browser/connection.ts'
 import { BrowserManager } from '../server/browser.ts'
 import type { BrowserState } from '../shared/browser.ts'
 
@@ -109,5 +110,57 @@ test(
     assert.equal(await instruction(), '')
     await denied()
     await room.disconnect()
+
+    // Run the panel's real retry loop against the same live Chrome session.
+    sockets.on('connection', (peer) => void browser.attach(peer, id, true))
+    const NativeSocket = globalThis.WebSocket
+    globalThis.WebSocket = class extends NativeSocket {
+      constructor(path: string | URL) {
+        super('ws://' + host + path)
+      }
+    }
+    let requested = false
+    const states: BrowserState[] = []
+    const notices: boolean[] = []
+    const restored = Promise.withResolvers<void>()
+    const stop = connectBrowser(
+      id,
+      (ws, state) => {
+        if (!requested) {
+          requested = true
+          ws.send(JSON.stringify({ action: 'new' }))
+          return
+        }
+        if (state.tabs[state.current]?.title !== '새 탭') return
+        states.push(state)
+        if (states.length === 1) {
+          ws.send('ping')
+          ws.addEventListener('message', (event) => {
+            if (event.data === 'pong') for (const peer of sockets.clients) peer.terminate()
+          })
+        } else if (notices.length) restored.resolve()
+      },
+      () => {},
+      (message, retrying) => {
+        notices.push(retrying)
+        if (!retrying) restored.reject(new Error(message))
+      },
+    )
+    try {
+      await Promise.race([
+        restored.promise,
+        new Promise<never>((_, reject) => {
+          const timer = setTimeout(() => reject(Error('No restored browser state')), 10000)
+          t.after(() => clearTimeout(timer))
+        }),
+      ])
+      assert.deepEqual(notices, [true])
+      assert.deepEqual(states.at(-1), states[0])
+      assert.ok(states[0].tabs.some((tab) => tab.title === 'Next'))
+      assert.equal(states[0].tabs[states[0].current].url, 'about:blank')
+    } finally {
+      stop()
+      globalThis.WebSocket = NativeSocket
+    }
   },
 )
