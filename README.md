@@ -1,41 +1,38 @@
 <p align="center">
-  <img src="public/axis.png" width="80" height="80" alt="">
+  <img src="public/axis.png" width="76" height="76" alt="">
 </p>
 <h1 align="center">Orbit</h1>
-<p align="center"><strong>A local workspace for your coding agents.</strong><br>
-Open a project once. Keep its conversations, terminals, browser tabs and boards together.</p>
+<p align="center"><strong>A local workspace for Pi, Claude Code and Codex.</strong><br>
+Keep agent conversations, terminals, browser tabs and task boards alongside the project they belong to.</p>
 <p align="center">
-  <a href="https://github.com/a7garden/orbit/releases/latest">Download for Windows</a> &nbsp;·&nbsp;
-  <a href="#try-orbit">Try the demo</a> &nbsp;·&nbsp;
-  <a href="#design-influences">Design influences</a> &nbsp;·&nbsp;
-  <a href="README.ko.md">한국어 안내</a>
+  <a href="https://github.com/a7garden/orbit/releases/latest">Download for Windows</a> ·
+  <a href="#try-the-demo">Try the demo</a> ·
+  <a href="#run-from-source">Run from source</a> ·
+  <a href="#how-orbit-works">How it works</a> ·
+  <a href="README.ko.md">한국어</a>
 </p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark.webp">
-  <img src="docs/images/light.webp" width="100%" alt="Orbit chat in the Moonlight workspace, showing a chart of time spent on planning, development and testing, followed by a proposed research agent awaiting approval.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/dark.webp">
+  <img src="docs/images/en/light.webp" width="100%" alt="Orbit shows a chart of time spent on Moonlight and a proposed playtest analyst bot. You can edit the role, create the bot or reject the proposal.">
 </picture>
 
-<p align="center"><sub>Moonlight, a sample game project. Captured in Orbit’s local preview with a simulated model. &nbsp; <a href="docs/images/light.webp">Light</a> · <a href="docs/images/dark.webp">Dark</a></sub></p>
+<p align="center"><sub>Moonlight, a sample game project. Screenshots use the local preview with English sample data and simulated replies. <a href="docs/images/en/light.webp">Light</a> · <a href="docs/images/en/dark.webp">Dark</a></sub></p>
 
-## One folder, several conversations
+## Start here
 
-Point Orbit at a folder you already use. Ask one agent to investigate a bug and another to plan the next release. Each conversation has its own history. Both see the same files: Orbit doesn’t move your project or create a Git worktree for each chat. Coordinate edits when agents work on the same files.
+| If you want to… | Start with… |
+| --- | --- |
+| Explore Orbit without a model account | [Local demo](#try-the-demo) with a temporary workspace |
+| Install the desktop app on Windows x64 | [Latest installer](https://github.com/a7garden/orbit/releases/latest) with Node.js included |
+| Use the desktop app on an Apple silicon Mac | [Build the macOS app](#macos) with Xcode |
+| Work in your browser | [Run the local host](#local-web) and open `127.0.0.1:47821` |
 
-- **Switch between chat and terminal.** The built-in Orbit agent uses the same Pi session in both. Claude Code and Codex resume completed native chat sessions. In project terminals, fork a copy instead of editing the original session. Local unsent drafts and attachments are stored in browser IndexedDB and pruned on startup after seven days. See [host controls](docs/host.md) for per-tool prompts, browser profiles, project MCP access and opt-in file review.
-- **Keep your place.** Settings, history, automations and usage open over the current workspace. Close the panel to return to the same conversation, terminal or browser tab.
-- **Review work before it runs.** Give a recurring task to a bot, choose whether it needs approval, and review pending requests in the inbox.
-- **Keep the result in the project.** Turn a checklist into a board, reopen a browser tab, or build a small [project app](docs/app-platform.md) from a [working example](examples/tally.orbit.json).
+Orbit follows your system language. Choose **English, Korean, Japanese, Simplified Chinese or Traditional Chinese** during setup or in **Settings → General → Language**. The choice is local to this device. Changing it reloads the window and leaves your conversations and files as written. Unsupported languages fall back to English.
 
-| [Project board](docs/images/board.webp) | [Approval inbox](docs/images/inbox.webp) |
-| :--- | :--- |
-| [![Moonlight tasks grouped into to do, in progress and done](docs/images/board.webp)](docs/images/board.webp) | [![A daily report waiting for approval in the inbox](docs/images/inbox.webp)](docs/images/inbox.webp) |
-| [Usage by agent](docs/images/usage.webp) | [Appearance and accessibility](docs/images/appearance.webp) |
-| [![Sample token usage by agent and account limits](docs/images/usage.webp)](docs/images/usage.webp) | [![Light and dark themes, zoom and sidebar preferences](docs/images/appearance.webp)](docs/images/appearance.webp) |
+### Try the demo
 
-## Try Orbit
-
-The preview uses a temporary database and a local test model. It doesn’t need a model account. The interface follows your system language. Choose **English**, **한국어**, **日本語**, **简体中文** or **繁體中文** during setup or under **Settings → General → Language**. Unsupported languages default to English. [Translation guide](docs/localization.md)
+With Git, Node.js 26.15.x and npm installed, run:
 
 ```sh
 git clone https://github.com/a7garden/orbit.git
@@ -45,39 +42,86 @@ npm run build
 npm run preview -- --port 47822
 ```
 
-Use **Node.js 26.15.x** and npm. Open [localhost on port 47822](http://127.0.0.1:47822/), choose **오빗** in the sidebar and send `이번 주 작업 시간을 차트로 보여줘`. The preview returns a sample chart. Stop it with **Ctrl+C** to discard the session. Browser tabs use a real Chrome installation, so keep personal accounts out of the demo.
+Open [127.0.0.1:47822](http://127.0.0.1:47822/). Start in **Inbox** to inspect a scheduled report before it runs. Then open **Moonlight** in the sidebar to explore the project, or select **Orbit** and send a message to the local test model.
 
-### Use your own projects
+The demo uses scripted replies, not a live provider. Some sample names and replies are in Korean. Press **Ctrl+C** to stop the host and discard the temporary workspace. Browser tabs still use a real Chrome installation, so use test accounts only.
 
-| Platform | Start here |
-| :--- | :--- |
-| **Windows x64** | Get `Orbit-…-x64.exe` and `SHA256SUMS` from [Releases](https://github.com/a7garden/orbit/releases/latest). The installer includes Node and is currently unsigned. [Setup and updates](docs/windows.md) |
-| **macOS · Apple silicon** | With Xcode installed, run `npm run build:mac` after the web build, then `npm start -- --pi --desktop`. [Mac setup](README.ko.md#소스에서-실행) |
-| **Local web** | Run `npm start -- --pi` and open [127.0.0.1:47821](http://127.0.0.1:47821/). Use plain `npm start` to manage the workspace without running agents. |
+### Windows
 
-For real conversations, configure [Pi](https://github.com/earendil-works/pi/tree/main/packages/coding-agent) or sign in to a supported CLI on the host. Chrome is optional for browser tabs; [Cua Driver](https://cua.ai/docs/cua-driver) is optional for native app control.
+1. Download `Orbit-<version>-x64.exe` and `SHA256SUMS` from the [same release](https://github.com/a7garden/orbit/releases/latest). The installer is **not code-signed**. In the download folder, run `Get-FileHash .\Orbit-*-x64.exe -Algorithm SHA256` in PowerShell. Compare the hash for the installer you downloaded with the published checksum.
+2. Install Orbit and open it from the Start menu. Configure your agent on this machine before sending real requests.
+3. Closing the window leaves Orbit running in the tray. Use the tray menu to enable startup at login, check for updates or quit. Orbit checks GitHub at startup and every six hours. When notified, download and run the new installer.
 
-On a local-only Pi host, **Settings → Pi and models** offers device-code sign-in for ChatGPT (Codex) and GitHub Copilot. This changes the host’s shared Pi login, not an external CLI account.
+## Run from source
+
+Follow the demo commands through `npm run build`. If the demo is running, stop it before starting a persistent workspace.
+
+### macOS
+
+On an Apple silicon Mac with Xcode installed:
+
+```sh
+npm run build:mac
+npm start -- --pi --desktop
+```
+
+### Local web
+
+```sh
+npm start -- --pi
+```
+
+Open [127.0.0.1:47821](http://127.0.0.1:47821/). To organize projects, bots and schedules without running agents, use `npm start` instead.
+
+### Connect an agent
+
+Orbit uses [Pi Durable](https://github.com/earendil-works/pi) for its built-in agent. On a local-only Pi host, open **Settings → Pi and models** to sign in with ChatGPT (Codex) or GitHub Copilot using a device code. This updates the host’s shared Pi login. If you choose Claude Code or Codex as an external CLI, install and sign in to that CLI separately on the host.
+
+Chrome is optional for browser tabs. [Cua Driver](https://cua.ai/docs/cua-driver) is optional for controlling desktop apps.
 
 > [!IMPORTANT]
-> Orbit stores its database and sessions under `~/.orbit`. Local storage doesn’t make model requests offline: your chosen provider receives the content needed for each request. The project shell runs with your user permissions, independently of bot approvals. Use trusted folders and keep the local port off the public internet.
+> Orbit keeps the workspace database and sessions under `~/.orbit` on the host. Unsent drafts and attachments are stored in the browser’s IndexedDB and pruned on startup after seven days. Your model provider still receives the content needed to answer requests. Project shells run with your user permissions, independently of bot approvals. Only open trusted folders and keep the local port off the public internet.
 
-## Design influences
+## How Orbit works
 
-**[Orca](https://github.com/stablyai/orca) — the workspace.** The left rail, right-hand inspector and settings layout take cues from Orca. In Orbit, the folder stays fixed while you switch between agents and conversations. See the [sidebar](web/rail.css) and [settings](web/preferences.css) implementations.
+### One folder, separate conversations
 
-**[Pi Roam](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/apps.md) — the distinction between an app and its work.** A board is a capability; *Moonlight’s release board* is a particular piece of work. That distinction lets a project have two boards with independent data. [How Orbit implements it](docs/project-apps.md#roam과의-차이).
+Connect a folder you already use. Ask one agent to trace a bug and another to review the release checklist. Each chat keeps its own history, but both agents see the **same files**. Orbit does not create a Git worktree per chat. Coordinate edits or use separate checkouts for parallel changes.
 
-**[Pi](https://github.com/earendil-works/pi) — the runtime.** Orbit uses Pi Durable for the built-in agent. The [host](server/durable.ts) keeps the session alive independently of the chat view. Agent marks in `public/agents` include [LobeHub icons](https://github.com/lobehub/lobe-icons) under their [MIT license](public/agents/LICENSE).
+The built-in agent shares its Pi session between chat and terminal. Claude Code and Codex can resume completed native chat sessions. In a project terminal, you can branch from a copy of the last completed chat without changing the original conversation. The files are still shared.
+
+### Review work before it runs
+
+Give a bot a recurring task and require approval. The inbox shows the request, who will run it and where the work will happen. Approve it, reject it or leave it for later. For finer control, the built-in Pi agent can ask before each coding or project-page tool call.
+
+[![The inbox shows a daily studio report awaiting approval, its instructions and working folder, and buttons to reject or approve the run.](docs/images/en/inbox.webp)](docs/images/en/inbox.webp)
+
+### Keep results with the project
+
+Use a task board for a release, then create another for the next milestone. Each board has its own data. A [project app](docs/app-platform.md) can also give the team a purpose-built tool, such as this [counter example](examples/tally.orbit.json).
+
+Open usage or preferences without losing your place. Close the panel to return to the conversation, terminal or browser tab you were using.
+
+| [Usage by model](docs/images/en/models.webp) | [Appearance and accessibility](docs/images/en/appearance.webp) |
+| --- | --- |
+| [![Token counts grouped by model and an example account limit.](docs/images/en/models.webp)](docs/images/en/models.webp) | [![Appearance settings for themes, zoom, contrast and reduced motion.](docs/images/en/appearance.webp)](docs/images/en/appearance.webp) |
 
 ## Development
 
-The detailed guides are in Korean: [User guide](README.ko.md) · [Architecture](docs/architecture.md) · [Host and backups](docs/host.md) · [Plugin SDK](docs/plugin-sdk.md) · [Agent adapters](docs/adapters.md).
-
 ```sh
-npm run check   # generated plugin metadata, translations and TypeScript
-npm test        # unit tests
-npm run test:sdk # isolated agent sessions with a local model
+npm run check       # Check plugin metadata, translations and TypeScript
+npm test            # Run the test suite
+npm run test:sdk    # Exercise isolated agent sessions with a local model
 ```
 
-For [bug reports](https://github.com/a7garden/orbit/issues), include your OS, Orbit version, how you started it and the smallest reproduction you can share. Remove private prompts, paths, tokens and session data first.
+- **Translations:** See the [localization guide](docs/localization.md) for catalog checks and how to propose a correction.
+- **Bug reports:** [Open an issue](https://github.com/a7garden/orbit/issues) with your OS, Orbit version, launch command and a minimal example. Remove private prompts, paths, credentials and session data.
+- **Detailed guides in Korean:** [User guide](README.ko.md) · [Architecture](docs/architecture.md) · [Host, permissions and backups](docs/host.md) · [Windows](docs/windows.md) · [Plugin SDK](docs/plugin-sdk.md) · [Agent adapters](docs/adapters.md)
+
+## Design influences
+
+- **[Orca](https://github.com/stablyai/orca)** inspired Orbit’s [left sidebar](web/rail.css), right-hand inspector and [settings layout](web/preferences.css).
+- **[Pi Roam](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/apps.md)** inspired the distinction between a reusable app and the work it contains. A board is an app; Moonlight’s release board is one instance. [Design notes](docs/project-apps.md#roam과의-차이)
+- **[Pi](https://github.com/earendil-works/pi)** powers the built-in agent. The [Durable host](server/durable.ts) maintains the session independently of the chat view.
+
+Agent marks in `public/agents` include [LobeHub icons](https://github.com/lobehub/lobe-icons) under their [MIT license](public/agents/LICENSE).
