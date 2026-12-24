@@ -2,7 +2,8 @@ import { projectLink } from '../shared/links.ts'
 import { ExternalLink } from 'lucide-react'
 import { useOrbit } from './ui.tsx'
 import { useDevice } from './preferences.ts'
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { openMenu } from './context-menu.tsx'
 
 const waiting = new Map<string, string>()
 export function takeLink(id: string) {
@@ -19,7 +20,6 @@ export function takeFile(project: string) {
 export function WebLink({ href, children }: { href: string; children: ReactNode }) {
   const { current, page, state } = useOrbit()
   const { links } = useDevice()
-  const [choose, ask] = useState(false)
   const project =
     page === 'thread'
       ? state.projects.find((p) => p.id === state.threads.find((t) => t.id === current)?.project)
@@ -51,11 +51,10 @@ export function WebLink({ href, children }: { href: string; children: ReactNode 
     waiting.set(current, url.href)
     window.dispatchEvent(new CustomEvent('orbit-panel', { detail: 'browser' }))
     window.dispatchEvent(new CustomEvent('orbit-link', { detail: current }))
-    ask(false)
   }
   const external = (
     <a href={url.href} target="_blank" title={url.href} rel="noreferrer noopener">
-      {choose ? '외부에서 열기' : children}
+      {children}
       <ExternalLink size={12} />
     </a>
   )
@@ -67,23 +66,20 @@ export function WebLink({ href, children }: { href: string; children: ReactNode 
   )
     return external
   return (
-    <>
-      <button
-        className="plain inline-link"
-        title={url.href}
-        onClick={() => (links === 'ask' ? ask(!choose) : inside())}
-      >
-        {children}
-      </button>
-      {choose && (
-        <>
-          {' '}
-          {external}{' '}
-          <button className="plain inline-link" onClick={inside}>
-            Orbit에서 열기
-          </button>
-        </>
-      )}
-    </>
+    <button
+      className="plain inline-link"
+      aria-haspopup={links === 'ask' ? 'menu' : undefined}
+      title={url.href}
+      onClick={(event) =>
+        links === 'ask'
+          ? openMenu(event.nativeEvent, [
+              ['내장 브라우저로 열기', inside],
+              ['시스템 브라우저로 열기', url],
+            ])
+          : inside()
+      }
+    >
+      {children}
+    </button>
   )
 }

@@ -11,21 +11,22 @@ import { forThread } from '../../shared/preferences.ts'
 import { RoomEmpty, RoomHeader, useRecipients } from '../../web/rooms.tsx'
 import { useComposer } from '../../web/pi-controls.tsx'
 import { OfferCard } from '../bots/team.tsx'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
   CalendarClock,
   Clock3,
-  Folder,
+  Pencil,
+  Trash2,
   Pause,
   Play,
   ShieldCheck,
   Sparkles,
   Square,
 } from 'lucide-react'
-import { active, messageLimit, type Thread } from '../../shared/model.ts'
+import { active, messageLimit, type Run, type Thread } from '../../shared/model.ts'
 import { Avatar, Empty, Icon, Review, Time, useOrbit } from '../../web/ui.tsx'
 import { AppAnswer } from '../records/preview.tsx'
 import { Working } from '../../web/reply.tsx'
@@ -49,27 +50,7 @@ export function subscribeDrafts(notify: () => void) {
 export function Chat({ thread: t }: { thread: Thread }) {
   const { state, execute, edit, busy, go, earlier, focus, passive } = useOrbit()
   const device = useDevice()
-  const [branch, setBranch] = useState('')
-  useEffect(() => {
-    if (!device.folder || !t.project) return
-    const project = t.project
-    const controller = new AbortController()
-    function refresh() {
-      void fetch('/api/project-branch?' + new URLSearchParams({ id: project }), {
-        signal: controller.signal,
-        headers: { 'X-Orbit-Client': '1' },
-      })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => setBranch(data?.branch ?? ''))
-        .catch(() => {})
-    }
-    refresh()
-    window.addEventListener('focus', refresh)
-    return () => {
-      controller.abort()
-      window.removeEventListener('focus', refresh)
-    }
-  }, [device.folder, t.project])
+
   const allowed = forThread(state, t)
   const native = macControl(state, t, allowed)
   const [behind, setBehind] = useState(false)
@@ -236,17 +217,16 @@ export function Chat({ thread: t }: { thread: Thread }) {
     caretAfterInsert.current = caret
     replace(value)
   }
+
   function suggest(text: string) {
-    if (draft) return
-    request.current = crypto.randomUUID()
-    set(text)
-    input.current?.focus()
+    if (!draft) replace(text)
   }
   const last = rows.at(-1)
   const followUp =
     device.suggestions &&
     !draft &&
     !files.length &&
+    !photos.length &&
     !disabled &&
     nativeApp === null &&
     !awaiting.length &&
@@ -400,6 +380,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
           <div className="messages">
             {rows.map((r, i) => {
               const bot = r.speaker ? (state.threads.find((b) => b.id === r.speaker) ?? t) : t
+              const editable = r.phase === 'queued' && r.queue_item === 1 && !r.attempts && !r.resume_at
               const sameQuestion = !!r.round_id && rows[i - 1]?.round_id === r.round_id
               return (
                 <div
@@ -421,7 +402,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
                     !sameQuestion && (
                       <>
                         <RunImages run={r} />
-                        <p className="bubble copy">{r.prompt}</p>
+                        {editable ? <QueuedMessage run={r} /> : <p className="bubble copy">{r.prompt}</p>}
                       </>
                     )
                   )}
@@ -470,10 +451,9 @@ export function Chat({ thread: t }: { thread: Thread }) {
                         ) : (
                           <p className="copy">{r.result}</p>
                         )
-                      ) : !device.tools ? (
-                        <span role="status">작업 중…</span>
                       ) : (
                         <Working
+                          details={device.tools}
                           run={r}
                           onTasks={(tasks) => setPlan({ id: r.id, tasks })}
                           follow={() => {
@@ -496,6 +476,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
                   )}
                   {!r.automation &&
                     !(r.phase === 'queued' && r.resume_at) &&
+                    !editable &&
                     !['done', 'running', 'starting'].includes(r.phase) && (
                       <button className="inline-event plain" onClick={() => edit({ kind: 'run', id: r.id })}>
                         {r.speaker && !r.result && (
@@ -711,11 +692,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
             <button onClick={() => go('settings')}>실행 환경 보기</button>
           </div>
         ) : null}
-        {followUp && !activeRun && (
-          <button className="plain follow-up" title={followUp} onClick={() => suggest(followUp)}>
-            ↳ {followUp}
-          </button>
-        )}
+
         <div
           className="editor"
           data-dragging={dragging || undefined}
@@ -802,21 +779,23 @@ export function Chat({ thread: t }: { thread: Thread }) {
               value={draft}
               maxLength={messageLimit}
               placeholder={
-                t.paused
-                  ? '일시 정지된 대화입니다'
-                  : state.mode === 'offline'
-                    ? 'Pi 연결이 필요합니다'
-                    : t.archived
-                      ? '보관한 대화입니다'
-                      : nativeApp
-                        ? nativeApp + '에서 할 일을 적어 주세요'
-                        : room
-                          ? '전체에 메시지 보내기 · @로 봇 지정'
-                          : t.main
-                            ? '무엇이든 물어보세요'
-                            : t.kind === 'staff'
-                              ? t.name + '에게 메시지 보내기…'
-                              : '메시지 보내기…'
+                followUp
+                  ? followUp + '   ⇥ Tab'
+                  : t.paused
+                    ? '일시 정지된 대화입니다'
+                    : state.mode === 'offline'
+                      ? 'Pi 연결이 필요합니다'
+                      : t.archived
+                        ? '보관한 대화입니다'
+                        : nativeApp
+                          ? nativeApp + '에서 할 일을 적어 주세요'
+                          : room
+                            ? '전체에 메시지 보내기 · @로 봇 지정'
+                            : t.main
+                              ? '무엇이든 물어보세요'
+                              : t.kind === 'staff'
+                                ? t.name + '에게 메시지 보내기…'
+                                : '메시지 보내기…'
               }
               onScroll={(e) => {
                 if (highlights.current) highlights.current.scrollTop = e.currentTarget.scrollTop
@@ -832,6 +811,11 @@ export function Chat({ thread: t }: { thread: Thread }) {
               onChange={(e) => replace(e.target.value)}
               onKeyDown={(e) => {
                 if (audience.keydown(e) || controls.keydown(e) || e.nativeEvent.isComposing) return
+                if (followUp && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                  e.preventDefault()
+                  replace(followUp)
+                  return
+                }
                 if (
                   e.isTrusted &&
                   e.ctrlKey &&
@@ -873,20 +857,8 @@ export function Chat({ thread: t }: { thread: Thread }) {
                 />
               )}
               {audience.trigger}
-              {device.folder && t.project && (
-                <button
-                  className="plain project-link"
-                  title={state.projects.find((p) => p.id === t.project)?.folder}
-                  onClick={() => go('project', t.project!)}
-                >
-                  <Folder />
-                  <span className="truncate">
-                    {t.project}
-                    {branch ? ' · ' + branch : ''}
-                  </span>
-                </button>
-              )}
             </div>
+
             {!disabled && hasMessage && (files.length > 0 || action !== '보내기') && (
               <span className="composer-hint">
                 {files.length > 0 && prompt.length.toLocaleString() + ' / 12,000'}
@@ -906,6 +878,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
             ) : activeRun?.phase === 'running' && !hasMessage ? (
               <Icon
                 label="실행 중단"
+                disabled={busy}
                 className="icon stop-btn"
                 onClick={() => void execute({ type: 'run.cancel', id: activeRun.id })}
               >
@@ -926,6 +899,70 @@ export function Chat({ thread: t }: { thread: Thread }) {
         {state.mode === 'preview' && <small>미리보기 · 로컬 테스트 모델</small>}
       </div>
     </section>
+  )
+}
+
+function QueuedMessage({ run }: { run: Run }) {
+  const { execute, busy } = useOrbit()
+  const [edit, setEdit] = useState<{ text: string; revision: string }>()
+  const id = run.id
+  async function save() {
+    if (!edit?.text.trim() || busy) return
+    if (await execute({ type: 'queue.edit', id, revision: edit.revision, prompt: edit.text }))
+      setEdit(undefined)
+  }
+  return (
+    <div className="queued-message">
+      {edit ? (
+        <textarea
+          autoFocus
+          aria-label="대기 메시지 편집"
+          maxLength={messageLimit}
+          value={edit.text}
+          onChange={(e) => setEdit({ ...edit, text: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
+            if (e.key === 'Escape') setEdit(undefined)
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              void save()
+            }
+          }}
+        />
+      ) : (
+        <p className="bubble copy">{run.prompt}</p>
+      )}
+      <div className="line">
+        <Clock3 size={13} /> 전송 대기
+        {edit ? (
+          <>
+            <button className="plain" onClick={() => setEdit(undefined)}>
+              취소
+            </button>
+            <button disabled={busy || !edit.text.trim()} onClick={() => void save()}>
+              저장
+            </button>
+          </>
+        ) : (
+          <>
+            <Icon
+              label="대기 메시지 편집"
+              disabled={busy}
+              onClick={() => setEdit({ text: run.prompt, revision: run.revision })}
+            >
+              <Pencil />
+            </Icon>
+            <Icon
+              label="대기 메시지 삭제"
+              disabled={busy}
+              onClick={() => void execute({ type: 'queue.remove', id, revision: run.revision })}
+            >
+              <Trash2 />
+            </Icon>
+          </>
+        )}
+      </div>
+    </div>
   )
 }
 

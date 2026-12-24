@@ -54,7 +54,11 @@ export function Browser({ thread, close }: { thread: string; close: () => void }
       const link = takeLink(thread)
       const url = link ?? home
       if (url) {
-        send({ action: link && device.backgroundLink ? 'background' : 'navigate', url })
+        send(
+          link && device.backgroundLink
+            ? { action: 'background', url }
+            : { action: 'navigate', url, initial: !link },
+        )
       }
     }
     const link = (e: Event) => {

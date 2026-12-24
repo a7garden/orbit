@@ -370,6 +370,11 @@ function App() {
     window.addEventListener('orbit-warning', warning)
     const events = new EventSource('/api/events' + (mac ? '?app=mac' : ''))
     events.onmessage = () => void refresh()
+    events.addEventListener('browser-open', (event) => {
+      const { page, current } = route()
+      if (page === 'thread' && current === event.data)
+        window.dispatchEvent(new CustomEvent('orbit-panel', { detail: 'browser' }))
+    })
     events.onerror = () => connect(false)
     const resize = (e: MediaQueryListEvent) => {
       setCompact(e.matches)

@@ -44,6 +44,34 @@ function setup(t: TestContext) {
     db.execute({ type: 'message.send', thread, prompt, request: randomUUID() }, now)
   return { db, root, folder, a, b, external, send }
 }
+
+test('queued chat edits preserve order, reject stale or started requests and cannot bypass approval', (t) => {
+  const { db, send, a } = setup(t)
+  const id = send(),
+    second = send(a, 'delete me')
+  const revision = db.run(id).revision
+  db.execute({ type: 'queue.edit', id, revision, prompt: 'updated' })
+  assert.throws(() => db.execute({ type: 'queue.remove', id, revision }))
+  db.execute({ type: 'queue.remove', id: second, revision: db.run(second).revision })
+  assert.equal(db.run(second).prompt, '')
+  assert.equal(
+    db.messages({ q: '', thread: a }).hits.some((hit) => hit.id === second),
+    false,
+  )
+  assert.throws(() => db.execute({ type: 'message.send', thread: a, request: second, prompt: 'delete me' }))
+  assert.equal(db.claim()?.prompt, 'updated')
+  assert.throws(() => db.execute({ type: 'queue.remove', id, revision: db.run(id).revision }))
+  db.finish(id, 'done', 'ok')
+  assert.equal(db.claim(), null)
+  const third = send()
+  db.execute({ type: 'preferences.thread', id: a, patch: { approve: true } })
+  db.execute({ type: 'queue.edit', id: third, revision: db.run(third).revision, prompt: 'review me' })
+  assert.equal(db.run(third).phase, 'approval')
+  db.execute({ type: 'run.review', id: third, revision: db.run(third).revision, decision: 'approve' })
+  assert.throws(() =>
+    db.execute({ type: 'queue.edit', id: third, revision: db.run(third).revision, prompt: 'changed' }),
+  )
+})
 test('unnamed chats start immediately; automatic naming respects manual names, renames and opt-out', (t) => {
   const { db, send } = setup(t)
   const add = () => db.execute({ type: 'project.session', project: 'P' })

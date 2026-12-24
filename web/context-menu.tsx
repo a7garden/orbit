@@ -15,7 +15,7 @@ function deviceAction(field: 'hidden' | 'muted', key: string): Action {
 let dismiss: (() => void) | undefined
 
 // Keep menus inside the active modal. A manual popover is not clipped by scroll containers.
-export function openMenu(event: MouseEvent, actions: Action[]) {
+export function openMenu(event: MouseEvent, actions: (Action | [string, URL, startGroup?: boolean])[]) {
   event.preventDefault()
   dismiss?.()
   if (!actions.length || !(event.target instanceof Element)) return
@@ -35,23 +35,39 @@ export function openMenu(event: MouseEvent, actions: Action[]) {
   dismiss = close
   const items = actions.map(([label, run, startGroup]) => {
     if (startGroup) menu.append(document.createElement('hr'))
-    const item = document.createElement('button')
-    item.type = 'button'
+    const item = run instanceof URL ? document.createElement('a') : document.createElement('button')
+    if (item instanceof HTMLButtonElement) item.type = 'button'
     item.className = 'plain'
     item.role = 'menuitem'
     item.textContent = label
-    item.onclick = async () => {
-      close(true)
-      try {
-        await run()
-      } catch {
-        window.dispatchEvent(
-          new CustomEvent('orbit-warning', {
-            detail: '작업을 완료하지 못했습니다. 클립보드 권한을 확인하세요.',
-          }),
-        )
+    if (run instanceof URL) {
+      if (
+        !(item instanceof HTMLAnchorElement) ||
+        !['http:', 'https:'].includes(run.protocol) ||
+        run.username ||
+        run.password
+      )
+        throw new Error('Invalid external link')
+      item.href = run.href
+      item.title = run.href
+      item.target = '_blank'
+      item.rel = 'noreferrer noopener'
+      item.onclick = () => {
+        setTimeout(() => close(true), 0)
       }
-    }
+    } else
+      item.onclick = async () => {
+        close(true)
+        try {
+          await run()
+        } catch {
+          window.dispatchEvent(
+            new CustomEvent('orbit-warning', {
+              detail: '작업을 완료하지 못했습니다. 클립보드 권한을 확인하세요.',
+            }),
+          )
+        }
+      }
     menu.append(item)
     return item
   })

@@ -132,6 +132,7 @@ export class Workspace {
       'speaker TEXT REFERENCES threads(id)',
       'speaker_name TEXT',
       'connector INTEGER NOT NULL DEFAULT 0',
+      'queue_item INTEGER NOT NULL DEFAULT 0',
       'parent_run TEXT REFERENCES runs(id)',
       'depth INTEGER NOT NULL DEFAULT 0',
     ]) {
@@ -278,7 +279,7 @@ export class Workspace {
       name: thread.name,
       project: thread.project,
       messages: this.#all(
-        'SELECT id,created,finished,phase,title,speaker_name,prompt,result,model FROM runs WHERE thread=? ORDER BY rowid',
+        'SELECT id,created,finished,phase,title,speaker_name,prompt,result,model FROM runs WHERE thread=? AND queue_item>=0 ORDER BY rowid',
         id,
       ),
     }
@@ -622,7 +623,7 @@ export class Workspace {
     return asAutomation(this.#one<AutomationRow>('SELECT * FROM automations WHERE id=?', id))
   }
   view(mode: View['mode'], limit = 100, thread?: string, focus?: string): View {
-    const filter = thread ? 'WHERE thread=?' : ''
+    const filter = 'WHERE queue_item>=0' + (thread ? ' AND thread=?' : '')
     const window: SQLInputValue[] = thread ? [thread, limit] : [limit]
     const earlier = !!this.#all(
       `SELECT 1 FROM runs ${filter} ORDER BY rowid DESC LIMIT 1 OFFSET ?`,
@@ -630,10 +631,10 @@ export class Workspace {
     ).length
     const runs = this.#all<Run>(
       `SELECT id,thread,automation,title,native_app,engine,model,thinking,resume_at,attempts,round_id,speaker,speaker_name,parent_run,depth,prompt,created,phase,revision,result,unread,finished,
-        (SELECT kind FROM isolated_runs WHERE run=runs.id) AS isolated,connector,
+        (SELECT kind FROM isolated_runs WHERE run=runs.id) AS isolated,connector,queue_item,
         CASE WHEN phase='approval' THEN context ELSE '' END AS context FROM runs WHERE rowid IN (
           SELECT rowid FROM (SELECT rowid FROM runs ${filter} ORDER BY rowid DESC LIMIT ?)
-          UNION SELECT rowid FROM runs WHERE id=? AND thread=?
+          UNION SELECT rowid FROM runs WHERE id=? AND thread=? AND queue_item>=0
           UNION SELECT rowid FROM runs WHERE unread=1 OR phase IN ('queued','starting','running','approval')
           UNION SELECT rowid FROM runs WHERE id IN (SELECT run FROM bot_offers WHERE status='pending')
           UNION SELECT MAX(rowid) FROM runs WHERE automation IS NOT NULL GROUP BY automation
@@ -1173,6 +1174,9 @@ export class Workspace {
               )
           }
           if (room) return id
+          // Only ordinary, never-reviewed chat requests may be changed in place.
+          if (!existing && !connector && !c.nativeApp)
+            this.#write("UPDATE runs SET queue_item=1 WHERE id=? AND phase='queued'", id)
           if (target.project)
             this.#events.emit(
               {
@@ -1271,6 +1275,43 @@ export class Workspace {
           this.run(c.id)
           this.#write("UPDATE runs SET unread=0 WHERE id=? AND phase<>'approval'", c.id)
           return c.id
+        case 'queue.edit':
+        case 'queue.remove': {
+          const run = this.run(c.id)
+          if (
+            run.queue_item !== 1 ||
+            run.phase !== 'queued' ||
+            run.attempts ||
+            run.resume_at ||
+            run.revision !== c.revision
+          )
+            throw new InputError('이미 전송되었거나 변경된 메시지입니다.')
+          if (c.type === 'queue.remove') {
+            // Retain the request ID so a delayed retry cannot resurrect this message.
+            this.#write(
+              "UPDATE runs SET queue_item=-1,phase='cancelled',prompt='',finished=?,revision=? WHERE id=?",
+              now,
+              randomUUID(),
+              c.id,
+            )
+            this.#write('DELETE FROM message_images WHERE run=?', c.id)
+          } else {
+            const images = this.images(c.id)
+            if (inPromptOrder(c.prompt, images).length !== images.length)
+              throw new InputError('첨부 이미지의 위치를 확인하세요.')
+            const approval = this.effective(this.target(run.thread)).approve
+            this.#write(
+              'UPDATE runs SET prompt=?,revision=?,phase=?,unread=?,queue_item=? WHERE id=?',
+              c.prompt,
+              randomUUID(),
+              approval ? 'approval' : 'queued',
+              Number(approval),
+              Number(!approval),
+              c.id,
+            )
+          }
+          return c.id
+        }
         case 'run.cancel':
           if (
             !this.#write(

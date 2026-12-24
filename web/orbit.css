@@ -127,11 +127,7 @@
   min-width: var(--composer-button);
   gap: 3px;
 }
-.editor-context .project-link {
-  flex-shrink: 1;
-  min-width: 0;
-  overflow: hidden;
-}
+
 .composer-models {
   display: flex;
   align-items: center;
@@ -1210,7 +1206,6 @@ dialog:has(.message-file-text) h2 {
   }
 }
 @container (max-width:555px) {
-  .editor-context .project-link,
   .composer-hint {
     display: none;
   }

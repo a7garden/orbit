@@ -78,9 +78,13 @@ test(
         },
       }
     }
-    const panel = await connect(false)
-    assert.equal(await instruction(), '')
-    await panel.visit('/', 'Test')
+    assert.match(await instruction(), /open/)
+    let connecting: ReturnType<typeof connect> | undefined
+    await browser.agent(id, { action: 'open', url: origin + '/' }, () => {
+      connecting = connect(false)
+    })
+    const panel = await connecting!
+    await assert.rejects(browser.agent(id, { action: 'open', url: 'file:///no' }))
     assert.match(await instruction(), /inspect/)
     assert.deepEqual(await inspect(), {
       labels: [
@@ -91,6 +95,7 @@ test(
     await browser.agent(id, { action: 'click', role: 'button', name: 'Start' })
     assert.match(JSON.stringify(await inspect()), /Done/)
     blocked.add(origin)
+    await assert.rejects(browser.agent(id, { action: 'open', url: origin + '/next' }))
     await denied()
     assert.equal(await instruction(), '')
     await panel.visit('/next', 'Next')
@@ -100,6 +105,7 @@ test(
     await panel.disconnect()
     await denied()
     const room = await connect(true)
+    await assert.rejects(browser.agent(id, { action: 'open', url: origin + '/next' }))
     assert.equal(await instruction(), '')
     await denied()
     await room.disconnect()

@@ -1347,9 +1347,7 @@ aside.dock-shell.is-resizing {
     animation: none;
   }
 }
-.streaming .copy {
-  margin: 0 0 8px;
-}
+
 @media (max-width: 800px) {
   .native .setup-rail {
     padding-top: 22px;

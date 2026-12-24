@@ -1233,10 +1233,13 @@ main {
   margin-inline: auto;
 }
 .messages {
-  padding: 34px 0 16px;
+  padding: 16px 0 6px;
+}
+.turn:last-child {
+  margin-bottom: 4px;
 }
 .turn {
-  margin-bottom: 26px;
+  margin-bottom: 20px;
   animation: msg-in 0.14s ease-out;
 }
 @keyframes msg-in {
@@ -1246,6 +1249,20 @@ main {
   to {
     opacity: 1;
   }
+}
+.queued-message .line {
+  justify-content: flex-end;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.queued-message textarea {
+  display: block;
+  width: min(100%, 560px);
+  margin-left: auto;
+  field-sizing: content;
+  max-height: 24dvh;
+  resize: vertical;
 }
 .turn .bubble {
   width: fit-content;
@@ -1277,7 +1294,7 @@ main {
 }
 .composer {
   flex: none;
-  padding: 12px 0 max(17px, env(safe-area-inset-bottom));
+  padding: 5px 0 max(10px, env(safe-area-inset-bottom));
   max-width: calc(100% - 48px);
 }
 .composer > small {
@@ -1349,17 +1366,9 @@ main {
   min-width: var(--composer-button);
   min-height: var(--composer-button);
 }
-.follow-up.plain {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.editor textarea::placeholder {
   color: var(--muted);
-  font-size: 13px;
-  padding: 5px 10px;
-  margin: 0 0 5px;
-  text-align: left;
+  opacity: 0.85;
 }
 .editor-context {
   margin-right: auto;
@@ -1367,24 +1376,18 @@ main {
   align-items: center;
   min-width: 0;
 }
-.editor-tools .project-link {
-  color: var(--muted);
-  font-size: 12px;
-  padding: 3px 7px;
-  gap: 5px;
-  min-height: 28px;
-  max-width: 300px;
-}
-.editor-tools .project-link:hover {
-  color: var(--ink);
-}
 .editor-tools .icon.stop-btn {
-  background: var(--hover);
-  color: var(--red);
-  border: 1px solid var(--edge);
+  background: var(--ink);
+  color: var(--bg);
+  border: none;
+}
+.editor-tools .icon.stop-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
 }
 .editor-tools .icon.stop-btn:hover {
-  background: color-mix(in srgb, var(--red) 14%, var(--bg));
+  background: color-mix(in srgb, var(--ink) 82%, var(--bg));
 }
 .editor-tools .send svg {
   stroke-width: 2;

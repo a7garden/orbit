@@ -137,7 +137,7 @@ function blocks(tokens: Token[], depth = 0, interactive = false): ReactNode {
   }
   return tokens.map((t, i) => <Fragment key={i}>{render(t)}</Fragment>)
 }
-export const Reply = memo(function Reply({ text, interactive }: { text: string; interactive?: boolean }) {
+const Markdown = memo(function Markdown({ text, interactive }: { text: string; interactive?: boolean }) {
   let result: ReactNode
   try {
     result =
@@ -145,47 +145,27 @@ export const Reply = memo(function Reply({ text, interactive }: { text: string; 
   } catch {
     result = text
   }
+  return result
+})
+export const Reply = memo(function Reply({ text, interactive }: { text: string; interactive?: boolean }) {
   return (
     <div className="answer">
-      {result}
+      <Markdown text={text} interactive={interactive} />
       <div className="answer-buttons">
         <CopyText text={text} label="답변 복사" />
       </div>
     </div>
   )
 })
-// Catch up within a single progress interval. A replacement is a new message, not a delta.
-function useStreamText(target: string) {
-  const [shown, render] = useState('')
-  useEffect(() => {
-    if (
-      !target.startsWith(shown) ||
-      document.documentElement.classList.contains('less-motion') ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches ||
-      target.length - shown.length > 512
-    ) {
-      render(target)
-      return
-    }
-    const delta = Array.from(target.slice(shown.length))
-    const start = performance.now()
-    let frame = requestAnimationFrame(step)
-    function step(time: number) {
-      const n = Math.max(1, Math.ceil((delta.length * (time - start)) / 100))
-      render(shown + delta.slice(0, n).join(''))
-      if (n < delta.length) frame = requestAnimationFrame(step)
-    }
-    return () => cancelAnimationFrame(frame)
-  }, [target])
-  return target.startsWith(shown) ? shown : target
-}
 
 export function Working({
   run,
   follow,
+  details = true,
   onTasks,
 }: {
   run: Run
+  details?: boolean
   follow: () => void
   onTasks: (tasks: NonNullable<Progress['tasks']>) => void
 }) {
@@ -221,11 +201,9 @@ export function Working({
       clearInterval(timer)
     }
   }, [run.id, run.phase])
-  const text = useStreamText(
-    live?.tasks?.length
-      ? live.text.replace(/^\s*\[작업 목록\]\s*\n(?:[-*] \[[ xX>!-]\] [^\n]+(?:\n|$))+/u, '')
-      : (live?.text ?? ''),
-  )
+  const text = live?.tasks?.length
+    ? live.text.replace(/^\s*\[작업 목록\]\s*\n(?:[-*] \[[ xX>!-]\] [^\n]+(?:\n|$))+/u, '')
+    : (live?.text ?? '')
   useEffect(() => {
     if (live?.tasks) onTasks(live.tasks)
   }, [live])
@@ -235,22 +213,26 @@ export function Working({
   const seconds = Math.floor(Math.max(0, now - run.created) / 1000)
   return (
     <div className="answer streaming">
-      {text && <p className="copy">{text}</p>}
-      <div className="working" role="status" aria-live="polite">
-        <span className="pulse" />
-        <span className="working-label">
-          {live?.tool ? '도구 실행 중' : live?.text ? '답변 작성 중' : '생각하는 중'}
-        </span>
-        {live?.tool && (
-          <code className="tool-chip" title={live.tool}>
-            {live.tool}
-          </code>
-        )}
-        {live?.actions ? <span className="working-meta">도구 {live.actions}회</span> : null}
-        <time aria-hidden="true">
-          {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
-        </time>
-      </div>
+      {text && <Markdown text={text} />}
+      {!details ? (
+        !text && <span role="status">작업 중…</span>
+      ) : (
+        <div className="working" role="status" aria-live="polite">
+          <span className="pulse" />
+          <span className="working-label">
+            {live?.tool ? '도구 실행 중' : live?.text ? '답변 작성 중' : '생각하는 중'}
+          </span>
+          {live?.tool && (
+            <code className="tool-chip" title={live.tool}>
+              {live.tool}
+            </code>
+          )}
+          {live?.actions ? <span className="working-meta">도구 {live.actions}회</span> : null}
+          <time aria-hidden="true">
+            {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+          </time>
+        </div>
+      )}
     </div>
   )
 }

@@ -205,6 +205,14 @@
   max-height: calc(100dvh - 10px);
   overflow: auto;
 }
+.orbit-context a.plain {
+  color: inherit;
+  align-items: center;
+  text-decoration: none;
+}
+.orbit-context a.plain:hover {
+  background: var(--hover);
+}
 .orbit-context hr {
   border: 0;
   border-top: 1px solid var(--edge);

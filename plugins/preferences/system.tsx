@@ -80,8 +80,8 @@ export function BrowserOptions() {
           title="답변의 웹 링크"
           value={device.links}
           options={[
-            ['external', '외부 브라우저'],
-            ['orbit', 'Orbit 브라우저'],
+            ['external', '시스템 브라우저'],
+            ['orbit', '내장 브라우저'],
             ['ask', '매번 선택'],
           ]}
           change={(links) => configure({ links: links as Device['links'] })}
