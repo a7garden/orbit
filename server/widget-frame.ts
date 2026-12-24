@@ -1,5 +1,9 @@
 // Pass the binding selector, never HTML or data, in the URL. Transfer a private
 // port before evaluating the user's document. Navigation destroys that port.
+import { readFileSync } from 'node:fs'
+
+const kit = readFileSync(new URL('./app-ui.js', import.meta.url), 'utf8')
+const styles = readFileSync(new URL('../shared/orbit-ui.css', import.meta.url), 'utf8')
 export const framePolicy =
   "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src blob: data:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
 export function policyFor(origins: string[]) {
@@ -37,9 +41,12 @@ export const frameDocument = `<!doctype html><meta charset="utf-8"><script>
    watch(fn){watchers.add(fn);port.postMessage({live:'watch'});fn(peers);return ()=>watchers.delete(fn)},
    set(value){port.postMessage({live:'set',value})}
  };
- const orbit={get saving(){return pending.size>0},presence,rows:(table,query)=>apply(table,query,'rows'),ask:prompt=>apply('ask',prompt,'agent'),apply:(operation,input)=>apply(operation,input),request:(method,input)=>apply(method,input,true),save:value=>apply('save',value),open:id=>port.postMessage({open:id})};
+ const components = (${kit})(${JSON.stringify(styles)});
+ const orbit={ui:components.ui,get saving(){return pending.size>0},presence,rows:(table,query)=>apply(table,query,'rows'),ask:prompt=>apply('ask',prompt,'agent'),apply:(operation,input)=>apply(operation,input),request:(method,input)=>apply(method,input,true),save:value=>apply('save',value),open:id=>port.postMessage({open:id})};
  port.onmessage = ({data})=>{
-   if(data.peers){
+   if(data.appearance){
+     components.preferences(data.appearance);
+   } else if(data.peers){
      peers=data.peers;
      for(const fn of watchers)fn(peers);
    } else if(data.reply){

@@ -1,3 +1,4 @@
+import { Disclosure, Notice, Progress, Status } from '../../web/kit.tsx'
 import { Dropdown } from '../../web/dropdown.tsx'
 import { valuesFor, displayFields, linkRows, matches, metric, type Links } from './values.ts'
 import { useEffect, useRef, useState } from 'react'
@@ -175,6 +176,34 @@ export function Editor({
               return <div key="form">{form}</div>
             case 'collection':
               return <div key="collection">{list}</div>
+            case 'progress':
+              return (
+                <Progress
+                  key={i}
+                  label={b.label}
+                  value={items.filter((r) => matches(r, b.when)).length}
+                  total={items.length}
+                />
+              )
+            case 'notice':
+            case 'status':
+            case 'disclosure':
+              if (b.when && !items.some((r) => matches(r, b.when))) return null
+              if (b.type === 'disclosure')
+                return (
+                  <Disclosure key={i} label={b.label}>
+                    {b.text}
+                  </Disclosure>
+                )
+              return b.type === 'notice' ? (
+                <Notice key={i} tone={b.tone}>
+                  {b.text}
+                </Notice>
+              ) : (
+                <Status key={i} tone={b.tone}>
+                  {b.text}
+                </Status>
+              )
             case 'text':
               return !b.when || items.some((r) => matches(r, b.when)) ? (
                 <p className="record-note" key={i}>

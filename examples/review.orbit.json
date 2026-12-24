@@ -1,0 +1,28 @@
+{
+  "sdk": 1,
+  "id": "reviews",
+  "name": "검토 목록",
+  "version": 1,
+  "agentEdit": false,
+  "fields": [
+    { "type": "text", "key": "title", "label": "검토할 항목" },
+    { "type": "flag", "key": "checked", "label": "검토 완료" }
+  ],
+  "view": {
+    "layout": "list",
+    "title": "title",
+    "search": true,
+    "filterBy": "checked",
+    "details": ["checked"],
+    "blocks": [
+      { "type": "progress", "label": "검토 완료", "when": { "field": "checked", "equals": true } },
+      { "type": "notice", "tone": "warning", "text": "아직 검토하지 않은 항목이 있습니다.", "when": { "field": "checked", "equals": false } },
+      { "type": "form" },
+      { "type": "collection" },
+      { "type": "disclosure", "label": "검토 기준", "text": "변경 이유와 검증 결과를 확인하세요." }
+    ],
+    "actions": [
+      { "id": "finish", "label": "검토 완료", "field": "checked", "value": true, "when": { "field": "checked", "equals": false } }
+    ]
+  }
+}

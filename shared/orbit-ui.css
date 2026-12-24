@@ -1,0 +1,163 @@
+/* Shared by the host, declarative apps and sandboxed HTML apps. No global resets. */
+.orbit-ui {
+  --ui-fg: var(--ink, light-dark(#292929, #ededed));
+  --ui-quiet: var(--muted, light-dark(#616161, #b3b3b3));
+  --ui-rule: var(--edge, color-mix(in srgb, currentColor 16%, transparent));
+  --ui-color: var(--ui-quiet);
+  --ui-speed: 160ms;
+  --ui-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  box-sizing: border-box;
+  color: var(--ui-fg);
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.orbit-ui[data-tone='info'] {
+  --ui-color: var(--focus, light-dark(#006ca6, #80ceff));
+}
+.orbit-ui[data-tone='success'] {
+  --ui-color: var(--ok, light-dark(#147341, #65d599));
+}
+.orbit-ui[data-tone='warning'] {
+  --ui-color: var(--warn, light-dark(#895407, #ffbe61));
+}
+.orbit-ui[data-tone='danger'] {
+  --ui-color: var(--red, light-dark(#ac2926, #ff8c88));
+}
+.orbit-status,
+.orbit-notice,
+.orbit-action {
+  display: inline-flex;
+  gap: 0.55em;
+  align-items: center;
+  line-height: 1.45;
+}
+.orbit-status {
+  font-size: 0.9em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.orbit-status::before,
+.orbit-notice::before {
+  content: '';
+  flex: none;
+  width: 0.55em;
+  height: 0.55em;
+  background: var(--ui-color);
+  border-radius: 50%;
+}
+.orbit-ui[data-busy]::before {
+  width: 0.7em;
+  height: 0.7em;
+  border: 1.5px solid var(--ui-color);
+  border-right-color: transparent;
+  background: none;
+  animation: orbit-turn 0.95s linear infinite;
+}
+.orbit-notice {
+  display: flex;
+  padding: 0.65em 0.8em;
+  background: color-mix(in srgb, var(--ui-color) 8%, transparent);
+  border-radius: 8px;
+}
+.orbit-meter {
+  display: grid;
+  align-items: baseline;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5em 0.8em;
+}
+.orbit-meter > span {
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-quiet);
+}
+.orbit-meter > progress {
+  grid-column: 1/-1;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--ui-rule);
+  accent-color: var(--ui-color);
+}
+.orbit-meter > progress::-webkit-progress-bar {
+  background: transparent;
+}
+.orbit-meter > progress::-webkit-progress-value {
+  background: var(--ui-color);
+  transition: width var(--ui-speed) var(--ui-ease);
+}
+.orbit-disclosure > summary {
+  cursor: pointer;
+  padding: 0.45em 0;
+  font-weight: 500;
+}
+.orbit-disclosure > div {
+  padding: 0.25em 0 0.65em;
+  white-space: pre-wrap;
+}
+.orbit-action {
+  justify-content: center;
+  padding: 0.3em 0.8em;
+  min-height: 2.2em;
+  cursor: pointer;
+  border: 1px solid var(--ui-rule);
+  background: transparent;
+  border-radius: 7px;
+}
+.orbit-action:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.orbit-action:not(:disabled):hover {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.orbit-action:focus-visible,
+.orbit-disclosure > summary:focus-visible {
+  outline: 2px solid var(--focus, Highlight);
+  outline-offset: 2px;
+}
+@keyframes orbit-enter {
+  from {
+    opacity: 0;
+    translate: 0 3px;
+  }
+}
+@keyframes orbit-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.less-motion):not([data-orbit-reduce]) .orbit-enter {
+    animation: orbit-enter 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  @supports (interpolate-size: allow-keywords) {
+    :root:not(.less-motion):not([data-orbit-reduce]) .orbit-disclosure::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      overflow: clip;
+      transition:
+        block-size 180ms ease-out,
+        content-visibility 180ms allow-discrete;
+    }
+    :root:not(.less-motion):not([data-orbit-reduce]) .orbit-disclosure[open]::details-content {
+      block-size: auto;
+    }
+  }
+}
+:root:is(.less-motion, [data-orbit-reduce]) .orbit-ui::before,
+:root:is(.less-motion, [data-orbit-reduce]) .orbit-meter > progress::-webkit-progress-value {
+  animation: none;
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbit-ui[data-busy]::before {
+    animation: none;
+  }
+  .orbit-meter > progress::-webkit-progress-value {
+    transition: none;
+  }
+}

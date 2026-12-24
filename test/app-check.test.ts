@@ -18,6 +18,35 @@ const app = (html: string, scenarios?: Scenario[]): Design => ({
   html,
   scenarios,
 })
+test(
+  'HTML apps can compose accessible controls in the isolated frame without HTML interpolation',
+  { skip: !chrome },
+  async () => {
+    const html = `<body><output></output><script>
+    const ui = orbit.ui
+    const warning = ui.notice('<b>pending</b>', 'warning')
+    if (warning.querySelector('b')) throw Error('parsed a text label')
+    document.body.append(warning,ui.status('Ready','success'),ui.progress('Reviews',1,2),
+      ui.disclosure('Check',ui.button('Review',()=>{
+        document.querySelector('output').textContent = document.querySelector('progress').value + ' reviewed'
+      })))
+  </script></body>`
+    const result = await checkApp(
+      app(html, [
+        {
+          name: 'disclose and review',
+          steps: [
+            { op: 'click', selector: 'summary' },
+            { op: 'click', selector: 'button' },
+            { op: 'expect', selector: 'output', text: '1 reviewed' },
+          ],
+        },
+      ]),
+    )
+    assert.equal(result.status, 'passed', JSON.stringify(result.errors))
+  },
+)
+
 test('manual preview: isolated methods and rows use production input validation', () => {
   const trial = trials()
   const spec = {

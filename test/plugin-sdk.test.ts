@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test'
 import { mkdtempSync, rmSync, mkdirSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import review from '../examples/review.orbit.json' with { type: 'json' }
 import { appGuide, appProposal } from '../plugins/records/proposal.ts'
 import { projectRows } from '../plugins/records/projection.ts'
 import { Workspace } from '../workspace.ts'
@@ -12,6 +13,25 @@ import { command } from '../shared/model.ts'
 import { starters, manifestFor, examples } from '../plugins/records/designer.ts'
 import { definition, valueSchema, pluginPackage } from '../plugins/records/contract.ts'
 import { asApp, digest, preview } from '../server/plugin-sdk.ts'
+
+test('shared display blocks validate field conditions and cannot install custom styles or actions', () => {
+  const candidate = (block: object) => ({
+    ...review,
+    view: { ...review.view, blocks: [...review.view.blocks, block] },
+  })
+  const pkg = pluginPackage.parse(candidate({ type: 'status', text: 'OK', tone: 'success' }))
+  assert.equal(pkg.view?.blocks?.length, 6)
+  assert.equal(pkg.agentEdit, false)
+  for (const block of [
+    { type: 'progress', label: 'A' },
+    { type: 'progress', label: 'A', when: { field: 'checked', equals: 'true' } },
+    { type: 'progress', label: 'A', when: { field: 'missing', equals: true } },
+    { type: 'notice', text: 'B', tone: 'red' },
+    { type: 'status', text: 'B', onClick: 'run' },
+    { type: 'disclosure', label: 'C', text: 'D', html: '<script>' },
+  ])
+    assert.equal(pluginPackage.safeParse(candidate(block)).success, false)
+})
 
 test('designer starters produce valid, read-only packages and separate temporary rows', () => {
   for (const design of starters) {

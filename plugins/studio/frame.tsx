@@ -142,6 +142,11 @@ export function AppFrame({
         return
       const client = e.ports[0]
       port.current = client
+      appearance.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme', 'class'],
+      })
+      syncAppearance()
       if (release && !preview) live = liveChannel(project, id ?? 'home', release, client)
       const sample = latest.current.context
       if (preview) {
@@ -351,6 +356,16 @@ export function AppFrame({
         setStatus(ok ? '저장됨' : '저장되지 않았습니다. 최신 내용을 확인하세요.')
       }
     }
+    function syncAppearance() {
+      const root = document.documentElement
+      port.current?.postMessage({
+        appearance: {
+          dark: root.dataset.theme === 'dark',
+          reduce: root.classList.contains('less-motion'),
+        },
+      })
+    }
+    const appearance = new MutationObserver(syncAppearance)
     window.addEventListener('message', ready)
     const node = frame.current!
     node.src = frameUrl
@@ -359,6 +374,7 @@ export function AppFrame({
       active = false
       cleanup()
       live?.close()
+      appearance.disconnect()
       window.removeEventListener('message', ready)
       port.current?.close()
       port.current = null

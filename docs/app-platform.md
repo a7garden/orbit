@@ -90,6 +90,27 @@ await orbit.rows('expenses', {op:'remove',id})
 
 프레임은 `sandbox="allow-scripts"`와 별도 CSP를 사용한다. 폼 전송, 중첩 프레임, 같은 출처 권한은 허용하지 않는다. 외부 리소스는 기본 차단한다. 앱이 `origins`에 선언한 HTTPS 도메인(예: `https://cdn.example.org`)을 **외부 연결 → 연결 허용**에서 하나씩 승인하면 해당 페이지와 버전에서만 스크립트·CSS·이미지·폰트·미디어·fetch를 허용한다. 브라우저 CORS 정책은 그대로다. 연결 허용은 해당 사이트에 앱 데이터를 보낼 수 있다는 뜻이다. **허용 취소**는 프레임을 다시 로드하며 이미 전송한 데이터는 회수하지 않는다. 호스트가 프레임별 MessagePort와 페이지를 연결한다. 보안 경계는 브라우저의 샌드박스다. CPU·메모리 한도나 코드의 안전성을 보장하지 않는다. 신뢰하지 않는 코드에는 민감한 데이터를 연결하지 않는다.
 
+### 공용 UI
+
+HTML 앱은 프레임 안의 `orbit.ui`로 DOM 노드를 만든다. 기존 HTML 앱의 스타일은 자동으로 바꾸지 않는다. 별도 패키지, 외부 스크립트, 추가 권한 없이 [데이터 앱](plugin-sdk.md#상태와-피드백)과 같은 색상 역할·포커스·모션을 쓴다. 호스트의 라이트/다크 및 동작 줄이기 설정을 따라간다. 지나가는 모션만으로 상태를 표현하지 않는다.
+
+```html
+<section id="review"></section>
+<script>
+  const {status, notice, progress, disclosure, button} = orbit.ui
+  const list = disclosure('남은 검토', '변경 이유와 검증 결과를 확인하세요.')
+  document.querySelector('#review').append(
+    status('검토 중', 'info', true),
+    progress('검토 완료', 2, 3),
+    notice('한 항목이 남았습니다.', 'warning'),
+    list,
+    button('남은 항목 보기', () => { list.open = true })
+  )
+</script>
+```
+
+`status(text, tone?, busy?)`, `notice(text, tone?)`, `progress(label, value, total)`, `disclosure(label, textOrNode, open?)`, `button(label, onClick)`을 제공한다. 텍스트는 HTML로 해석하지 않는다. 진행률은 유한한 수로 0 ≤ value ≤ total이어야 한다. 새 값을 반영할 때는 이전 노드의 `replaceWith`를 쓰고, 입력 중인 폼과 열린 세부 내용은 유지한다. 버튼은 폼을 제출하지 않는다. 데이터 변경에는 기존 호스트 API와 승인 절차를 사용한다.
+
 ### 호스트 API
 
 `POST /api/studio/source`는 `{source,catalog?:true}`로 원격 패키지나 목록을 검증한다. `studio.channel`로 목록을 저장·해제한다. `POST /api/studio/live`는 활성 바인딩에서만 `watch`(NDJSON), `set`, `error`를 받는다. `studio.archive`는 최신 release를, `studio.restore`와 `studio.purge`는 같은 release와 삭제 token을 확인한다. 페이지 휴지통은 별도의 `page.remove`, `trash.restore`, `trash.purge` 명령과 revision을 쓴다.

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { tones } from '../../shared/ui.ts'
 import { appKey, name, actionFields } from '../../shared/thing.ts'
 
 const key = appKey.refine((k) => k !== 'id' && !Object.hasOwn(Object.prototype, k), 'Reserved field')
@@ -31,6 +32,23 @@ export type Condition = z.infer<typeof condition>
 const block = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('form') }),
   z.strictObject({ type: z.literal('collection') }),
+  z.strictObject({
+    type: z.literal('progress'),
+    label: name,
+    when: condition,
+  }),
+  z.strictObject({
+    type: z.enum(['notice', 'status']),
+    text: z.string().trim().min(1).max(300),
+    tone: z.enum(tones).optional(),
+    when: condition.optional(),
+  }),
+  z.strictObject({
+    type: z.literal('disclosure'),
+    label: name,
+    text: z.string().trim().min(1).max(2000),
+    when: condition.optional(),
+  }),
   z.strictObject({
     type: z.literal('text'),
     text: z.string().trim().min(1).max(300),
