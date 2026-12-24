@@ -9,8 +9,8 @@ trap 'rm -rf "$stage"; rm -f "$stage.tgz"' EXIT
 cp package.json package-lock.json workspace.ts "$stage"
 mkdir "$stage"/{mac,server,shared}
 cp mac/agent.ts "$stage/mac/"
-cp server/*.ts server/schema.sql "$stage/server/"
-cp shared/*.ts "$stage/shared/"
+cp server/*.ts server/schema.sql server/app-ui.js "$stage/server/"
+cp shared/*.ts shared/orbit-ui.css "$stage/shared/"
 mkdir "$stage/plugins"
 for dir in plugins/*/; do
   mkdir "$stage/$dir"

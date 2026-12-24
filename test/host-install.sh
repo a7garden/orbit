@@ -34,6 +34,8 @@ plist="$HOME/Library/LaunchAgents/local.orbit.host.plist"
 [[ "$(stat -f %Lp "$plist")" = "600" ]]
 cmp "$host/dist/index.html" dist/index.html
 cmp "$host/server/main.ts" server/main.ts
+cmp "$host/server/app-ui.js" server/app-ui.js
+cmp "$host/shared/orbit-ui.css" shared/orbit-ui.css
 diff -rq plugins "$host/plugins"
 test -x "$HOME/.local/bin/orbit"
 test -x "$host/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env"
@@ -42,11 +44,11 @@ install_host
 cmp "$plist" "$box/original"
 [[ "$(tr '\n' ' ' < "$HOME/operations")" = "bootstrap print kickstart " ]]
 mkdir "$host/test"
-cp test/sdk.integration.ts "$host/test/"
+cp test/sdk.integration.ts test/steering.integration.ts "$host/test/"
 cd "$host"
 node=node_modules/.bin/node
 [[ "$("$node" --version)" = v26.15.1 ]]
-"$node" --test test/sdk.integration.ts
+"$node" --test --test-concurrency=1 test/sdk.integration.ts test/steering.integration.ts
 "$node" --input-type=module -e 'await Promise.all(["api","browser","local-pi","agent-host","tools","panels"].map(name=>import("./server/"+name+".ts")))'
 "$node" --input-type=module -e 'import {Workspace} from "./workspace.ts"; new Workspace(process.env.HOME+"/.orbit/orbit.sqlite").close()'
 cli="$HOME/.local/bin/orbit"
