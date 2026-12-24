@@ -58,7 +58,7 @@ Follow the demo commands through `npm run build`. If the demo is running, stop i
 
 ### macOS
 
-For macOS 26 or later on Apple silicon, download `Orbit-<version>-macOS-arm64.zip` and `SHA256SUMS` from the [same release](https://github.com/a7garden/orbit/releases/latest). Compare `shasum -a 256 Orbit-*-macOS-arm64.zip` with the ZIP entry before extracting `orbit.app` and moving it to Applications. The app is ad hoc signed, not Developer ID signed or notarized. If Gatekeeper blocks it, build from source instead.
+For macOS 26 or later on Apple silicon, download `Orbit-<version>-macOS-arm64.zip` and `SHA256SUMS` from the [same release](https://github.com/a7garden/orbit/releases/latest). Compare `shasum -a 256 Orbit-*-macOS-arm64.zip` with the ZIP entry before extracting `orbit.app` and moving it to Applications. Starting with 0.6.11, the macOS app is signed with Developer ID and notarized by Apple.
 
 To build with Xcode after the source setup above:
 

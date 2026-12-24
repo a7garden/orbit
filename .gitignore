@@ -1,6 +1,14 @@
 *.sqlite*
 node_modules/
 .env*
+*.p12
+*.p8
+*.cer
+*.certSigningRequest
+*.provisionprofile
+*.mobileprovision
+*.xcarchive/
+*.zip
 dist/
 .local/
 .DS_Store
