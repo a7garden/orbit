@@ -1,7 +1,8 @@
 import { open } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { directions, type TerminalImport } from '../shared/terminal-import.ts'
+import { basename, join } from 'node:path'
 import {
   ansiNames,
   terminalStyle,
@@ -74,4 +75,69 @@ export async function importedStyles(
   const kitty = parseStyle(await read(join(home, '.config/kitty/kitty.conf')), true)
   if (Object.keys(kitty.style).length) output.push({ source: 'Kitty', style: kitty.style })
   return output
+}
+
+// Only recognize complete, single-stroke focus bindings in [keys]. Never import commands.
+export function paneBindings(raw: string) {
+  const keys: TerminalImport['herdr'] = {}
+  let section = false
+  for (const line of raw.split(/\r?\n/)) {
+    const text = line.split('#')[0].trim()
+    if (text.startsWith('[')) section = text === '[keys]'
+    if (!section) continue
+    const pair = /^focus_pane_(left|right|up|down)\s*=\s*(.+)$/.exec(text)
+    if (!pair) continue
+    const dir = directions.find((d) => d.toLowerCase() === pair[1])!
+    for (const [, ctrl, shift, alt, key] of pair[2].matchAll(
+      /"(ctrl|cmd)\+(shift\+)?(alt\+)?(left|right|up|down)"/g,
+    )) {
+      const arrow = directions.find((d) => d.toLowerCase() === key)!
+      keys[`pane${dir}`] =
+        (ctrl === 'ctrl' ? 'Ctrl+' : 'Mod+') + (shift ? 'Shift+' : '') + (alt ? 'Alt+' : '') + 'Arrow' + arrow
+      break
+    }
+  }
+  return keys
+}
+
+export function promptName(raw: string) {
+  const lines = raw
+    .split(/\r?\n/)
+    .filter((l) => !/^\s*#/.test(l))
+    .map((l) => l.replace(/\s+#.*$/, ''))
+    .join('\n')
+  if (/\bstarship\s+init\b/i.test(lines)) return 'Starship'
+  if (/\boh-my-posh\s+init\b/i.test(lines)) return 'Oh My Posh'
+  if (/powerlevel10k|\.p10k\.zsh/i.test(lines)) return 'Powerlevel10k'
+  if (/oh-my-zsh\.sh/.test(lines)) return 'Oh My Zsh'
+  if (
+    /^\s*(?:(?:export|typeset)\s+)?(?:PS1|PROMPT|RPROMPT)=|^\s*function\s+(?:fish_prompt|prompt)\b/im.test(
+      lines,
+    )
+  )
+    return '사용자 지정'
+}
+
+export async function terminalProfiles(home = homedir(), env = process.env) {
+  const config = env.XDG_CONFIG_HOME || join(home, '.config')
+  const z = env.ZDOTDIR || home
+  const shell = basename(env.SHELL || (process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash'))
+  const files =
+    process.platform === 'win32'
+      ? ['PowerShell', 'WindowsPowerShell'].flatMap((d) =>
+          ['profile.ps1', 'Microsoft.PowerShell_profile.ps1'].map((f) => join(home, 'Documents', d, f)),
+        )
+      : shell === 'fish'
+        ? [join(config, 'fish/config.fish'), join(config, 'fish/functions/fish_prompt.fish')]
+        : shell === 'zsh'
+          ? [join(z, '.zprofile'), join(z, '.zshrc'), join(z, '.zlogin')]
+          : shell === 'bash'
+            ? ['.bash_profile', '.bash_login', '.profile', '.bashrc'].map((f) => join(home, f))
+            : []
+  const [styles, herdr, profiles] = await Promise.all([
+    importedStyles(home),
+    read(join(config, 'herdr/config.toml')),
+    Promise.all(files.map(read)),
+  ])
+  return { styles, herdr: paneBindings(herdr), prompt: promptName(profiles.join('\n')) }
 }

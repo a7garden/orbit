@@ -8,7 +8,7 @@ import { execFile } from 'node:child_process'
 import { attachPanels } from './panels.ts'
 import { serve } from '@hono/node-server'
 import { DatabaseSync } from 'node:sqlite'
-import { mkdirSync, existsSync, readFileSync } from 'node:fs'
+import { mkdirSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { Deployment } from './deployment.ts'
 import { homedir } from 'node:os'
 import { resolve, join } from 'node:path'
@@ -79,8 +79,7 @@ const engine = new Engine(
   (id) => browser.instruction(id, port),
   deployment,
 )
-const localShell = !!values['local-shell'] && !preview && !tailnet
-engine.tools = { ...(await tools()), localShell }
+engine.tools = await tools()
 const storage = new Storage(root, engine)
 const installed =
   process.platform === 'darwin' &&
@@ -92,6 +91,18 @@ const installed =
 const cloud = installed
   ? loadCloudAccess(join(homedir(), '.local/share/orbit/cloudflare/access.json'))
   : undefined
+const shellFile = join(root, 'local-shell.enabled')
+const shellAccess =
+  preview || tailnet || cloud
+    ? undefined
+    : {
+        forced: !!values['local-shell'],
+        set(enabled: boolean) {
+          if (enabled) writeFileSync(shellFile, 'enabled\n', { flag: 'wx', mode: 0o600 })
+          else rmSync(shellFile, { force: true })
+        },
+      }
+engine.tools.localShell = !!shellAccess && (shellAccess.forced || existsSync(shellFile))
 const api = createAPI(
   engine,
   host + ':' + port,
@@ -102,6 +113,7 @@ const api = createAPI(
   storage,
   installed ? { root, feed: () => db.alertFeed() } : undefined,
   cloud,
+  shellAccess,
 )
 let closing = false
 async function close(code: number) {
@@ -148,7 +160,16 @@ const server = serve({ fetch: api.fetch, hostname: host, port }, async () => {
   }
 })
 if (!(server instanceof Server)) throw new Error('HTTP 서버를 시작할 수 없습니다.')
-const closePanels = attachPanels(server, db, port, browser, tailnet, deployment, cloud, localShell)
+const closePanels = attachPanels(
+  server,
+  db,
+  port,
+  browser,
+  tailnet,
+  deployment,
+  cloud,
+  () => !!engine.tools?.localShell,
+)
 server.on('error', () => {
   console.error('서버 포트를 열 수 없습니다.')
   void close(1)

@@ -4,6 +4,7 @@ import { Access, Appearance, Environment, FolderPicker, preference } from './dev
 import { MarkPicker, readIcon } from './marks.tsx'
 import { ErrorNote, useOrbit } from './ui.tsx'
 
+import { TerminalImports } from './terminal-settings.tsx'
 import { EngineFields, type Selection } from './engines.tsx'
 import { engineNames } from '../shared/preferences.ts'
 const steps = ['작업 환경', '실행 설정', '시작하기']
@@ -158,6 +159,7 @@ export function Setup({ connected }: { connected: boolean }) {
                 </p>
                 <Environment />
                 <Appearance />
+                <TerminalImports />
               </>
             ) : step === 1 ? (
               <>

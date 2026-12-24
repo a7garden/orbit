@@ -2,7 +2,7 @@ import { Bot, Globe, Plus, Settings2, TerminalSquare } from 'lucide-react'
 import type { Thread } from '../shared/model.ts'
 import type { ToolTab } from '../shared/layout.ts'
 import { engines, engineNames, type EngineId } from '../shared/preferences.ts'
-import { openAs } from './preferences.ts'
+import { openAs, requestTerminal } from './preferences.ts'
 import { useOrbit } from './ui.tsx'
 
 export function TabChoices({
@@ -26,12 +26,14 @@ export function TabChoices({
     close()
     // Tools belong to a conversation, never to an arbitrary host path or another bot's profile.
     if (tool && conversation?.kind === 'project') {
+      if (tool === 'terminal') requestTerminal(conversation.id)
       go('thread', conversation.id, tool)
       return
     }
     const from = location.hash
     const id = await execute({ type: 'project.session', project, engine })
     if (!id || location.hash !== from) return
+    if (tool === 'terminal') requestTerminal(id)
     if (!tool) openAs(id, 'chat')
     go('thread', id, tool)
   }

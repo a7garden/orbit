@@ -4,6 +4,12 @@ import { searchEngine } from '../shared/browser.ts'
 import type { Surface } from '../shared/preferences.ts'
 
 export const commands = {
+  previousTab: ['이전 탭', 'Mod+Shift+['],
+  nextTab: ['다음 탭', 'Mod+Shift+]'],
+  paneLeft: ['왼쪽 분할 창으로 이동', ''],
+  paneRight: ['오른쪽 분할 창으로 이동', ''],
+  paneUp: ['위쪽 분할 창으로 이동', ''],
+  paneDown: ['아래쪽 분할 창으로 이동', ''],
   quick: ['빠른 명령 메뉴 전환', 'Mod+Shift+P'],
   dashboard: ['봇 실행 현황', 'Mod+Shift+D'],
   newTerminal: ['새 터미널 세션', 'Mod+Shift+Y'],
@@ -19,10 +25,16 @@ export const commands = {
 } as const
 export type Shortcut = keyof typeof commands
 export const keyLabel = (value: string) =>
-  value
-    .replace('Mod+', /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+')
-    .replace('Shift+', '⇧')
-    .replace('Alt+', '⌥')
+  !value
+    ? '미지정'
+    : value
+        .replace('ArrowLeft', '←')
+        .replace('ArrowRight', '→')
+        .replace('ArrowUp', '↑')
+        .replace('ArrowDown', '↓')
+        .replace('Mod+', /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+')
+        .replace('Shift+', '⇧')
+        .replace('Alt+', '⌥')
 export const eventNames = {
   approval: '승인 요청',
   failed: '작업 실패',
@@ -78,6 +90,7 @@ const preferenceSchema = z.object({
   muted: flags.default({}),
   events: flags.default({}),
   bindings: z.record(z.string(), z.string().max(50)).default({}),
+  shellDefault: z.boolean().default(false),
   terminalKeys: z.boolean().default(true),
   templates: z
     .array(z.object({ name: z.string().min(1).max(36), text: z.string().min(1).max(6000) }))
@@ -142,8 +155,28 @@ window.addEventListener('storage', (e) => {
 })
 export function chord(e: KeyboardEvent) {
   if (e.isComposing || (!e.metaKey && !e.ctrlKey) || (e.ctrlKey && e.metaKey)) return ''
-  const k = e.code?.startsWith('Key') ? e.code.slice(3) : e.key.toUpperCase()
-  return 'Mod+' + (e.shiftKey ? 'Shift+' : '') + (e.altKey ? 'Alt+' : '') + k
+  const symbols: Record<string, string> = {
+    Comma: ',',
+    Period: '.',
+    BracketLeft: '[',
+    BracketRight: ']',
+    Slash: '/',
+    Semicolon: ';',
+    Backslash: '\\',
+  }
+  const k =
+    symbols[e.code] ??
+    (/^(Key[A-Z]|Digit\d)$/.test(e.code)
+      ? e.code.at(-1)
+      : e.key.startsWith('Arrow')
+        ? e.key
+        : e.key.toUpperCase())
+  return (
+    (e.ctrlKey && /Mac/.test(navigator.platform) ? 'Ctrl+' : 'Mod+') +
+    (e.shiftKey ? 'Shift+' : '') +
+    (e.altKey ? 'Alt+' : '') +
+    k
+  )
 }
 export const binding = (id: Shortcut) => device.bindings[id] ?? commands[id][1]
 export function matches(e: KeyboardEvent, id: Shortcut) {
@@ -156,7 +189,7 @@ export function matches(e: KeyboardEvent, id: Shortcut) {
     return false
   if (id !== 'surface' && device.terminalKeys && e.target instanceof Element && e.target.closest('.xterm'))
     return false
-  return chord(e) === binding(id)
+  return !!binding(id) && chord(e) === binding(id)
 }
 export function surfaceValue(v?: string | null): Surface | undefined {
   return v === 'chat' || v === 'terminal' ? v : undefined
@@ -176,8 +209,22 @@ export function lastSurface(id: string) {
     return undefined
   }
 }
+// Only a deliberate terminal open may use the preferred shell. Never restore from a URL or saved layout.
+let requestedShell: string | undefined
+export function requestTerminal(id: string) {
+  if (!device.shellDefault) return
+  requestedShell = id
+  window.dispatchEvent(new CustomEvent('orbit-terminal-open', { detail: id }))
+}
+export function wantsShell(id: string) {
+  return requestedShell === id
+}
+export function consumeShell(id: string) {
+  if (requestedShell === id) requestedShell = undefined
+}
 const oneTime = new Map<string, Surface>()
 export function openAs(id: string, surface: Surface) {
+  if (surface === 'terminal') requestTerminal(id)
   oneTime.set(id, surface)
 }
 export function requestedSurface(id: string) {

@@ -5,6 +5,7 @@ import {
   binding,
   keyLabel,
   lastSurface,
+  requestTerminal,
   requestedSurface,
   opened,
   chooseSurface,
@@ -222,6 +223,7 @@ export function Workbench({
   }, [enabled])
 
   function select(tab: Tool | null) {
+    if (tab === 'terminal' && thread) requestTerminal(thread.id)
     if (tabbed && thread && (tab === 'browser' || tab === 'terminal')) {
       go('thread', thread.id, tab)
       return

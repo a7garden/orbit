@@ -168,7 +168,7 @@ const items = [
     '터미널',
     SquareTerminal,
     TerminalOptions,
-    '글꼴 커서 복사 붙여넣기 스크롤 기록 Option Alt Ghostty Kitty 단어 구분 문자 우클릭 입력 줄 높이 최대 연결 수 들여쓰기 굵은 글자 색상 대비 찾기',
+    '글꼴 커서 복사 붙여넣기 스크롤 기록 Option Alt Ghostty Kitty Herdr Starship 프롬프트 셸 단어 구분 문자 우클릭 입력 줄 높이 최대 연결 수 들여쓰기 굵은 글자 색상 대비 찾기',
     '내장 터미널의 글꼴·색상 프로필과 입력·복사 동작을 설정합니다.',
   ],
   [

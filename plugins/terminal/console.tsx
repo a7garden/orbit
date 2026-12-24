@@ -11,6 +11,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 
 import { currentDevice } from '../../web/preferences.ts'
+import { consumeShell, wantsShell } from '../../web/preferences.ts'
 import { savedTerminal, fontStack } from '../../web/terminal-settings.tsx'
 export default function Console({ id, close }: { id: string; close?: () => void }) {
   const element = useRef<HTMLDivElement>(null)
@@ -23,7 +24,19 @@ export default function Console({ id, close }: { id: string; close?: () => void 
     thread.kind !== 'room' &&
     forThread(state, thread).tools.includes('bash')
   )
-  const [local, selectShell] = useState<string>()
+  const [local, selectShell] = useState<string | undefined>(() =>
+    enabled && wantsShell(id) ? id : undefined,
+  )
+  useEffect(() => {
+    function open() {
+      if (!wantsShell(id)) return
+      consumeShell(id)
+      if (enabled) selectShell(id)
+    }
+    open()
+    window.addEventListener('orbit-terminal-open', open)
+    return () => window.removeEventListener('orbit-terminal-open', open)
+  }, [id, enabled])
   const shell = enabled && local === id
   const [closed, end] = useState('')
   const [note, say] = useState('')

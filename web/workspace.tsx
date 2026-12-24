@@ -38,7 +38,7 @@ import {
 import { webHost } from './host.ts'
 import { tabStatuses } from '../shared/sidebar.ts'
 import { askConfirm } from './confirm.ts'
-import { currentDevice } from './preferences.ts'
+import { currentDevice, matches } from './preferences.ts'
 import { engineNames, forThread } from '../shared/preferences.ts'
 import { openMenu, type Action } from './context-menu.tsx'
 import { TabChoices } from './tab-choices.tsx'
@@ -318,6 +318,29 @@ export function WorkspaceTabs({ label }: { label: string }) {
   const conversation = page === 'thread' ? state.threads.find((t) => t.id === current) : undefined
   useLayoutEffect(() => show(undefined), [here])
   const activeIndex = tabs.indexOf(here)
+  const { sheet } = useOrbit()
+  useEffect(() => {
+    function navigate(e: KeyboardEvent) {
+      if (sheet || menu || document.querySelector('[aria-modal="true"]')) return
+      const delta = matches(e, 'nextTab') ? 1 : matches(e, 'previousTab') ? -1 : 0
+      let key: string | undefined
+      if (delta && activeIndex >= 0 && tabs.length > 1)
+        key = tabs[(activeIndex + delta + tabs.length) % tabs.length]
+      else if (split) {
+        const index = matches(e, stacked ? 'paneUp' : 'paneLeft')
+          ? 0
+          : matches(e, stacked ? 'paneDown' : 'paneRight')
+            ? 1
+            : -1
+        key = visible[index]
+      }
+      if (!key || key === here) return
+      e.preventDefault()
+      apply({ type: 'open', key })
+    }
+    window.addEventListener('keydown', navigate)
+    return () => window.removeEventListener('keydown', navigate)
+  })
   useLayoutEffect(() => {
     const strip = toolbar.current?.querySelector('.ws-tabs')
     const selected = strip?.querySelector('.selected')

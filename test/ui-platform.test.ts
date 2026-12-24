@@ -13,7 +13,8 @@ import type { AgentRuntime } from '../server/runtime.ts'
 import { attachPanels } from '../server/panels.ts'
 import type { BrowserManager } from '../server/browser.ts'
 import { shellEnvironment } from '../plugins/terminal/console.ts'
-import { parseStyle } from '../server/terminal-style.ts'
+import { createAPI } from '../server/api.ts'
+import { parseStyle, promptName, paneBindings, terminalProfiles } from '../server/terminal-style.ts'
 import { projectLink } from '../shared/links.ts'
 import { command, type View } from '../shared/model.ts'
 import { tabStatuses } from '../shared/sidebar.ts'
@@ -92,6 +93,64 @@ test('Windows links stay inside their drive and use safe file panel components',
     programs.some((a) => a[0] === process.execPath && a[1].endsWith('\\@openai\\codex\\bin\\codex.js')),
   )
   assert.ok(!programs.flat().some((s) => /unsafe|\.cmd$/i.test(s)))
+})
+
+test('profile scan recognizes prompt initializers without executing or exporting commands', async (t) => {
+  const { home } = fixture(t)
+  assert.equal(promptName('# eval "$(starship init zsh)"'), undefined)
+  assert.equal(promptName('eval "$(starship init zsh)"'), 'Starship')
+  assert.equal(promptName('oh-my-posh init pwsh | Invoke-Expression'), 'Oh My Posh')
+  assert.equal(promptName('PS1="private value"'), '사용자 지정')
+  const config = join(home, '.config', 'herdr')
+  mkdirSync(config, { recursive: true })
+  const keys =
+    '[keys]\nfocus_pane_left = ["prefix+h","ctrl+shift+left"]\nfocus_pane_up = "prefix+k"\n[[keys.command]]\nfocus_pane_down="cmd+down"\ncommand="private"'
+  assert.deepEqual(paneBindings(keys), { paneLeft: 'Ctrl+Shift+ArrowLeft' })
+  writeFileSync(join(config, 'config.toml'), keys)
+  writeFileSync(join(home, '.zshrc'), 'echo private; eval "$(starship init zsh)"')
+  const result = await terminalProfiles(home, { SHELL: '/bin/zsh' })
+  assert.deepEqual(result.herdr, { paneLeft: 'Ctrl+Shift+ArrowLeft' })
+  if (process.platform !== 'win32') assert.equal(result.prompt, 'Starship')
+  assert.ok(!JSON.stringify(result).includes('private'))
+})
+
+test('shell opt-in needs an explicit same-origin local grant and is reversible', async (t) => {
+  const { db, home } = fixture(t)
+  const engine = new Engine(db, home)
+  engine.tools = { chrome: false, cua: null, localShell: false }
+  const host = '127.0.0.1:48888'
+  const origin = 'http://' + host
+  const writes: boolean[] = []
+  const api = createAPI(
+    engine,
+    host,
+    new EventTarget(),
+    home,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    { forced: false, set: (on) => writes.push(on) },
+  )
+  const request = (mode: string, extra: Record<string, string> = {}) =>
+    api.request(origin + '/api/terminal/shell/' + mode, {
+      method: 'POST',
+      headers: { host, origin, 'X-Orbit-Client': '1', 'X-Orbit-Confirm': 'shell-' + mode, ...extra },
+    })
+  for (const headers of [
+    { 'X-Orbit-Confirm': '' },
+    { origin: 'https://other.invalid' },
+    { 'x-forwarded-for': '127.0.0.1' },
+  ] as Record<string,string>[])
+    assert.equal((await request('on', headers)).status, 403)
+  assert.equal((await request('bad')).status, 403)
+  assert.deepEqual(writes, [])
+  assert.equal((await request('on')).status, 200)
+  assert.equal(engine.tools.localShell, true)
+  assert.equal((await request('off')).status, 200)
+  assert.equal(engine.tools.localShell, false)
+  assert.deepEqual(writes, [true, false])
 })
 
 test('terminal imports ANSI palette slots and passes profile locations without host credentials', () => {

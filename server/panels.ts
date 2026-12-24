@@ -16,7 +16,7 @@ export function attachPanels(
   tailnet?: Tailnet,
   deployment?: import('./deployment.ts').Deployment,
   cloud?: CloudAccess,
-  localShell = false,
+  localShell: boolean | (() => boolean) = false,
 ) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 })
   let terminals = 0
@@ -45,7 +45,7 @@ export function attachPanels(
       if (parsed[3]) {
         if (
           parsed[1] !== 'console' ||
-          !localShell ||
+          !(typeof localShell === 'function' ? localShell() : localShell) ||
           tailnet ||
           cloud ||
           manualOnly ||

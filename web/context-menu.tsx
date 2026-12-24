@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent } from 'react'
+import { requestTerminal } from './preferences.ts'
 import { useOrbit } from './ui.tsx'
 
 export type Action = [string, () => unknown]
@@ -169,7 +170,13 @@ export function ContextMenus() {
       )
       if (thread.kind === 'project' && thread.project)
         items.push(
-          ['터미널 탭 열기', () => go('thread', thread.id, 'terminal')],
+          [
+            '터미널 탭 열기',
+            () => {
+              requestTerminal(thread.id)
+              go('thread', thread.id, 'terminal')
+            },
+          ],
           ['브라우저 탭 열기', () => go('thread', thread.id, 'browser')],
         )
       if (thread.kind === 'staff') items.push(['봇 설정', () => edit({ kind: 'staff', staff: thread })])

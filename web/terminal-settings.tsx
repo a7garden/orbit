@@ -1,6 +1,8 @@
 import { Dropdown } from './dropdown.tsx'
-import { useState } from 'react'
-import { Download } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { askConfirm } from './confirm.ts'
+import { binding, commands, configure, keyLabel, useDevice, type Shortcut } from './preferences.ts'
+import type { TerminalImport, PaneCommand } from '../shared/terminal-import.ts'
 import {
   terminalDefault,
   terminalStyle,
@@ -20,25 +22,155 @@ export function savedTerminal() {
 export const fontStack = (font: string) =>
   '"' + font + '", "Symbols Nerd Font Mono", ui-monospace, Menlo, Consolas, monospace'
 
-export function TerminalPreferences() {
-  const [style, set] = useState<TerminalStyle>(savedTerminal)
-  const [sources, list] = useState<TerminalPreview[]>([])
-  const [note, say] = useState('')
-  const [checking, wait] = useState(false)
-  async function preview() {
+export function TerminalImports({ preview }: { preview?: (s: TerminalPreview) => void }) {
+  const [data, set] = useState<TerminalImport>()
+  const [status, say] = useState('')
+  const [busy, wait] = useState(false)
+  const device = useDevice()
+  const [retry, scan] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/terminal/profiles', { headers: { 'X-Orbit-Client': '1' }, signal: controller.signal })
+      .then((r) => {
+        if (!r.ok) throw Error()
+        return r.json()
+      })
+      .then((result) => {
+        if (!controller.signal.aborted) set(result)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) say('터미널 설정을 확인하지 못했습니다.')
+      })
+    return () => controller.abort()
+  }, [retry])
+  if (!data)
+    return (
+      <div role="status">
+        {status || '터미널 설정을 찾고 있습니다…'}
+        {status && (
+          <button
+            className="btn-sm"
+            onClick={() => {
+              say('')
+              scan(retry + 1)
+            }}
+          >
+            다시 확인
+          </button>
+        )}
+      </div>
+    )
+  const keys = Object.keys(data.herdr) as PaneCommand[]
+  const active = device.shellDefault && data.shell !== 'off'
+  const canShell = data.shell !== 'unavailable'
+  if (!preview && !data.styles.length && !keys.length && !data.prompt && !active) return null
+  function apply(s: TerminalPreview) {
+    if (preview) return preview(s)
+    const json = JSON.stringify(terminalStyle.parse({ ...savedTerminal(), ...s.style }))
+    say(
+      preference('terminalStyle', json) === json
+        ? s.source + ' 모양을 적용했습니다.'
+        : '이 기기에 저장할 수 없습니다.',
+    )
+  }
+  async function toggle(shell: TerminalImport['shell']) {
     wait(true)
     try {
-      const r = await fetch('/api/terminal/styles', { headers: { 'X-Orbit-Client': '1' } })
-      if (!r.ok) throw Error()
-      const data: TerminalPreview[] = await r.json()
-      list(data)
-      say(data.length ? '미리 볼 프로필을 선택하세요.' : '가져올 수 있는 Ghostty 또는 Kitty 설정이 없습니다.')
+      if (
+        !active &&
+        !(await askConfirm(
+          '새 터미널에서 이 컴퓨터의 셸을 사용할까요? 프로젝트의 시작 훅과 셸 프로필이 실행될 수 있습니다. 입력한 명령은 봇 승인 없이 실행됩니다.',
+        ))
+      )
+        return
+      const mode = active ? 'off' : 'on'
+      if (shell !== 'flag') {
+        const r = await fetch('/api/terminal/shell/' + mode, {
+          method: 'POST',
+          headers: { 'X-Orbit-Client': '1', 'X-Orbit-Confirm': 'shell-' + mode },
+        })
+        if (!r.ok) throw Error()
+        set((prev) => prev && { ...prev, shell: mode })
+      }
+      if (!configure({ shellDefault: !active })) throw Error()
+      say(active ? '새 터미널에서 대화를 엽니다.' : '새 터미널에서 셸 프로필을 불러옵니다.')
     } catch {
-      say('호스트의 터미널 설정을 확인할 수 없습니다.')
+      say('셸 설정을 저장하지 못했습니다.')
     } finally {
       wait(false)
     }
   }
+  const bindings = { ...device.bindings }
+  const available = keys.filter((id) => {
+    const key = data.herdr[id]!.replace(/^Ctrl\+/, /Mac/.test(navigator.platform) ? 'Ctrl+' : 'Mod+')
+    if (
+      binding(id) ||
+      (Object.keys(commands) as Shortcut[]).some((k) => (bindings[k] ?? commands[k][1]) === key)
+    )
+      return false
+    bindings[id] = key
+    return true
+  })
+  return (
+    <div className="terminal-imports">
+      {data.styles.map((s) => (
+        <div key={s.source}>
+          <span>
+            {s.source} 설정 감지됨
+            <small>
+              {[s.style.font, s.style.size && s.style.size + 'px', s.theme, s.style.ansi && 'ANSI 색상']
+                .filter(Boolean)
+                .join(' · ') || '터미널 모양'}
+            </small>
+          </span>
+          <button type="button" className="btn-sm" onClick={() => apply(s)}>
+            {preview ? '미리 보기' : '가져오기'}
+          </button>
+        </div>
+      ))}
+      {canShell && (preview || data.prompt || active) && (
+        <div>
+          <span>
+            {data.prompt ? data.prompt + ' 프롬프트 감지됨' : '로컬 셸'}
+            <small>{active ? '새 터미널의 기본값' : '새 터미널에서 셸 프로필 사용'}</small>
+          </span>
+          <button type="button" disabled={busy} className="btn-sm" onClick={() => void toggle(data.shell)}>
+            {active ? '사용 중지' : '사용하기'}
+          </button>
+        </div>
+      )}
+      {!!keys.length && (
+        <div>
+          <span>
+            Herdr 단축키 감지됨
+            <small>
+              {available.length
+                ? '분할 창 이동 · ' + available.map((k) => keyLabel(bindings[k])).join(' · ')
+                : '모든 키가 이미 지정되어 있습니다.'}
+            </small>
+          </span>
+          {!!available.length && (
+            <button
+              type="button"
+              className="btn-sm"
+              onClick={() => {
+                if (configure({ bindings }))
+                  say('분할 창 이동 단축키 ' + available.length + '개를 가져왔습니다.')
+              }}
+            >
+              {available.length}개 가져오기
+            </button>
+          )}
+        </div>
+      )}
+      {status && <small role="status">{status}</small>}
+    </div>
+  )
+}
+
+export function TerminalPreferences() {
+  const [style, set] = useState<TerminalStyle>(savedTerminal)
+  const [note, say] = useState('')
   function update(patch: Partial<TerminalStyle>) {
     set({ ...style, ...patch })
     say('')
@@ -58,35 +190,14 @@ export function TerminalPreferences() {
     )
   }
   return (
-    <Group
-      title="터미널 모양"
-      description="Ghostty와 Kitty의 글꼴과 ANSI 색상을 가져옵니다. Herdr와 Starship은 호스트를 --local-shell로 시작한 뒤 터미널에서 로컬 셸을 열어 사용하세요."
-      action={
-        <button className="btn-sm" disabled={checking} onClick={preview}>
-          <Download />
-          기존 설정 가져오기
-        </button>
-      }
-    >
+    <Group title="터미널 모양과 프롬프트">
       <div className="settings-card-pad term-pref">
-        {sources.length > 0 && (
-          <div className="term-import-list">
-            {sources.map((s) => (
-              <button
-                key={s.source}
-                type="button"
-                className="btn-sm"
-                onClick={() => {
-                  update(s.style)
-                  say(s.source + ' 미리보기 · 저장하기 전에는 적용되지 않습니다.')
-                }}
-              >
-                {s.source}
-                {s.theme ? ' · ' + s.theme : ''}
-              </button>
-            ))}
-          </div>
-        )}
+        <TerminalImports
+          preview={(s) => {
+            update(s.style)
+            say(s.source + ' 미리보기 · 저장하면 새 터미널에 적용됩니다.')
+          }}
+        />
         <div
           className="terminal-sample"
           style={{

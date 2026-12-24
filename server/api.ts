@@ -9,7 +9,8 @@ import { tools } from './tools.ts'
 import type { Tailnet } from './access.ts'
 import { authorizedOrigin, type CloudAccess } from './cloud-access.ts'
 import { Hono } from 'hono'
-import { importedStyles } from './terminal-style.ts'
+import { allowOrigin } from './access.ts'
+import { importedStyles, terminalProfiles } from './terminal-style.ts'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { bodyLimit } from 'hono/body-limit'
 import { streamSSE } from 'hono/streaming'
@@ -31,6 +32,7 @@ export function createAPI(
   storage?: import('./storage.ts').Storage,
   background?: { root: string; feed: () => import('./background.ts').BackgroundEvent[] },
   cloud?: CloudAccess,
+  shellAccess?: { forced: boolean; set(enabled: boolean): void },
 ) {
   const app = new Hono()
   // In-memory event streams, not a device fingerprint or a list of authorized accounts.
@@ -136,6 +138,35 @@ export function createAPI(
   app.get('/api/apps', (c) =>
     c.json(engine.apps(c.req.query('project') ?? '', c.req.query('app'), c.req.query('action'))),
   )
+  app.get('/api/terminal/profiles', async (c) => {
+    if (!shellAccess || tailnet || cloud || !allowOrigin(authority, c.req.raw.headers))
+      return c.json({ styles: await importedStyles(), herdr: {}, shell: 'unavailable' })
+    return c.json({
+      ...(await terminalProfiles()),
+      shell: shellAccess.forced ? 'flag' : engine.tools?.localShell ? 'on' : 'off',
+    })
+  })
+  app.post('/api/terminal/shell/:mode', (c) => {
+    const mode = c.req.param('mode')
+    if (
+      !shellAccess ||
+      shellAccess.forced ||
+      !engine.tools ||
+      tailnet ||
+      cloud ||
+      !allowOrigin(authority, c.req.raw.headers, undefined, true) ||
+      !['on', 'off'].includes(mode) ||
+      c.req.header('X-Orbit-Confirm') !== 'shell-' + mode
+    )
+      return c.text('Forbidden', 403)
+    const enabled = mode === 'on'
+    if (!!engine.tools.localShell !== enabled) {
+      shellAccess.set(enabled)
+      engine.tools.localShell = enabled
+      events.dispatchEvent(new Event('change'))
+    }
+    return c.json({ enabled })
+  })
   app.get('/api/terminal/styles', async (c) => c.json(await importedStyles()))
   app.get('/api/pi', async (c) => c.json(await engine.catalog(c.req.query('refresh') === '1')))
   app.get('/api/progress/:id', (c) => {
@@ -161,7 +192,8 @@ export function createAPI(
     c.json(await engine.folder(c.req.query('id') ?? '', c.req.query('path') ?? '')),
   )
   app.post('/api/tools/refresh', async (c) => {
-    engine.tools = await tools()
+    const refreshed = await tools()
+    engine.tools = { ...refreshed, localShell: engine.tools?.localShell }
     events.dispatchEvent(new Event('change'))
     return c.json(engine.tools)
   })

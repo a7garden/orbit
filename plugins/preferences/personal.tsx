@@ -348,16 +348,38 @@ export function Keyboard() {
   const [record, start] = useState<Shortcut>()
   const [note, say] = useState('')
   const ids = Object.keys(commands) as Shortcut[]
+  const [query, filter] = useState('')
+  const [custom, onlyCustom] = useState(false)
+  const modified = (id: Shortcut) => binding(id) !== commands[id][1]
+  const shown = ids.filter(
+    (id) =>
+      (!custom || modified(id)) &&
+      (commands[id][0] + id + keyLabel(binding(id)) + binding(id))
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  )
+  function change(id: Shortcut, key: string) {
+    const conflict = key && ids.find((k) => k !== id && binding(k) === key)
+    if (conflict) return say(commands[conflict][0] + '에 이미 사용 중입니다.')
+    const bindings = { ...d.bindings, [id]: key }
+    if (key === commands[id][1]) delete bindings[id]
+    if (configure({ bindings })) {
+      start(undefined)
+      say(commands[id][0] + ' · ' + keyLabel(key))
+    }
+  }
   return (
     <>
       <Group
         title="앱 단축키"
-        description={note || '단축키 버튼을 누른 다음 ⌘(또는 Ctrl)과 함께 새 키를 입력하세요. Esc로 취소합니다.'}
+        description={
+          note || '단축키 버튼을 누른 다음 ⌘(또는 Ctrl)과 함께 새 키를 입력하세요. Esc로 취소합니다.'
+        }
         action={
           <button
             className="btn-sm"
             onClick={() => {
-              configure({ bindings: {} })
+              if (!configure({ bindings: {} })) return
               start(undefined)
               say('기본 단축키로 복원했습니다.')
             }}
@@ -367,9 +389,23 @@ export function Keyboard() {
           </button>
         }
       >
-        {ids.map((id) => {
+        <div className="shortcut-filter">
+          <input
+            type="search"
+            aria-label="명령 또는 단축키 검색"
+            placeholder="명령 또는 단축키 검색"
+            value={query}
+            onChange={(e) => filter(e.target.value)}
+          />
+          <button className="btn-sm" aria-pressed={custom} onClick={() => onlyCustom(!custom)}>
+            변경한 항목만
+          </button>
+        </div>
+        {!shown.length && <p className="settings-card-pad">표시할 단축키가 없습니다.</p>}
+        {shown.map((id) => {
           const recording = record === id
-          const customized = Boolean(d.bindings[id] && d.bindings[id] !== commands[id][1])
+          const customized = modified(id)
+          const locked = !!mac && id === 'settings'
           return (
             <Row
               key={id}
@@ -381,7 +417,7 @@ export function Keyboard() {
                 className={'keycap-btn' + (recording ? ' is-recording' : '')}
                 data-record-key=""
                 aria-label={commands[id][0] + ' 키 변경'}
-                disabled={!!mac && id === 'settings'}
+                disabled={locked}
                 onClick={() => {
                   start(id)
                   say('')
@@ -398,18 +434,39 @@ export function Keyboard() {
                   }
                   if (['Meta', 'Shift', 'Alt', 'Control'].includes(e.key)) return
                   const key = chord(e.nativeEvent)
-                  const conflict = ids.find((k) => k !== id && binding(k) === key)
-                  if (conflict) return say(commands[conflict][0] + '에 이미 사용 중입니다.')
-                  if (!/^Mod\+(Shift\+)?(Alt\+)?[A-Z0-9,]$/.test(key) || /^Mod\+[QWRTNXCVZALPHM]$/.test(key))
-                    return say('기본 편집 키와 시스템 단축키를 제외한 문자나 숫자를 선택하세요.')
-                  if (configure({ bindings: { ...d.bindings, [id]: key } })) {
-                    start(undefined)
-                    say('단축키를 변경했습니다.')
-                  }
+                  if (
+                    !/^(Mod|Ctrl)\+(Shift\+)?(Alt\+)?([A-Z0-9,./;\\\[\]]|Arrow(Up|Down|Left|Right)|F([1-9]|1[0-2]))$/.test(
+                      key,
+                    ) ||
+                    /^(Mod|Ctrl)\+[QWRTNXCVZALPHM]$/.test(key)
+                  )
+                    return say('편집·시스템 키를 제외한 문자, 숫자, 기호, 방향키 또는 F1~F12를 선택하세요.')
+                  change(id, key)
                 }}
               >
                 {recording ? '키 입력…' : keyLabel(binding(id))}
               </button>
+              {!locked && (
+                <div className="shortcut-actions">
+                  <button
+                    className="plain"
+                    disabled={!binding(id)}
+                    aria-label={commands[id][0] + ' 해제'}
+                    onClick={() => change(id, '')}
+                  >
+                    해제
+                  </button>
+                  <button
+                    className="plain"
+                    disabled={!customized}
+                    aria-label={commands[id][0] + ' 기본값 복원'}
+                    title={'기본값: ' + keyLabel(commands[id][1])}
+                    onClick={() => change(id, commands[id][1])}
+                  >
+                    <RotateCcw size={14} />
+                  </button>
+                </div>
+              )}
             </Row>
           )
         })}

@@ -1020,12 +1020,53 @@ aside.settings-nav {
   display: grid;
   gap: 10px;
 }
-.term-import-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 12px;
+.terminal-imports:not(:empty) {
+  margin: 14px 0;
+  font-size: 14px;
 }
+.terminal-imports > div,
+.shortcut-filter,
+.shortcut-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.terminal-imports > div {
+  justify-content: space-between;
+  padding: 10px 0;
+  border-top: 1px solid var(--edge);
+}
+.terminal-imports small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.terminal-imports button,
+.shortcut-filter button {
+  flex-shrink: 0;
+}
+.shortcut-filter {
+  padding: 12px 16px;
+}
+.shortcut-filter input {
+  min-width: 0;
+  flex: 1;
+}
+.shortcut-filter [aria-pressed='true'] {
+  color: var(--focus);
+  background: var(--focus-bg);
+}
+.shortcut-actions {
+  margin-left: 12px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.settings-inner .option-control .shortcut-actions button.plain {
+  padding: 3px;
+  min-height: 28px;
+}
+
 .storage-note:not(:empty) {
   position: sticky;
   bottom: 10px;
