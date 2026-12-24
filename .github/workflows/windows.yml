@@ -52,7 +52,7 @@ jobs:
   macos:
     if: github.ref == 'refs/heads/main' && github.repository == 'a7garden/orbit'
     runs-on: macos-26
-    timeout-minutes: 55
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v6
         with:
@@ -66,7 +66,7 @@ jobs:
       - run: npm run build:mac
         env:
           MACOSX_DEPLOYMENT_TARGET: "26.0"
-      - name: Sign, notarize and verify macOS ZIP
+      - name: Sign, notarize and verify macOS app and DMG
         run: bash mac/package-release.sh "$GITHUB_RUN_NUMBER"
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -78,7 +78,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: macos
-          path: .build/Orbit-0.6.${{ github.run_number }}-macOS-arm64.zip
+          path: .build/Orbit-0.6.${{ github.run_number }}-macOS-arm64.dmg
           if-no-files-found: error
           compression-level: 0
 
@@ -98,9 +98,9 @@ jobs:
           set -eu
           version="0.6.$GITHUB_RUN_NUMBER"
           win="Orbit-$version-x64.exe"
-          mac="Orbit-$version-macOS-arm64.zip"
+          mac="Orbit-$version-macOS-arm64.dmg"
           sha256sum "$win" "$mac" > SHA256SUMS
           # Installed Windows clients require the windows-v prefix.
           gh release create "windows-v$version" "$win" "$mac" SHA256SUMS --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "Orbit $version" --latest \
-            --notes "Windows x64 (unsigned) · macOS 26+ Apple silicon (Developer ID signed and notarized) · $GITHUB_SHA"
+            --notes "Windows x64 (unsigned) · macOS 26+ Apple silicon DMG (Developer ID signed and notarized). Open the DMG and drag orbit.app to Applications. · $GITHUB_SHA"

@@ -45,13 +45,21 @@ COPYFILE_DISABLE=1 tar -czf "$host" -C "$work/host" .
 sign "$app"
 ditto -c -k --keepParent "$app" "$work/submission.zip"
 auth=(--apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_PASSWORD")
-xcrun notarytool submit "$work/submission.zip" "${auth[@]}" --wait --timeout 30m --output-format json > "$work/result.json"
-status=$(plutil -extract status raw "$work/result.json")
-echo "Apple notarization: $status"
-if [[ "$status" != Accepted ]]; then
-  id=$(plutil -extract id raw "$work/result.json")
-  xcrun notarytool log "$id" "${auth[@]}" | jq '.issues[]? | {path, message, architecture}'
-  exit 1
-fi
-xcrun stapler staple "$app"
-xcrun stapler validate "$app"
+notarize() {
+  xcrun notarytool submit "$1" "${auth[@]}" --wait --timeout 30m --output-format json > "$work/result.json"
+  status=$(plutil -extract status raw "$work/result.json")
+  echo "Apple notarization ($2): $status"
+  if [[ "$status" != Accepted ]]; then
+    id=$(plutil -extract id raw "$work/result.json")
+    xcrun notarytool log "$id" "${auth[@]}" | jq '.issues[]? | {path, message, architecture}'
+    exit 1
+  fi
+  xcrun stapler staple "$2"
+  xcrun stapler validate "$2"
+}
+# Keep the ticket on the app even after it is copied out of the disk image.
+notarize "$work/submission.zip" "$app"
+dmg=${1:?Expected output DMG}
+bash mac/create-dmg.sh "$app" "$dmg"
+codesign --force --timestamp --keychain "$keychain" --sign "$identity" "$dmg"
+notarize "$dmg" "$dmg"

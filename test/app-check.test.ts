@@ -110,6 +110,7 @@ test(
         'failed',
         action + ': ' + JSON.stringify({ controls: report.controls, errors: report.errors }),
       )
+      assert.equal(report.controls, 1, JSON.stringify(report.errors))
       assert.match(report.errors.join(' '), new RegExp(error), JSON.stringify(report.errors))
     }
   },

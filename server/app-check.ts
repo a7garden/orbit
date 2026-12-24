@@ -224,8 +224,11 @@ export async function checkApp(app: Design, options: Parameters = {}): Promise<C
         await page.clock.runFor(750)
         await frame.waitForFunction(() => !(window as unknown as { orbit: { saving: boolean } }).orbit.saving)
       }
+      const buttons = (frame: Frame) =>
+        frame.locator('button:visible:enabled,input[type=button]:visible:enabled,[role=button]:visible')
       const start = await mount(true)
       await settle(start)
+      const hadButton = (await buttons(start).count()) > 0
       for (const [width, dark] of [
         [900, false],
         [390, true],
@@ -285,9 +288,10 @@ export async function checkApp(app: Design, options: Parameters = {}): Promise<C
         // The automatic probe remounts after the viewport checks. Wait for
         // that frame's initial render, just as we do for explicit scenarios.
         await settle(frame)
-        const interactive = frame.locator(
-          'button:visible:enabled,input[type=button]:visible:enabled,[role=button]:visible',
-        )
+        const interactive = buttons(frame)
+        // count() is instantaneous. A fresh frame must expose the controls we
+        // saw at the same width before we can conclude there is nothing to test.
+        if (hadButton) await interactive.first().waitFor({ state: 'visible' })
         const field = frame
           .locator(
             'textarea:visible:enabled,input:not([type]):visible:enabled,input[type=text]:visible:enabled',
@@ -322,6 +326,7 @@ export async function checkApp(app: Design, options: Parameters = {}): Promise<C
           if (before === (await snapshot()) && writes === session!.writes)
             fail('확인 가능한 변화 없음: ' + label)
         }
+        if (hadButton && !controls) fail('다시 연 화면에서 버튼을 검사하지 못했습니다.')
         if (session!.writes) await settle(await mount(false))
       }
       return report(errors.length ? 'failed' : limited || !cases.length ? 'partial' : 'passed')
