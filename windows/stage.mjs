@@ -5,6 +5,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const stage = join(root, 'windows/runtime')
 if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('Windows x64 required')
 mkdirSync(stage)
+cpSync(join(root, 'web/locales'), join(stage, 'locales'), { recursive: true })
 for (const name of [
   'server',
   'shared',

@@ -3,7 +3,9 @@ import { active, phaseLabels, type View } from '../shared/model.ts'
 import { Avatar, useOrbit } from './ui.tsx'
 import { useDevice } from './preferences.ts'
 import { sections } from '../shared/plugins.ts'
-import { threadSignals } from '../shared/sidebar.ts'
+import { botLabel, botRole } from './builtin-labels.ts'
+import { text, locale } from './locale.ts'
+import { railState, threadSignals } from '../shared/sidebar.ts'
 import { webHost } from './host.ts'
 function rows(state: View) {
   const signals = threadSignals(state)
@@ -21,15 +23,15 @@ function rows(state: View) {
     .map((t) => {
       const last = latest.get(t.id)
       const status = running.has(t.id)
-        ? '실행 중'
+        ? railState.running
         : approval.has(t.id)
-          ? '승인 대기'
+          ? railState.approval
           : t.paused
-            ? '일시 정지'
+            ? railState.paused
             : waiting.has(t.id)
-              ? '대기 중'
+              ? railState.queued
               : ''
-      const bucket = status === '승인 대기' ? '대기 중' : status
+      const bucket = status === railState.approval ? railState.queued : status
       return {
         t,
         last,
@@ -43,9 +45,9 @@ export type Row = ReturnType<typeof rows>[number]
 export function elapsed(at: number, now: number) {
   const minutes = Math.floor((now - at) / 60000)
   if (minutes < 1) return '지금'
-  if (minutes < 60) return minutes + '분'
-  if (minutes < 1440) return Math.floor(minutes / 60) + '시간'
-  return Math.floor(minutes / 1440) + '일'
+  const unit = minutes < 60 ? 'minute' : minutes < 1440 ? 'hour' : 'day'
+  const amount = Math.floor(minutes / (unit === 'minute' ? 1 : unit === 'hour' ? 60 : 1440))
+  return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'narrow' }).format(amount)
 }
 export function RailRow({ row, now, bot = false }: { row: Row; now: number; bot?: boolean }) {
   const { page, current, go } = useOrbit()
@@ -56,15 +58,15 @@ export function RailRow({ row, now, bot = false }: { row: Row; now: number; bot?
     if (selected && !bot) button.current?.scrollIntoView({ block: 'nearest' })
   }, [selected, bot])
   const detail =
-    last?.title || last?.prompt || t.role || (t.kind === 'room' ? t.members?.length + '명' : '새 대화')
+    last?.title || last?.prompt || botRole(t) || (t.kind === 'room' ? t.members?.length + '명' : '새 대화')
   const info =
-    status ||
+    text(status) ||
     (last && ['uncertain', 'failed', 'rejected'].includes(last.phase) ? phaseLabels[last.phase] : '')
   return (
     <button
       data-thread={t.id}
       className={'nav rail-row ' + (bot ? 'bot-row' : 'thread-row')}
-      title={t.name + ' · ' + detail}
+      title={botLabel(t) + ' · ' + detail}
       ref={button}
       aria-current={selected ? 'page' : undefined}
       onClick={() => go('thread', t.id)}
@@ -72,13 +74,13 @@ export function RailRow({ row, now, bot = false }: { row: Row; now: number; bot?
       <Avatar thread={t} />
       <span className="rail-lines">
         <span className="rail-title">
-          <b className="truncate">{t.name}</b>
+          <b className="truncate">{botLabel(t)}</b>
           {bot && !!t.main && <span className="main-tag">메인</span>}
           {last && (
             <time title={new Date(last.created).toLocaleString('ko-KR')}>{elapsed(last.created, now)}</time>
           )}
-          {status === '실행 중' && <span className="pulse" />}
-          {status === '승인 대기' && <span className="dot-approval" />}
+          {status === railState.running && <span className="pulse" />}
+          {status === railState.approval && <span className="dot-approval" />}
         </span>
         <span className="rail-detail truncate">
           {info && <strong>{info} · </strong>}

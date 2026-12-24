@@ -12,6 +12,7 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { active, pending, phaseLabels, formatKST, type Run } from '../../shared/model.ts'
+import { botLabel, botRole } from '../../web/builtin-labels.ts'
 import { Reply } from '../../web/reply.tsx'
 import { OfferCard } from '../bots/team.tsx'
 import { RunImages } from '../../web/message-images.tsx'
@@ -388,7 +389,7 @@ export function Operations({ history = false }: { history?: boolean }) {
                 <button key={t.id} data-thread={t.id} className="resume-card" onClick={() => go('thread', t.id)}>
                   <div className="resume-top">
                     <Avatar thread={t} />
-                    <b className="truncate">{t.name}</b>
+                    <b className="truncate">{botLabel(t)}</b>
                     {isRunning ? (
                       <span className="pulse" aria-label="실행 중" />
                     ) : isWaiting ? (
@@ -397,7 +398,7 @@ export function Operations({ history = false }: { history?: boolean }) {
                       <Time at={latest.created} />
                     ) : null}
                   </div>
-                  <small className="truncate">{latest?.title || latest?.prompt || t.role || t.project}</small>
+                  <small className="truncate">{latest?.title || latest?.prompt || botRole(t) || t.project}</small>
                 </button>
               )
             })}

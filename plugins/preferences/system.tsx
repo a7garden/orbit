@@ -4,6 +4,7 @@ import { Dropdown } from '../../web/dropdown.tsx'
 import { BarChart3, ArrowUpRight, Copy, Check as CheckIcon, PanelTop, RefreshCw, Search, Sparkles } from 'lucide-react'
 import { useOrbit, Avatar } from '../../web/ui.tsx'
 import { mac, Environment } from '../../web/device.tsx'
+import { Language } from '../../web/language.tsx'
 import { configure, useDevice, type Device } from '../../web/preferences.ts'
 import { Scope } from './execution.tsx'
 import { Check, Choice, CopyCommand, Group, NavRow, Range, Row, useHost } from './controls.tsx'
@@ -102,6 +103,11 @@ export function General() {
   const { state, go, edit } = useOrbit()
   return (
     <>
+      <Group title="언어">
+        <Row title="표시 언어" hint="이 기기의 Orbit 화면에만 적용됩니다. 대화와 프로젝트 내용은 변경되지 않습니다.">
+          <Language />
+        </Row>
+      </Group>
       <UpdateManagementCard />
       <Group title="작업 공간 바로가기">
         <NavRow

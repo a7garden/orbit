@@ -79,25 +79,33 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
            let id = UUID(uuidString: args[i + 1]) {
             address = URL(string: "#thread/" + id.uuidString.lowercased(), relativeTo: address)!.absoluteURL
         }
+        installMenu()
+        startInterface(port: port)
+    }
+
+    private func installMenu() {
         let menu = NSMenu()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "설정…", action: #selector(settings), keyEquivalent: ",").target = self
-        appMenu.addItem(withTitle: "시작 안내", action: #selector(setup), keyEquivalent: "").target = self
+        appMenu.addItem(withTitle: orbitText("설정…"), action: #selector(settings), keyEquivalent: ",").target = self
+        appMenu.addItem(withTitle: orbitText("시작 안내"), action: #selector(setup), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "orbit 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: orbitText("orbit 종료"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(withTitle: appMenu.title, action: nil, keyEquivalent: "").submenu = appMenu
-        let edit = NSMenu(title: "편집")
-        for (title, method, key) in [("실행 취소", "undo:", "z"), ("잘라내기", "cut:", "x"),
-                                      ("복사", "copy:", "c"), ("붙여넣기", "paste:", "v"), ("전체 선택", "selectAll:", "a")] {
+        let edit = NSMenu(title: orbitText("편집"))
+        for (title, method, key) in [(orbitText("실행 취소"), "undo:", "z"), (orbitText("잘라내기"), "cut:", "x"),
+                                      (orbitText("복사"), "copy:", "c"), (orbitText("붙여넣기"), "paste:", "v"), (orbitText("전체 선택"), "selectAll:", "a")] {
             edit.addItem(withTitle: title, action: NSSelectorFromString(method), keyEquivalent: key)
         }
         menu.addItem(withTitle: edit.title, action: nil, keyEquivalent: "").submenu = edit
-        let view = NSMenu(title: "보기")
-        let reload = view.addItem(withTitle: "서버에 다시 연결", action: #selector(connect), keyEquivalent: "r")
+        let view = NSMenu(title: orbitText("보기"))
+        let reload = view.addItem(withTitle: orbitText("서버에 다시 연결"), action: #selector(connect), keyEquivalent: "r")
         reload.target = self
-        view.addItem(withTitle: "윈도우 닫기", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        view.addItem(withTitle: orbitText("윈도우 닫기"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         menu.addItem(withTitle: view.title, action: nil, keyEquivalent: "").submenu = view
         NSApp.mainMenu = menu
+    }
+
+    private func startInterface(port: Int) {
 
         let config = WKWebViewConfiguration()
         // Keep appearance and setup progress across launches, but isolate preview ports.
@@ -127,20 +135,20 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
         let icon = NSImageView(image: NSApp.applicationIconImage)
         icon.widthAnchor.constraint(equalToConstant: 72).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 72).isActive = true
-        let title = NSTextField(labelWithString: "이 Mac의 orbit 호스트에 연결할 수 없습니다")
+        let title = NSTextField(labelWithString: orbitText("이 Mac의 orbit 호스트에 연결할 수 없습니다"))
         title.font = .systemFont(ofSize: 19, weight: .semibold)
         let agent = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/LaunchAgents/local.orbit.host.plist")
         let installed = FileManager.default.fileExists(atPath: agent.path)
         notice = NSTextField(wrappingLabelWithString: port != 47821
-            ? "포트 \(port)의 서버를 확인한 뒤 다시 연결하세요."
-            : installed ? "기존 설정과 대화를 유지한 채 호스트를 시작합니다."
-              : "봇과 대화를 관리할 호스트를 설치하고 로그인할 때 자동으로 시작합니다. 이 Mac에 Pi가 설치되어 있어야 합니다.")
+            ? orbitText("포트 {port}의 서버를 확인한 뒤 다시 연결하세요.").replacingOccurrences(of: "{port}", with: String(port))
+            : installed ? orbitText("기존 설정과 대화를 유지한 채 호스트를 시작합니다.")
+              : orbitText("봇과 대화를 관리할 호스트를 설치하고 로그인할 때 자동으로 시작합니다. 이 Mac에 Pi가 설치되어 있어야 합니다."))
         notice.widthAnchor.constraint(equalToConstant: 380).isActive = true
         notice.alignment = .center
         notice.textColor = .secondaryLabelColor
-        setupButton = NSButton(title: installed ? "호스트 시작" : "설치하고 시작", target: self, action: #selector(startHost))
-        let button = NSButton(title: "다시 연결", target: self, action: #selector(connect))
+        setupButton = NSButton(title: installed ? orbitText("호스트 시작") : orbitText("설치하고 시작"), target: self, action: #selector(startHost))
+        let button = NSButton(title: orbitText("다시 연결"), target: self, action: #selector(connect))
         let buttons = NSStackView(views: port == 47821 ? [button, setupButton] : [button])
         reconnect = NSStackView(views: [icon, title, notice, buttons])
         reconnect.orientation = .vertical
@@ -171,6 +179,17 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
             return
         }
         if let data = message.body as? [String: Any] {
+            if let language = data["language"] as? String, OrbitLanguage.codes.contains(language) {
+                if address.port == 47821 {
+                    UserDefaults.standard.set(language, forKey: "orbit.language")
+                }
+                if OrbitLanguage.current != language {
+                    OrbitLanguage.current = language
+                    installMenu()
+                }
+                reply(true, nil)
+                return
+            }
             if let settings = data["backgroundAlerts"] as? String {
                 guard address.port == 47821, update.installed, settings.utf8.count <= 131072 else { reply(false, nil); return }
                 let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".orbit/mac-alerts.json")
@@ -264,8 +283,8 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
             picker.canChooseFiles = app
             picker.canCreateDirectories = false
             picker.allowsMultipleSelection = false
-            picker.prompt = app ? "앱 선택" : "폴더 선택"
-            picker.message = app ? "이번 메시지에서 조작할 앱을 선택하세요." : "프로젝트에 연결할 작업 폴더를 선택하세요."
+            picker.prompt = app ? orbitText("앱 선택") : orbitText("폴더 선택")
+            picker.message = app ? orbitText("이번 메시지에서 조작할 앱을 선택하세요.") : orbitText("프로젝트에 연결할 작업 폴더를 선택하세요.")
             if app {
                 picker.allowedContentTypes = [.applicationBundle]
                 picker.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
@@ -308,7 +327,7 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
         panel.allowedContentTypes = text ? [.text, .json, .xml, .yaml] : [.png, .jpeg, .webP]
         panel.allowsMultipleSelection = text
         panel.canChooseDirectories = false
-        panel.prompt = text ? "텍스트 파일 선택" : "이미지 선택"
+        panel.prompt = text ? orbitText("텍스트 파일 선택") : orbitText("이미지 선택")
         panel.beginSheetModal(for: window) { result in completionHandler(result == .OK ? panel.urls : nil) }
     }
 
@@ -324,7 +343,7 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         setupButton.isEnabled = false
-        notice.stringValue = "호스트를 준비하고 있습니다…"
+        notice.stringValue = orbitText("호스트를 준비하고 있습니다…")
         installer = process
         process.terminationHandler = { [weak self] child in
             let status = child.terminationStatus
@@ -337,11 +356,11 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
         setupButton.isEnabled = true
         switch status {
         case 0:
-            setupButton.title = "호스트 시작"
-            notice.stringValue = "호스트가 시작되면 다시 연결하세요."
+            setupButton.title = orbitText("호스트 시작")
+            notice.stringValue = orbitText("호스트가 시작되면 다시 연결하세요.")
             connect()
-        case 11: notice.stringValue = "기존 데이터가 있어 새로 설치하지 않았습니다. 호스트의 LaunchAgent 설정을 확인하세요."
-        default: notice.stringValue = "호스트를 시작하지 못했습니다. 시스템 설정의 로그인 항목과 ~/.orbit/logs를 확인하세요."
+        case 11: notice.stringValue = orbitText("기존 데이터가 있어 새로 설치하지 않았습니다. 호스트의 LaunchAgent 설정을 확인하세요.")
+        default: notice.stringValue = orbitText("호스트를 시작하지 못했습니다. 시스템 설정의 로그인 항목과 ~/.orbit/logs를 확인하세요.")
         }
     }
     @objc private func connect() {
@@ -354,10 +373,10 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard confirmClose && !reopening else { return true }
         let alert = NSAlert()
-        alert.messageText = "작업 중인 Orbit 창을 닫을까요?"
-        alert.informativeText = "호스트에서 실행 중인 업무는 계속됩니다."
-        alert.addButton(withTitle: "취소")
-        alert.addButton(withTitle: "닫기")
+        alert.messageText = orbitText("작업 중인 Orbit 창을 닫을까요?")
+        alert.informativeText = orbitText("호스트에서 실행 중인 업무는 계속됩니다.")
+        alert.addButton(withTitle: orbitText("취소"))
+        alert.addButton(withTitle: orbitText("닫기"))
         return alert.runModal() == .alertSecondButtonReturn
     }
 
@@ -408,8 +427,8 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
         guard frame.isMainFrame, window.attachedSheet == nil else { completionHandler(false); return }
         let alert = NSAlert()
         alert.messageText = String(message.prefix(500))
-        alert.addButton(withTitle: "확인")
-        alert.addButton(withTitle: "취소")
+        alert.addButton(withTitle: orbitText("확인"))
+        alert.addButton(withTitle: orbitText("취소"))
         alert.beginSheetModal(for: window) { result in completionHandler(result == .alertFirstButtonReturn) }
     }
 

@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useState, type DragEvent, type Re
 import { ChevronRight, ChevronsDownUp, FolderPlus, House, Layers3, Rows2, Plus } from 'lucide-react'
 import type { Group, Project } from '../../shared/model.ts'
 import { Icon, useOrbit, type Page } from '../../web/ui.tsx'
+import { homeLabel } from '../../web/builtin-labels.ts'
+import { text as statusLabel } from '../../web/locale.ts'
 import { preference } from '../../web/device.tsx'
 import { useDevice } from '../../web/preferences.ts'
 import { AppIcon } from '../studio/icons.tsx'
@@ -155,7 +157,7 @@ function ProjectBranch({ project: p }: { project: Project }) {
         ) : (
           <span className="tree-spacer" aria-hidden />
         )}
-        <NavItem page="project" id={p.id} label={p.id} icon={p.id === state.homeProject && !p.icon ? <House /> : <ProjectMark project={p} />}>
+        <NavItem page="project" id={p.id} label={homeLabel(p.id, state.homeProject)} icon={p.id === state.homeProject && !p.icon ? <House /> : <ProjectMark project={p} />}>
           {!expanded && count > 0 && <span className="tree-count">{count}</span>}
         </NavItem>
         <Icon label={p.id + ' 새 대화'} onClick={() => edit({ kind: 'session', project: p.id })}>
@@ -170,8 +172,8 @@ function ProjectBranch({ project: p }: { project: Project }) {
                 <span
                   className="project-signal"
                   role="img"
-                  aria-label={signal}
-                  title={signal}
+                  aria-label={statusLabel(signal)}
+                  title={statusLabel(signal)}
                   data-signal={signal}
                 />
               ) : (

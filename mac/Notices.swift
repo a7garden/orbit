@@ -3,9 +3,9 @@ import UserNotifications
 
 enum Notices {
     static func request(_ data: Data) -> UNNotificationRequest? {
-        let titles = ["approval": "승인 요청", "failed": "작업 실패", "done": "작업 완료",
-                      "uncertain": "확인이 필요한 작업", "automation": "자동화 완료",
-                      "automationError": "자동화 실패", "limit": "사용 한도 도달"]
+        let titles = ["approval": orbitText("승인 요청"), "failed": orbitText("작업 실패"), "done": orbitText("작업 완료"),
+                      "uncertain": orbitText("확인이 필요한 작업"), "automation": orbitText("자동화 완료"),
+                      "automationError": orbitText("자동화 실패"), "limit": orbitText("사용 한도 도달")]
         guard let item = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let kind = item["kind"] as? String, let title = titles[kind],
               let thread = UUID(uuidString: item["thread"] as? String ?? ""),

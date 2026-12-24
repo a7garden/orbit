@@ -410,7 +410,8 @@ export function layers(state: Pick<View, 'groups' | 'global' | 'packs'>, project
   return result
 }
 
-export const dayNames = ['일', '월', '화', '수', '목', '금', '토']
+const weekday = new Intl.DateTimeFormat('ko-KR', { weekday: 'long', timeZone: 'Asia/Seoul' })
+export const dayNames = Array.from({ length: 7 }, (_, i) => weekday.format(Date.UTC(2023, 0, 1 + i)))
 export const formatKST = (timestamp: number) =>
   new Intl.DateTimeFormat('ko-KR', {
     timeZone: 'Asia/Seoul',
@@ -432,7 +433,7 @@ export function repeatLabel(s: Schedule) {
     case 'daily':
       return '매일 ' + s.at
     case 'weekly':
-      return '매주 ' + dayNames[s.day] + '요일 ' + s.at
+      return '매주 ' + dayNames[s.day] + ' ' + s.at
   }
 }
 

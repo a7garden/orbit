@@ -572,7 +572,7 @@ function AutomationForm({ sheet: s }: { sheet: Extract<Sheet, { kind: 'automatio
                 <Dropdown name="day" aria-label="요일" defaultValue={when?.kind === 'weekly' ? when.day : 1}>
                   {dayNames.map((n, i) => (
                     <option key={n} value={i}>
-                      {n}요일
+                      {n}
                     </option>
                   ))}
                 </Dropdown>

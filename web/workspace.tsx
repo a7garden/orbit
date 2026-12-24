@@ -36,6 +36,7 @@ import {
   type Layout,
 } from '../shared/layout.ts'
 import { webHost } from './host.ts'
+import { text as statusLabel } from './locale.ts'
 import { tabStatuses } from '../shared/sidebar.ts'
 import { askConfirm } from './confirm.ts'
 import { currentDevice, matches } from './preferences.ts'
@@ -520,7 +521,7 @@ export function WorkspaceTabs({ label, actions }: { label: string; actions: HTML
                       t.project !== t.label ? t.project : null,
                       t.label,
                       engine && engineNames[engine],
-                      status,
+                      status && statusLabel(status),
                     ]
                       .filter(Boolean)
                       .join(' · ')}
@@ -544,8 +545,8 @@ export function WorkspaceTabs({ label, actions }: { label: string; actions: HTML
                       <span
                         className="tab-state"
                         role="img"
-                        aria-label={status}
-                        title={status}
+                        aria-label={statusLabel(status)}
+                        title={statusLabel(status)}
                         data-status={status}
                       />
                     )}

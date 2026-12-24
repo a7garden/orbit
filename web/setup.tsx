@@ -9,6 +9,8 @@ import { EngineFields, type Selection } from './engines.tsx'
 import { engineNames } from '../shared/preferences.ts'
 const steps = ['작업 환경', '실행 설정', '시작하기']
 import { Avatar } from './ui.tsx'
+import { botLabel } from './builtin-labels.ts'
+import { Language } from './language.tsx'
 export function ProjectFields() {
   const windows = useOrbit().state.tools?.platform === 'win32'
   const [name, setName] = useState('')
@@ -54,7 +56,7 @@ export function ProjectFields() {
 }
 export function Setup({ connected }: { connected: boolean }) {
   const { state, go, busy, execute, clear } = useOrbit()
-  const [step, change] = useState(() => Math.max(0, steps.indexOf(preference('step') || '')))
+  const [step, change] = useState(() => Math.min(steps.length - 1, Math.max(0, parseInt(preference('step') || '0', 10) || 0)))
   const [selection, select] = useState<Selection>({
     engine: state.policy?.engine ?? 'orbit',
     computer: state.policy?.computer ?? 'cua',
@@ -71,7 +73,7 @@ export function Setup({ connected }: { connected: boolean }) {
   }, [step])
   function move(next: number) {
     clear()
-    preference('step', steps[next])
+    preference('step', String(next))
     change(next)
   }
   async function finish(page: 'inbox' | 'thread' | 'project', id?: string) {
@@ -158,6 +160,7 @@ export function Setup({ connected }: { connected: boolean }) {
                     : '봇과 프로젝트별로 독립된 대화를 이어갈 수 있습니다.'}
                 </p>
                 <Environment />
+                <label>언어<Language /></label>
                 <Appearance />
                 <TerminalImports />
               </>
@@ -201,7 +204,7 @@ export function Setup({ connected }: { connected: boolean }) {
                     <div className="intro-main">
                       <Avatar thread={main} />
                       <div>
-                        <b>{main.name}</b>
+                        <b>{botLabel(main)}</b>
                         <small>
                           메인 봇 · {engineNames[main.policy?.engine ?? state.policy?.engine ?? 'orbit']}
                         </small>

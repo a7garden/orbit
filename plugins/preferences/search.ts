@@ -100,6 +100,7 @@ const fields: Record<string, string[]> = {
     '이 대화의 브라우저 데이터',
   ],
   general: [
+    '표시 언어',
     '업데이트 및 버전 관리',
     '업데이트 후 앱 다시 열기',
     '기본 세션',
@@ -138,6 +139,7 @@ const fields: Record<string, string[]> = {
   about: ['업데이트 및 버전 관리', '업데이트 후 앱 다시 열기', '현재 실행 모드', '시작 안내'],
 }
 const aliases: Record<string, string> = {
+  '표시 언어': 'Language English 한국어 日本語 简体中文 繁體中文',
   '기본 검색 엔진': '브라우저 구글 Google 네이버 Naver DuckDuckGo 덕덕고 Bing 빙 Brave 주소창 검색엔진',
   '기존 세션 다시 열기': '매번 선택 마지막 사용 방식 채팅 터미널',
   '앱 제어': 'Windows Mac Cua Driver 권한',

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { engineNames, forThread } from '../shared/preferences.ts'
+import { text } from './locale.ts'
 import { tabStatuses } from '../shared/sidebar.ts'
 import { Avatar, useOrbit } from './ui.tsx'
 
@@ -119,7 +120,7 @@ export function Hints() {
               <strong className="truncate">{thread.name}</strong>
               <small>
                 <i className="tab-state" data-status={status} />
-                {status}
+                {status && text(status)}
                 {thread.kind !== 'room' && ' · ' + engineNames[forThread(state, thread).engine]}
               </small>
             </div>

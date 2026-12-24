@@ -1,5 +1,6 @@
 import type { WebFacet } from '../../web/host.ts'
-import { rankSignals } from '../../shared/sidebar.ts'
+import { text } from '../../web/locale.ts'
+import { railState, rankSignals } from '../../shared/sidebar.ts'
 import { RailRow, type Row, type SectionProps } from '../../web/rail.tsx'
 import { Pane } from '../../web/pane.tsx'
 import { Avatar, useOrbit, Icon } from '../../web/ui.tsx'
@@ -46,7 +47,7 @@ function BotStrip({ bots }: { bots: Row[] }) {
   return (
     <div className="bot-strip" role="group" aria-label="봇과 단체방" ref={strip}>
       {ordered.map(({ t, signal, status }, index) => {
-        const label = [t.name, signal || status].filter(Boolean).join(' · ')
+        const label = [t.name, text(signal || status)].filter(Boolean).join(' · ')
         return (
           <button
             type="button"
@@ -76,8 +77,8 @@ function Bots({ title, all, now }: SectionProps) {
       title={title}
       preview={members.length > 0 && <BotStrip bots={members} />}
       count={members.length}
-      attention={members.filter((r) => r.signal === '확인 필요').length}
-      working={members.filter((r) => r.status === '실행 중').length}
+      attention={members.filter((r) => r.signal === railState.review).length}
+      working={members.filter((r) => r.status === railState.running).length}
       focus={Number(query !== null)}
       buttons={
         <>

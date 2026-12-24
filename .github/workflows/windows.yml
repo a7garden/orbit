@@ -28,7 +28,7 @@ jobs:
             windows/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npm run check
-      - run: node --test test/composer.test.ts test/windows-release.test.ts
+      - run: node --test test/composer.test.ts test/windows-release.test.ts test/locale.test.ts
       - run: npm run build
       - run: node windows/stage.mjs
       - run: npm ci --prefix windows/runtime --omit=dev --no-audit --no-fund

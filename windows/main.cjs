@@ -20,45 +20,59 @@ let closing = false,
   failures = 0
 let visible = !process.argv.includes('--background')
 let releaseURL = releases
+const { readFileSync } = require('node:fs')
+const languages = ['ko', 'en', 'ja', 'zh-CN', 'zh-TW']
+let strings = {}
+function setLanguage(code) {
+  if (!languages.includes(code)) return
+  strings = code === 'ko' ? {} : JSON.parse(readFileSync(join(root, 'locales', code + '.json'), 'utf8'))
+  menu()
+}
+function orbitText(key) {
+  return strings[key.trim()] ? key.replace(key.trim(), () => strings[key.trim()]) : key
+}
 function menu() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Orbit 열기', click: show },
+      { label: orbitText('Orbit 열기'), click: show },
       {
-        label: '로그인 시 백그라운드 실행',
+        label: orbitText('로그인 시 백그라운드 실행'),
         type: 'checkbox',
         checked: app.getLoginItemSettings({ args: ['--background'] }).openAtLogin,
         click: ({ checked }) => app.setLoginItemSettings({ openAtLogin: checked, args: ['--background'] }),
       },
       {
-        label: '업데이트 확인 · ' + app.getVersion(),
+        label: orbitText('업데이트 확인 · ') + app.getVersion(),
         click: async () => {
           const message = await check()
           const { response } = await dialog.showMessageBox({
             message,
-            buttons: ['닫기', 'GitHub 릴리스 열기'],
+            buttons: [orbitText('닫기'), orbitText('GitHub 릴리스 열기')],
           })
           if (response === 1) await shell.openExternal(releaseURL)
         },
       },
-      { label: 'Orbit 종료', click: () => app.quit() },
+      { label: orbitText('Orbit 종료'), click: () => app.quit() },
     ]),
   )
 }
 async function latest() {
   try {
     const tag = await latestTag()
-    if (!newer(app.getVersion(), tag)) return '최신 버전입니다.'
+    if (!newer(app.getVersion(), tag)) return orbitText('최신 버전입니다.')
     releaseURL = releases + '/tag/' + tag
     if (tag !== notified) {
       notified = tag
-      const notice = new Notification({ title: 'Orbit 업데이트', body: tag + ' 설치본을 확인하세요.' })
+      const notice = new Notification({
+        title: orbitText('Orbit 업데이트'),
+        body: tag + orbitText(' 설치본을 확인하세요.'),
+      })
       notice.on('click', () => shell.openExternal(releaseURL))
       notice.show()
     }
-    return tag + ' 사용 가능 · 트레이 → 업데이트 확인에서 릴리스를 여세요.'
+    return tag + orbitText(' 사용 가능 · 트레이 → 업데이트 확인에서 릴리스를 여세요.')
   } catch {
-    return '업데이트 확인 실패 · 네트워크를 확인하거나 GitHub 릴리스 페이지를 여세요.'
+    return orbitText('업데이트 확인 실패 · 네트워크를 확인하거나 GitHub 릴리스 페이지를 여세요.')
   }
 }
 function check() {
@@ -107,7 +121,7 @@ function show() {
   win.focus()
 }
 function handle(name, fn) {
-  ipcMain.handle(name, (e) => {
+  ipcMain.handle(name, (e, value) => {
     if (
       !ready ||
       !win ||
@@ -116,7 +130,7 @@ function handle(name, fn) {
       !e.senderFrame.url.startsWith(url)
     )
       throw Error('Unexpected client')
-    return fn()
+    return fn(value)
   })
 }
 function power(on) {
@@ -164,7 +178,7 @@ function start() {
     else {
       dialog.showErrorBox(
         'Orbit',
-        '호스트를 시작할 수 없습니다. 기존 Orbit 호스트와 포트 47821을 확인하세요.',
+        orbitText('호스트를 시작할 수 없습니다. 기존 Orbit 호스트와 포트 47821을 확인하세요.'),
       )
       app.quit()
     }
@@ -187,7 +201,17 @@ else {
     tray = new Tray(await app.getFileIcon(process.execPath))
     tray.setToolTip('Orbit')
     tray.on('double-click', show)
-    menu()
+    const tag = new Intl.Locale(app.getLocale())
+    setLanguage(
+      tag.language === 'zh'
+        ? tag.maximize().script === 'Hant'
+          ? 'zh-TW'
+          : 'zh-CN'
+        : languages.includes(tag.language)
+          ? tag.language
+          : 'en',
+    )
+    handle('language', setLanguage)
     handle(
       'folder',
       async () => (await dialog.showOpenDialog(win, { properties: ['openDirectory'] })).filePaths[0],
@@ -196,7 +220,7 @@ else {
       const file = (
         await dialog.showOpenDialog(win, {
           properties: ['openFile'],
-          filters: [{ name: 'Windows 앱', extensions: ['exe'] }],
+          filters: [{ name: orbitText('Windows 앱'), extensions: ['exe'] }],
         })
       ).filePaths[0]
       return file && basename(file)

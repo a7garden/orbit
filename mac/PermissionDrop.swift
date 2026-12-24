@@ -4,7 +4,7 @@ import Security
 enum DriverPermission: String, CaseIterable {
     case accessibility, screen
 
-    var name: String { self == .screen ? "화면 기록" : "손쉬운 사용" }
+    var name: String { self == .screen ? orbitText("화면 기록") : orbitText("손쉬운 사용") }
     var settingsURL: URL {
         let pane = self == .screen ? "ScreenCapture" : "Accessibility"
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_" + pane)!
@@ -44,7 +44,7 @@ final class DriverTile: NSView, NSDraggingSource {
         name.frame = NSRect(x: 69, y: 47, width: 200, height: 19)
         addSubview(name)
         let hint = NSTextField(wrappingLabelWithString:
-            "\(permission.name) 목록으로 드래그하세요.\n이미 있다면 스위치만 켜세요.")
+            orbitText("{permission} 목록으로 드래그하세요. 이미 있다면 스위치만 켜세요.").replacingOccurrences(of: "{permission}", with: permission.name))
         hint.font = .systemFont(ofSize: 12)
         hint.textColor = .labelColor.withAlphaComponent(0.82)
         hint.frame = NSRect(x: 69, y: 8, width: 207, height: 35)
@@ -123,12 +123,12 @@ final class PermissionDrop: NSObject {
             onDrop()
         }
         background.addSubview(tile)
-        let close = NSButton(image: NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "안내 닫기")!,
+        let close = NSButton(image: NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: orbitText("안내 닫기"))!,
                              target: self, action: #selector(dismiss))
         close.isBordered = false
         close.contentTintColor = .secondaryLabelColor
         close.frame = NSRect(x: 283, y: 57, width: 26, height: 26)
-        close.toolTip = "안내 닫기"
+        close.toolTip = orbitText("안내 닫기")
         background.addSubview(close)
         panel.contentView = background
     }

@@ -29,6 +29,8 @@ import {
   Square,
 } from 'lucide-react'
 import { active, messageLimit, type Run, type Thread } from '../../shared/model.ts'
+import { interpolate } from '../../web/locale.ts'
+import { botLabel, botRole } from '../../web/builtin-labels.ts'
 import { Avatar, Empty, Icon, Review, Time, useOrbit } from '../../web/ui.tsx'
 import { ToolProgress } from '../../web/reply.tsx'
 import { AppAnswer } from '../records/preview.tsx'
@@ -447,7 +449,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
                     <div className="message">
                       <div className="line">
                         <Avatar thread={bot} />
-                        <b>{r.speaker_name ?? t.name}</b>
+                        <b>{r.speaker_name ?? botLabel(t)}</b>
                         <Time at={r.finished ?? r.created} />
                         {r.phase === 'done' &&
                           !room &&
@@ -555,7 +557,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
         ) : room ? (
           <RoomEmpty room={t} />
         ) : (
-          <Empty icon={<Avatar thread={t} />} title={t.name}>
+          <Empty icon={<Avatar thread={t} />} title={botLabel(t)}>
             <span className="mission-scope">
               {t.main
                 ? '메인 봇 · 전용 폴더'
@@ -568,7 +570,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
             <p className="copy">
               {t.main
                 ? '목표를 바로 지시하거나 전담 봇 구성을 요청하세요.'
-                : t.role ||
+                : botRole(t) ||
                   (t.project
                     ? '이 폴더의 파일과 지침을 바탕으로 작업을 시작합니다.'
                     : '독립된 세션에서 새 작업을 시작합니다.')}
@@ -839,13 +841,13 @@ export function Chat({ thread: t }: { thread: Thread }) {
                       : t.archived
                         ? '보관한 대화입니다'
                         : nativeApp
-                          ? nativeApp + '에서 할 일을 적어 주세요'
+                          ? interpolate('{app}에서 할 일을 적어 주세요', { app: nativeApp })
                           : room
                             ? '전체에 메시지 보내기 · @로 봇 지정'
                             : t.main
                               ? '무엇이든 물어보세요'
                               : t.kind === 'staff'
-                                ? t.name + '에게 메시지 보내기…'
+                                ? interpolate('{name}에게 메시지 보내기…', { name: t.name })
                                 : '메시지 보내기…'
               }
               onScroll={(e) => {

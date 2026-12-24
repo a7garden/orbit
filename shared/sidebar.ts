@@ -1,5 +1,9 @@
 import { active, type View } from './model.ts'
 
+// Stable identifiers used for filtering, ordering and CSS. Translate at display boundaries.
+export const railState = {
+  review: '확인 필요', running: '실행 중', approval: '승인 대기', paused: '일시 정지', queued: '대기 중',
+} as const
 export const signalOrder = ['확인 필요', '읽지 않음', '실행 중', ''] as const
 export function rankSignals<T extends { signal: (typeof signalOrder)[number] }>(rows: readonly T[]) {
   return rows.slice().sort((a, b) => signalOrder.indexOf(a.signal) - signalOrder.indexOf(b.signal))

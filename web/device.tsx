@@ -1,3 +1,4 @@
+import { locale } from './locale.ts'
 import { Dropdown } from './dropdown.tsx'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -39,6 +40,7 @@ type Action =
   | 'accessibility'
   | 'screen'
   | 'driver'
+  | { language: string }
   | { grip: [number, number] }
 type Bridge = { postMessage: (action: Action) => Promise<unknown> }
 export const mac = (window as Window & { webkit?: { messageHandlers?: { orbitMac?: Bridge } } }).webkit
@@ -133,6 +135,7 @@ export function Appearance() {
 export const windowsApp = (
   window as Window & {
     orbitWindows?: {
+      language?(code: string): Promise<void>
       folder(): Promise<string | undefined>
       target(): Promise<string | undefined>
       update(): Promise<string>
@@ -140,6 +143,8 @@ export const windowsApp = (
     }
   }
 ).orbitWindows
+void mac?.postMessage({ language: locale }).catch(() => {})
+void windowsApp?.language?.(locale).catch(() => {})
 export function FolderPicker({ onPick }: { onPick: (folder: string) => void }) {
   const [error, warn] = useState(false)
   if (!mac && !windowsApp) return null

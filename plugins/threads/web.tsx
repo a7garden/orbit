@@ -8,9 +8,10 @@ import { ChevronRight, Plus, SlidersHorizontal } from 'lucide-react'
 import { roomMembers } from '../../shared/rooms.ts'
 import type { Thread } from '../../shared/model.ts'
 import { useWindowTabs } from '../../web/workspace.tsx'
-import { sessionBucket } from '../../shared/sidebar.ts'
+import { text } from '../../web/locale.ts'
+import { railState, sessionBucket } from '../../shared/sidebar.ts'
 import { Chat } from './chat.tsx'
-const filters = ['전체', '실행 중', '대기 중', '단체방', '세션']
+const filters = ['전체', railState.running, railState.queued, '단체방', '세션']
 function ThreadPane({ title, all, now, focus }: SectionProps) {
   const { state, edit } = useOrbit()
   const { tabs } = useWindowTabs()
@@ -57,8 +58,8 @@ function ThreadPane({ title, all, now, focus }: SectionProps) {
     })
     .sort(
       (a, b) =>
-        Number(b.status === '실행 중') - Number(a.status === '실행 중') ||
-        Number(b.status === '승인 대기') - Number(a.status === '승인 대기') ||
+        Number(b.status === railState.running) - Number(a.status === railState.running) ||
+        Number(b.status === railState.approval) - Number(a.status === railState.approval) ||
         (b.last?.created ?? 0) - (a.last?.created ?? 0),
     )
   const done = visible.filter((row) => row.group === 'done')
@@ -68,8 +69,8 @@ function ThreadPane({ title, all, now, focus }: SectionProps) {
     <Pane
       title={title}
       count={activeRows.length}
-      attention={activeRows.filter((r) => r.status === '승인 대기').length}
-      working={activeRows.filter((r) => r.status === '실행 중').length}
+      attention={activeRows.filter((r) => r.status === railState.approval).length}
+      working={activeRows.filter((r) => r.status === railState.running).length}
       focus={focus + Number(options)}
       buttons={
         <>
@@ -102,7 +103,7 @@ function ThreadPane({ title, all, now, focus }: SectionProps) {
           />
           <Dropdown aria-label="스레드 필터" value={filter} onChange={(e) => choose(e.target.value)}>
             {filters.map((f) => (
-              <option key={f}>{f}</option>
+              <option key={f} value={f}>{text(f)}</option>
             ))}
           </Dropdown>
         </div>
