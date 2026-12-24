@@ -19,7 +19,7 @@ Orbit에서는 같은 프로젝트의 대화가 폴더를 공유하지만, 대�
 
 ## T3 Code와 비교한 결정
 
-[영상](https://x.com/maria_rcks/status/2135828572988481971)은 별도 프런트엔드 **Refurnish**의 사례다. 아래 근거는 영상에 보인 모양과 구분해서 읽은 [T3 Code 웹 소스](https://github.com/pingdotgg/t3code/tree/db03ce0d/apps/web/src)다. 경로는 별도 표시가 없으면 그 아래 `components/` 기준이다. 행마다 사용자 행동과 Orbit의 제약을 함께 적었다.
+[영상](https://x.com/maria_rcks/status/2135828572988481971)은 별도 프런트엔드 **Refurnish**의 사례다. 아래 근거는 영상에 보인 모양과 구분해서 읽은 [T3 Code 웹 소스](https://github.com/pingdotgg/t3code/tree/db03ce0da8c2322018c959be23602562418aecfb/apps/web/src)다. 경로는 별도 표시가 없으면 그 아래 `components/` 기준이다. 행마다 사용자 행동과 Orbit의 제약을 함께 적었다.
 
 | # | T3 Code에서 확인한 지점 | Orbit에서의 동작 |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ Orbit에서는 같은 프로젝트의 대화가 폴더를 공유하지만, 대�
 | 15 | `chat/ComposerFeedback.tsx`, `usage/` | 계정 사용 한도와 재개 시각이 확인된 기존 자동 이어가기만 15분 미루거나 취소한다. 임의의 재시도 일정을 만들지 않는다. |
 | 16 | `chat/ModelPickerContent.tsx`, `chat/ModelPickerSidebar.tsx` | 즐겨찾기와 최근 모델은 기기별로 관리한다. 실제 목록에 없는 모델을 새로 만들어 보여 주지 않는다. |
 | 17 | `chat/ComposerModelEffort.tsx` | 넓은 화면은 모델 옆에 추론 단계를 표시하고 좁은 화면은 슬라이더를 유지한다. 선택한 모델의 지원 단계만 제공한다. |
-| 18 | `usage/`, `chat/ComposerContextPermissions.tsx` | 오른쪽 정보에 호스트·Git 브랜치·변경 파일 수·컨텍스트·계정 한도를 가용한 범위에서 표시한다. 누적 사용량과 현재 남은 용량은 다르다. |
+| 18 | `usage/`, `ComposerContextPermissions.tsx` | 오른쪽 정보에 호스트·Git 브랜치·변경 파일 수·컨텍스트·계정 한도를 가용한 범위에서 표시한다. 누적 사용량과 현재 남은 용량은 다르다. |
 | 19 | `files/fileTreeDragMention.ts` | 프로젝트 경로를 끌거나 `@`로 검색한다. 공백은 따옴표로 감싼다. 다른 프로젝트의 드롭과 상위 경로를 거부한다. 단체방의 봇 지정은 그대로다. |
 | 20 | `chat/TimelineMinimap.tsx` | 긴 기록에서 요청 위치와 현재 구간을 표시하고 버튼으로 이동한다. 짧은 대화에는 지도를 표시하지 않는다. |
 | 21 | `chat/useTimelinePositionRestore.ts`, `chat/useTimelineFollow.ts` | 같은 창에서 읽던 요청과 화면 내 위치를 기억한다. 명시한 검색 결과와 항상 따라가기 설정이 우선한다. |
