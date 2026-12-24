@@ -157,8 +157,8 @@ export class Engine {
   picture(id: string) {
     return this.#db.picture(id)
   }
-  progress(id: string) {
-    return this.#cli.get(id)?.live.stream() ?? this.#runtime?.progress?.(id)
+  progress(id: string, incremental = false) {
+    return this.#cli.get(id)?.live.stream(incremental) ?? this.#runtime?.progress?.(id, incremental)
   }
   agentJobs(project: string, before?: string) {
     return this.#db.agentJobs(project, before)

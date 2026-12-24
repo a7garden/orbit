@@ -106,7 +106,7 @@ export async function durableTurn(
     const model = provider + '/' + modelId
     const progress = (event: Extract<Reply, { type: 'progress' }>['event']) =>
       send({ type: 'progress', event })
-    let active: string | undefined
+    const active = new Set<string>()
     let partial = ''
     function render(value: string) {
       if (value === partial) return
@@ -125,11 +125,16 @@ export async function durableTurn(
     watch.start(async (call) => {
       if (call.kind !== 'value') return
       const live = call.value.docs['pi.live'] as LiveState | undefined
-      const current = live?.tools?.find((t) => t.status === 'running')
-      if (active !== current?.callId) {
-        if (active) progress({ type: 'tool_execution_end' })
-        if (current) progress({ type: 'tool_execution_start', toolName: current.name })
-        active = current?.callId
+      const running = live?.tools?.filter((t) => t.status === 'running') ?? []
+      for (const id of active) {
+        if (running.some((t) => t.callId === id)) continue
+        active.delete(id)
+        progress({ type: 'tool_execution_end', toolCallId: id })
+      }
+      for (const tool of running) {
+        if (active.has(tool.callId)) continue
+        active.add(tool.callId)
+        progress({ type: 'tool_execution_start', toolCallId: tool.callId, toolName: tool.name })
       }
       const message = live?.generation?.message
       if (message)

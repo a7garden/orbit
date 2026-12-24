@@ -173,7 +173,10 @@ test('live snapshots omit thinking, tool arguments, and outputs; reconnect and c
 test('live snapshots are bounded and reset at the start of the next assistant message', () => {
   const turn = new LiveTurn('second')
   turn.accept(delta('x'.repeat(48000)))
-  assert.equal(turn.current().text.length, 32000)
+  assert.equal(turn.current().text, 'x'.repeat(48000))
+  turn.accept(delta('y'.repeat(2_000_000)))
+  assert.equal(turn.current().text.length, 2_000_000)
+  assert.ok(turn.current().text.startsWith('x'))
   turn.accept({ type: 'message_start', message: { role: 'assistant' } })
   assert.equal(turn.current().text, '')
   turn.close()

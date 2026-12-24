@@ -1,4 +1,4 @@
-import type { Progress } from '../shared/model.ts'
+import type { Progress, ProgressFrame } from '../shared/model.ts'
 
 // Each connection begins with the current snapshot, not a delta. Keep the last
 // good frame until a replacement arrives. Only the run's phase ends the watch.
@@ -17,13 +17,14 @@ export function watchProgress(
     const started = Date.now()
     try {
       const response = await request('/api/progress/' + id, {
-        headers: { 'X-Orbit-Client': '1' },
+        headers: { 'X-Orbit-Client': '1', 'X-Orbit-Progress': 'append' },
         cache: 'no-store',
         signal,
       })
       if (!response.ok || !response.body) return
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
       let buffer = ''
+      let latest: Progress | undefined
       try {
         while (!signal.aborted) {
           const { done, value } = await reader.read()
@@ -32,7 +33,15 @@ export function watchProgress(
           const lines = buffer.split('\n')
           buffer = lines.pop()!
           if (lines.length) {
-            update(JSON.parse(lines.at(-1)!))
+            for (const line of lines) {
+              const { offset, ...frame }: ProgressFrame = JSON.parse(line)
+              if (offset !== undefined) {
+                if (!latest || offset !== latest.text.length) throw Error('Missing progress frame')
+                frame.text = latest.text + frame.text
+              }
+              latest = frame
+            }
+            if (latest) update(latest)
             reconnecting(false)
           }
         }

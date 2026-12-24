@@ -7,7 +7,7 @@ import { Studio, Changes } from './studio.tsx'
 import { getJSON } from '../../web/resource.ts'
 import { appProposal, type AppProposal } from './proposal.ts'
 import type { Thread } from '../../shared/model.ts'
-import { Reply } from '../../web/reply.tsx'
+import { Reply, type PendingReply } from '../../web/reply.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useOrbit } from '../../web/ui.tsx'
 import type { ThingItems } from '../../shared/thing.ts'
@@ -19,11 +19,13 @@ export function AppAnswer({
   text,
   thread,
   interactive,
+  pending,
   allow,
 }: {
   text: string
   thread: Thread
   interactive: boolean
+  pending?: PendingReply
   allow: boolean
 }) {
   const { state, go } = useOrbit()
@@ -32,7 +34,7 @@ export function AppAnswer({
     [allow, text, thread.project, thread.main],
   )
   if (!result || !state.projects.some((p) => p.id === result.draft.project))
-    return <Reply text={text} interactive={interactive} />
+    return <Reply text={text} interactive={interactive} pending={pending} />
   const { draft, message } = result
   const page = state.pages?.find(
     (p) => p.project === draft.project && p.app === draft.manifest.id && p.action === 'entries',

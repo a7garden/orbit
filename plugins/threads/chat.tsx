@@ -31,7 +31,6 @@ import {
 import { active, messageLimit, type Run, type Thread } from '../../shared/model.ts'
 import { Avatar, Empty, Icon, Review, Time, useOrbit } from '../../web/ui.tsx'
 import { AppAnswer } from '../records/preview.tsx'
-import { Working } from '../../web/reply.tsx'
 import { Phase } from '../activity/operations.tsx'
 
 // Drafts never leave this window.
@@ -382,6 +381,10 @@ export function Chat({ thread: t }: { thread: Thread }) {
         className="transcript"
         tabIndex={-1}
         aria-label="대화 내역"
+        onWheel={(e) => {
+          // Stop following before ResizeObserver can undo an upward gesture.
+          if (e.deltaY < 0 && !e.ctrlKey && e.currentTarget.scrollTop > 0) sticky.current = false
+        }}
         onScroll={(e) => {
           const v = e.currentTarget
           const end = measureEdges(v) < 6
@@ -461,34 +464,36 @@ export function Chat({ thread: t }: { thread: Thread }) {
                             </button>
                           )}
                       </div>
-                      {r.result ? (
-                        r.phase === 'done' ? (
-                          <>
-                            <AppAnswer
-                              text={r.result}
-                              thread={t}
-                              interactive={state.intelligence !== false}
-                              allow={
-                                !r.isolated && !r.connector && !r.automation && !r.speaker && !r.native_app
-                              }
-                            />
-                            {r.offers?.map((o) => (
-                              <OfferCard key={o.id} offer={o} />
-                            ))}
-                          </>
-                        ) : (
-                          <p className="copy">{r.result}</p>
-                        )
+                      {r.result && r.phase !== 'done' ? (
+                        <p className="copy">{r.result}</p>
                       ) : (
-                        <Working
-                          details={device.tools}
-                          run={r}
-                          onTasks={(tasks) => setPlan({ id: r.id, tasks })}
-                          follow={() => {
-                            if (sticky.current && scroll.current)
-                              scroll.current.scrollTop = scroll.current.scrollHeight
-                          }}
-                        />
+                        <>
+                          <AppAnswer
+                            text={r.result || ''}
+                            thread={t}
+                            interactive={state.intelligence !== false}
+                            allow={
+                              !!r.result &&
+                              !r.isolated &&
+                              !r.connector &&
+                              !r.automation &&
+                              !r.speaker &&
+                              !r.native_app
+                            }
+                            pending={
+                              r.result
+                                ? undefined
+                                : {
+                                    run: r,
+                                    details: device.tools,
+                                    onTasks: (tasks) => setPlan({ id: r.id, tasks }),
+                                  }
+                            }
+                          />
+                          {r.offers?.map((o) => (
+                            <OfferCard key={o.id} offer={o} />
+                          ))}
+                        </>
                       )}
                     </div>
                   )}

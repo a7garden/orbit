@@ -215,7 +215,7 @@ export function createAPI(
   app.get('/api/terminal/styles', async (c) => c.json(await importedStyles()))
   app.get('/api/pi', async (c) => c.json(await engine.catalog(c.req.query('refresh') === '1')))
   app.get('/api/progress/:id', (c) => {
-    const stream = engine.progress(c.req.param('id'))
+    const stream = engine.progress(c.req.param('id'), c.req.header('X-Orbit-Progress') === 'append')
     return stream ? c.body(stream, 200, { 'Content-Type': 'application/x-ndjson' }) : c.body(null, 204)
   })
   app.get('/api/project-branch', async (c) => {

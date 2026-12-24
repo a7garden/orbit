@@ -342,6 +342,8 @@ export type HostTools = {
   accessibility?: boolean | null
   screen?: boolean | null
 }
+// An offset is relative to the last frame delivered on this connection, in UTF-16 units.
+export type ProgressFrame = Progress & { offset?: number }
 export type Progress = {
   text: string
   tool: string | null

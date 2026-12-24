@@ -2,8 +2,9 @@ import { WebLink } from './links.tsx'
 import { watchProgress } from './progress.ts'
 import { Interactive } from './intelligence.tsx'
 import { parseWidget } from '../shared/intelligence.ts'
-import { Fragment, memo, useEffect, useState, type ReactNode } from 'react'
-import { marked, type Token, type Tokens } from 'marked'
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import type { Token, Tokens } from 'marked'
+import { parseDraft, type Draft } from './markdown-stream.ts'
 import { Check, Copy } from 'lucide-react'
 import type { Progress, Run } from '../shared/model.ts'
 import { Icon } from './ui.tsx'
@@ -138,68 +139,132 @@ function blocks(tokens: Token[], depth = 0, interactive = false): ReactNode {
   }
   return tokens.map((t, i) => <Fragment key={i}>{render(t)}</Fragment>)
 }
-const Markdown = memo(function Markdown({ text, interactive }: { text: string; interactive?: boolean }) {
-  let result: ReactNode
-  try {
-    result =
-      text.length > 150000 ? text : blocks(marked.lexer(text, { gfm: true, breaks: true }), 0, interactive)
-  } catch {
-    result = text
-  }
-  return result
-})
-export const Reply = memo(function Reply({ text, interactive }: { text: string; interactive?: boolean }) {
-  return (
-    <div className="answer">
-      <Markdown text={text} interactive={interactive} />
-      <div className="answer-buttons">
-        <CopyText text={text} label="답변 복사" />
-      </div>
-    </div>
-  )
+const Block = memo(function Block({ token, interactive }: { token: Token; interactive?: boolean }) {
+  return blocks([token], 0, interactive)
 })
 
-export function Working({
-  run,
-  follow,
-  details = true,
-  onTasks,
+const Markdown = memo(function Markdown({
+  text,
+  interactive,
+  streaming,
 }: {
+  text: string
+  interactive?: boolean
+  streaming: boolean
+}) {
+  const previous = useRef<Draft | undefined>(undefined)
+  let draft: Draft | undefined
+  try {
+    if (text.length <= 150000) draft = parseDraft(text, streaming ? previous.current : undefined)
+  } catch {
+    // Render malformed or excessively nested input as plain text.
+  }
+  useLayoutEffect(() => {
+    previous.current = streaming ? draft : undefined
+  })
+  return draft
+    ? draft.tokens.map((token, i) => <Block key={i} token={token} interactive={interactive} />)
+    : text
+})
+
+export type PendingReply = {
   run: Run
-  details?: boolean
-  follow: () => void
+  details: boolean
   onTasks: (tasks: NonNullable<Progress['tasks']>) => void
+}
+
+export const Reply = memo(function Reply({
+  text,
+  interactive,
+  pending,
+}: {
+  text: string
+  interactive?: boolean
+  pending?: PendingReply
 }) {
   const [live, set] = useState<Progress>()
   const [now, tick] = useState(Date.now)
   const [recovering, reconnect] = useState(false)
+  const run = pending?.run
   useEffect(() => {
-    if (run.phase !== 'running') return
-    return watchProgress(run.id, set, reconnect)
-  }, [run.id, run.phase])
+    if (run?.phase !== 'running') {
+      set(undefined)
+      return
+    }
+    // Keep the network reader independent of paint. Coalesce bursts and, for short
+    // prose, reveal a word boundary between arrivals without queuing old frames.
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    let frame = 0
+    let shown = ''
+    const stop = watchProgress(
+      run.id,
+      (next) => {
+        cancelAnimationFrame(frame)
+        const paint = (value: Progress) => {
+          shown = value.text
+          set(value)
+        }
+        if (document.hidden || motion.matches || document.documentElement.classList.contains('less-motion')) {
+          paint(next)
+          return
+        }
+        frame = requestAnimationFrame((start) => {
+          const added = next.text.slice(shown.length)
+          if (
+            shown &&
+            next.text.length < 1500 &&
+            next.text.startsWith(shown) &&
+            added.length >= 8 &&
+            added.length <= 100 &&
+            /^[\p{L}\p{N} .,!?]+$/u.test(added)
+          ) {
+            const split = added.indexOf(' ', Math.floor(added.length / 3))
+            if (split > 0 && split < added.length - 1) {
+              paint({ ...next, text: shown + added.slice(0, split) })
+              const finish = (now: number) => {
+                if (now - start >= 24) paint(next)
+                else frame = requestAnimationFrame(finish)
+              }
+              frame = requestAnimationFrame(finish)
+              return
+            }
+          }
+          paint(next)
+        })
+      },
+      reconnect,
+    )
+    return () => {
+      cancelAnimationFrame(frame)
+      stop()
+    }
+  }, [run?.id, run?.phase])
   useEffect(() => {
-    if (!details) return
+    if (!pending?.details) return
     const timer = setInterval(() => tick(Date.now()), 1000)
     return () => clearInterval(timer)
-  }, [details])
-  const text = live?.tasks?.length
-    ? live.text.replace(/^\s*\[작업 목록\]\s*\n(?:[-*] \[[ xX>!-]\] [^\n]+(?:\n|$))+/u, '')
-    : (live?.text ?? '')
+  }, [pending?.details])
+  const shown = !pending
+    ? text
+    : live?.tasks?.length
+      ? live.text.replace(/^\s*\[작업 목록\]\s*\n(?:[-*] \[[ xX>!-]\] [^\n]+(?:\n|$))+/u, '')
+      : (live?.text ?? '')
   useEffect(() => {
-    if (live?.tasks) onTasks(live.tasks)
+    if (live?.tasks) pending?.onTasks(live.tasks)
   }, [live])
-  useEffect(() => {
-    follow()
-  }, [text])
-  const seconds = Math.floor(Math.max(0, now - run.created) / 1000)
+  const seconds = Math.floor(Math.max(0, now - (run?.created ?? now)) / 1000)
   return (
-    <div className="answer streaming">
-      {text && <Markdown text={text} />}
-      {!details ? (
+    <div className={pending ? 'answer streaming' : 'answer'}>
+      <Markdown text={shown} streaming={!!pending} interactive={!pending && interactive} />
+      {!pending ? (
+        <div className="answer-buttons">
+          <CopyText text={text} label="답변 복사" />
+        </div>
+      ) : !pending.details ? (
         recovering ? (
           <span role="status">답변 다시 연결 중…</span>
         ) : (
-          !text && <span role="status">작업 중…</span>
+          !shown && <span role="status">작업 중…</span>
         )
       ) : (
         <div className="working" role="status" aria-live="polite">
@@ -226,4 +291,4 @@ export function Working({
       )}
     </div>
   )
-}
+})

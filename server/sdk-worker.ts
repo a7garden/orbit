@@ -137,7 +137,10 @@ async function run(job: Exclude<Job, { type: 'title' }>, preview: boolean, token
           },
         })
       if (event.type === 'tool_execution_start' || event.type === 'tool_execution_end')
-        send({ type: 'progress', event: { type: event.type, toolName: event.toolName } })
+        send({
+          type: 'progress',
+          event: { type: event.type, toolName: event.toolName, toolCallId: event.toolCallId },
+        })
       if (event.type === 'message_end' && event.message.role === 'assistant') {
         const m = event.message
         error = m.stopReason === 'error' || m.stopReason === 'aborted'
