@@ -4,6 +4,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   FolderPlus,
+  House,
   Layers3,
   PanelsTopLeft,
   Rows2,
@@ -114,7 +115,7 @@ function ProjectBranch({ project: p }: { project: Project }) {
         ) : (
           <span className="tree-spacer" aria-hidden />
         )}
-        <NavItem page="project" id={p.id} label={p.id} icon={<ProjectMark project={p} />}>
+        <NavItem page="project" id={p.id} label={p.id} icon={p.id === state.homeProject && !p.icon ? <House /> : <ProjectMark project={p} />}>
           {!expanded && count > 0 && <span className="tree-count">{count}</span>}
         </NavItem>
         <Icon label={p.id + ' 새 대화'} onClick={() => edit({ kind: 'session', project: p.id })}>
@@ -205,15 +206,17 @@ function GroupBranch({ group: g }: { group: Group }) {
 function Folders({ parent = null }: { parent?: string | null }) {
   const { hidden } = useDevice()
   const { state } = useOrbit()
+  const home = !parent && state.projects.find((p) => p.id === state.homeProject)
   return (
     <>
+      {home && !hidden['project:' + home.id] && <ProjectBranch project={home} />}
       {state.groups
         .filter((g) => g.parent === parent)
         .map((g) => (
           <GroupBranch key={g.id} group={g} />
         ))}
       {state.projects
-        .filter((p) => p.group_id === parent && !hidden['project:' + p.id])
+        .filter((p) => p.id !== state.homeProject && p.group_id === parent && !hidden['project:' + p.id])
         .map((p) => (
           <ProjectBranch key={p.id} project={p} />
         ))}

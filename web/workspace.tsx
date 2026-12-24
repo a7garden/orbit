@@ -173,7 +173,7 @@ function useWindowWorkspace(focusSurface: Focus) {
   async function newSession(thread: string, owner: string | null) {
     const from = location.hash
     const id = await execute(
-      owner ? { type: 'project.session', project: owner } : { type: 'session.add', project: null },
+      owner ? { type: 'project.session', project: owner } : { type: 'session.add' },
     )
     if (!id || from !== location.hash) return
     // Replace only this window's tab, never the agent's stored session or running work.

@@ -161,7 +161,7 @@ export const command = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('room.edit'), id, name, members: roster, revision: id }),
   z.strictObject({ type: z.literal('room.archive'), id, archived: z.boolean(), revision: id }),
   z.strictObject({ type: z.literal('room.stop'), round: id }),
-  z.strictObject({ type: z.literal('session.add'), name: name.optional(), project: nullableName }),
+  z.strictObject({ type: z.literal('session.add'), name: name.optional(), project: nullableName.optional() }),
   z.strictObject({ type: z.literal('model.pick'), id, model: modelKey.nullable() }),
   z.strictObject({ type: z.literal('settings.continue'), enabled: z.boolean() }),
   z.strictObject({ type: z.literal('settings.intelligence'), enabled: z.boolean() }),
@@ -325,6 +325,7 @@ export type View = {
   packs: Pack[]
   pages?: WorkPage[]
   trash?: (WorkPage & { removed: number })[]
+  homeProject?: string
   projects: Project[]
   threads: Thread[]
   latest?: ThreadPreview[]

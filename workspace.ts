@@ -145,6 +145,31 @@ export class Workspace {
         this.#db.exec('ALTER TABLE automations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0')
     }
   }
+  ensureHome(root: string) {
+    return this.#transaction(() => {
+      const saved = this.#setting('homeProject')
+      const projects = this.#all<Project>('SELECT id, folder FROM projects')
+      let id = saved ?? '홈'
+      if (!saved) {
+        for (let i = 2; projects.some((p) => p.id === id); i++) id = '홈 ' + i
+      }
+      const base = realpathSync(root)
+      let folder = resolve(base, 'home')
+      // Never adopt a user project, even if it already uses the default path.
+      for (let i = 2; projects.some((p) => p.id !== id && p.folder === folder); i++)
+        folder = resolve(base, 'home-' + i)
+      mkdirSync(folder, { recursive: true, mode: 0o700 })
+      if (lstatSync(folder).isSymbolicLink() || directory(folder) !== folder)
+        throw new InputError('홈 프로젝트 폴더를 확인하세요.')
+      if (!saved) {
+        this.addProject(id, folder)
+        this.#save('homeProject', id)
+      } else if (this.project(id).folder !== folder) {
+        this.#write('UPDATE projects SET folder=? WHERE id=?', folder, id)
+      }
+      return id
+    })
+  }
   // Bootstrap once per database, not once per window. Only adopt the exact previous onboarding preset.
   ensureMain(locale = 'ko') {
     return this.#transaction(() => {
@@ -613,6 +638,7 @@ export class Workspace {
       ...this.#rules(),
       pages: this.#apps.pages(),
       trash: this.#apps.trash(),
+      homeProject: this.#setting('homeProject'),
       projects: this.#all<Project>('SELECT ' + projectFields + ' FROM projects ORDER BY id').map((p) => ({
         ...p,
         policy: this.#override('project', p.id),
@@ -886,6 +912,8 @@ export class Workspace {
           if (c.type === 'project.add') this.addProject(c.id, c.folder, c.group)
           else {
             this.project(c.id)
+            if (c.group && c.id === this.#setting('homeProject'))
+              throw new InputError('홈 프로젝트는 그룹으로 옮길 수 없습니다.')
             this.#write('UPDATE projects SET group_id=? WHERE id=?', c.group, c.id)
             this.#write('DELETE FROM membership WHERE project=?', c.id)
           }
@@ -910,12 +938,13 @@ export class Workspace {
         case 'session.add':
         case 'project.session': {
           const id = randomUUID()
+          const project = c.project === undefined ? (this.#setting('homeProject') ?? null) : c.project
           let title = c.name
           if (!title) {
             const taken = new Set(
               this.#all<{ name: string }>(
                 "SELECT name FROM threads WHERE project IS ? AND kind='project' AND name LIKE '새 대화%'",
-                c.project,
+                project,
               ).map((r) => r.name),
             )
             title = '새 대화'
@@ -926,7 +955,7 @@ export class Workspace {
             "INSERT INTO threads (id,kind,name,role,project) VALUES (?,'project',?,'',?)",
             id,
             title,
-            c.project,
+            project,
           )
           return id
         }

@@ -220,7 +220,7 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
           ) : (
             <ProjectFields />
           )}
-          {groupSelect(s.project?.group_id ?? s.parent)}
+          {(!s.project || s.project.id !== state.homeProject) && groupSelect(s.project?.group_id ?? s.parent)}
           <Instructions label="이 프로젝트에만 적용할 지침" value={s.project?.instructions ?? ''} />
           {state.packs.length > 0 && (
             <fieldset>
@@ -290,13 +290,15 @@ export function Forms({ sheet: s }: { sheet: Sheet }) {
           ) : (
             <label>
               작업 위치
-              <Dropdown name="project">
+              <Dropdown name="project" defaultValue={state.homeProject ?? ''}>
                 <option value="">개인 세션 · 전용 폴더</option>
                 {state.projects.map((p) => (
                   <option key={p.id}>{p.id}</option>
                 ))}
               </Dropdown>
-              <small>기존 봇 대화와 분리된 새 Pi 세션을 사용합니다.</small>
+              <small>{state.homeProject
+                ? `${state.homeProject}에서는 폴더를 연결하지 않고도 일상적인 작업을 시작할 수 있습니다.`
+                : '기존 봇 대화와 분리된 새 Pi 세션을 사용합니다.'}</small>
             </label>
           )}
           <label>

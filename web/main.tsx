@@ -322,7 +322,7 @@ function App() {
           data.threads.length === 1 &&
           !data.runs.length &&
           !data.automations.length &&
-          !data.projects.length &&
+          !data.projects.some((p) => p.id !== data.homeProject) &&
           !data.groups.length &&
           !data.packs.length &&
           !data.global
@@ -333,7 +333,10 @@ function App() {
           const resume =
             currentDevice().restore &&
             data.threads.find((t) => !t.archived && t.id === preference('recentThread'))
-          history.replaceState(null, '', '#thread/' + (resume || main).id)
+          const target = !resume && data.homeProject
+            ? '#project/' + encodeURIComponent(data.homeProject)
+            : '#thread/' + (resume || main).id
+          history.replaceState(null, '', target)
           navigate(route())
         }
         setState(data)

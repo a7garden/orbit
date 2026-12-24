@@ -127,6 +127,7 @@ const server = serve({ fetch: api.fetch, hostname: host, port }, async () => {
     const language = readFileSync(join(dist, 'index.html'), 'utf8').match(
       /<html\b[^>]*\blang=["']([^"']+)/i,
     )?.[1]
+    db.ensureHome(root)
     db.ensureMain(language)
     engine.start()
     storage.start(() => db.policy().backupDays)
