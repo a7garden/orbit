@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, win32, posix } from 'node:path'
+import { ClaudeStream, type ToolEvent } from './claude-stream.ts'
 import { StringDecoder } from 'node:string_decoder'
 import { engines, engineNames, type EngineId } from '../shared/preferences.ts'
 import { InputError } from './input-error.ts'
@@ -66,7 +67,14 @@ export function inventory() {
 }
 export const cliArgs: Record<Cli, string[]> = {
   pi: ['--print', '--no-session'],
-  claude: ['--print', '--no-session-persistence', '--output-format', 'text'],
+  claude: [
+    '--print',
+    '--no-session-persistence',
+    '--verbose',
+    '--output-format',
+    'stream-json',
+    '--include-partial-messages',
+  ],
   codex: ['exec', '--ephemeral', '--skip-git-repo-check', '--color', 'never', '-'],
   gemini: ['--prompt', 'Respond to the request on stdin.', '--output-format', 'text'],
   opencode: ['run', 'Respond to the request on stdin.'],
@@ -77,7 +85,8 @@ export function launchChat(
   folder: string,
   text: string,
   signal: AbortSignal,
-  progress?: (delta: string) => void,
+  progress: (delta: string) => void,
+  tool: (event: ToolEvent) => void,
 ) {
   const program = executable(id)
   if (!program) throw new InputError(engineNames[id] + ' 실행 파일을 찾지 못했습니다.')
@@ -98,6 +107,7 @@ export function launchChat(
   return new Promise<string>((resolve, reject) => {
     let size = 0,
       failed = false
+    const claude = id === 'claude' ? new ClaudeStream(progress, tool) : undefined
     const output: Buffer[] = []
     const decoder = new StringDecoder('utf8')
     function stop() {
@@ -116,8 +126,17 @@ export function launchChat(
       size += chunk.length
       if (size > 2_000_000) stop()
       else if (!failed) {
-        output.push(chunk)
-        progress?.(decoder.write(chunk))
+        const decoded = decoder.write(chunk)
+        if (claude) {
+          try {
+            claude.write(decoded)
+          } catch {
+            stop()
+          }
+        } else {
+          output.push(chunk)
+          progress(decoded)
+        }
       }
     })
     child.stdin.on('error', () => {
@@ -129,7 +148,15 @@ export function launchChat(
     child.once('close', (code) => {
       clearTimeout(timer)
       signal.removeEventListener('abort', stop)
-      const answer = Buffer.concat(output).toString('utf8').trim()
+      let answer = ''
+      try {
+        if (claude) {
+          claude.write(decoder.end())
+          answer = claude.finish()
+        } else answer = Buffer.concat(output).toString('utf8').trim()
+      } catch {
+        failed = true
+      }
       if (code !== 0 || failed || !answer)
         reject(
           new InputError(

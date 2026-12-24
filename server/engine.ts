@@ -472,6 +472,7 @@ export class Engine {
             live.accept({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta } })
           const answer = await launchChat(
             row.engine, folder, prompt, controller.signal, nameSession ? titleProgress(emit) : emit,
+            (event) => live.accept(event),
           )
           const { body, title } = nameSession ? splitTitle(answer) : { body: answer, title: undefined }
           if (this.#db.finish(row.id, 'done', body) && title) this.#db.applyTitle(row, title)

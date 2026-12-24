@@ -156,16 +156,31 @@ test('live snapshots omit thinking, tool arguments, and outputs; reconnect and c
   turn.accept(start)
   const first = turn.stream().getReader()
   const decode = (d: Uint8Array | undefined) => JSON.parse(new TextDecoder().decode(d))
-  assert.deepEqual(decode((await first.read()).value), { text: '', tool: 'read', actions: 1 })
+  assert.deepEqual(decode((await first.read()).value), {
+    text: '',
+    tool: 'read',
+    actions: 1,
+    calls: [{ sequence: 1, name: 'read', state: 'active' }],
+  })
   const end = { type: 'tool_execution_end', result: 'private output' }
   turn.accept(end)
   turn.accept(delta('공개'))
   const second = turn.stream().getReader()
-  assert.deepEqual(decode((await second.read()).value), { text: '공개', tool: null, actions: 1 })
+  assert.deepEqual(decode((await second.read()).value), {
+    text: '공개',
+    tool: null,
+    actions: 1,
+    calls: [{ sequence: 1, name: 'read', state: 'ended' }],
+  })
   await first.cancel()
   turn.accept(delta(' 답변'))
   turn.close()
-  assert.deepEqual(decode((await second.read()).value), { text: '공개 답변', tool: null, actions: 1 })
+  assert.deepEqual(decode((await second.read()).value), {
+    text: '공개 답변',
+    tool: null,
+    actions: 1,
+    calls: [{ sequence: 1, name: 'read', state: 'ended' }],
+  })
   assert.equal((await second.read()).done, true)
   turn.accept(delta('late'))
   assert.equal(turn.current().text, '공개 답변')

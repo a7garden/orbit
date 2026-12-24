@@ -529,10 +529,12 @@ test(
     async function turn(id: string, discussion = false, tools?: import('../shared/model.ts').CodingTool[]) {
       const request = crypto.randomUUID()
       await runtime.send(id, request, 'hello', folder, 'offline/orbit-model', discussion, 0, false, tools)
-      await new Response(runtime.progress(request)).text()
+      const feed = await new Response(runtime.progress(request)).text()
       assert.equal((await runtime.read(id)).answers[0]?.text, 'finished')
+      return JSON.parse(feed.trim().split('\n').at(-1)!)
     }
-    await turn(await runtime.open())
+    const progress = await turn(await runtime.open())
+    assert.deepEqual(progress.calls, [{ sequence: 1, name: 'write', state: 'ended' }])
     assert.equal(readFileSync(join(folder, 'proof.txt'), 'utf8'), 'from Durable')
     await turn(await runtime.open(), true)
     assert.deepEqual(counts, [4, 4, 0])

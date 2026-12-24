@@ -1,13 +1,14 @@
 // A transient projection of public Pi events. Never forward tool input/output,
 // thinking blocks, raw provider responses or extension UI messages to a client.
 import { readTasks } from '../shared/tasks.ts'
-import type { Progress, ProgressFrame } from '../shared/model.ts'
+import type { Progress, ProgressFrame, ToolActivity } from '../shared/model.ts'
 type Event = {
   type: string
   message?: { role?: string }
   assistantMessageEvent?: { type: string; delta?: string }
   toolName?: string
   toolCallId?: string
+  isError?: boolean
 }
 const limit = 2_000_000
 const encoder = new TextEncoder()
@@ -17,7 +18,8 @@ export class LiveTurn {
   #clients = new Map<ReadableStreamDefaultController<Uint8Array>, Client>()
   #timer?: NodeJS.Timeout
   #closed = false
-  #tools = new Map<string, string>()
+  #tools = new Map<string, ToolActivity>()
+  #recent: ToolActivity[] = []
   #prior = ''
   #afterTool = false
   #snapshot: Progress = { text: '', tool: null, actions: 0 }
@@ -27,7 +29,12 @@ export class LiveTurn {
   current(): Progress {
     const visible = this.#snapshot.text.split(/```orbit-(?:bots|ui)/, 1)[0]
     const tasks = /작업 목록|TODO/i.test(visible) ? readTasks(visible) : []
-    return { ...this.#snapshot, text: this.#prior + visible, ...(tasks.length ? { tasks } : {}) }
+    return {
+      ...this.#snapshot,
+      text: this.#prior + visible,
+      ...(tasks.length ? { tasks } : {}),
+      ...(this.#recent.length ? { calls: this.#recent.map((call) => ({ ...call })) } : {}),
+    }
   }
   accept(event: Event) {
     if (this.#closed) return
@@ -49,12 +56,19 @@ export class LiveTurn {
     } else if (event.type === 'tool_execution_start') {
       this.#afterTool = true
       const name = event.toolName?.match(/^[\w.-]{1,64}$/)?.[0] ?? 'tool'
-      this.#tools.set(event.toolCallId ?? name, name)
+      const key = event.toolCallId ?? name
+      if (this.#tools.has(key)) return
+      const call: ToolActivity = { sequence: ++this.#snapshot.actions, name, state: 'active' }
+      this.#tools.set(key, call)
+      this.#recent = [...this.#recent.slice(-7), call]
       this.#snapshot.tool = name
-      this.#snapshot.actions++
     } else if (event.type === 'tool_execution_end') {
-      this.#tools.delete(event.toolCallId ?? event.toolName ?? this.#snapshot.tool ?? 'tool')
-      this.#snapshot.tool = [...this.#tools.values()].at(-1) ?? null
+      const key = event.toolCallId ?? event.toolName ?? this.#snapshot.tool ?? 'tool'
+      const call = this.#tools.get(key)
+      if (!call) return
+      call.state = event.isError ? 'error' : 'ended'
+      this.#tools.delete(key)
+      this.#snapshot.tool = [...this.#tools.values()].at(-1)?.name ?? null
     } else return
     if (!this.#timer && this.#clients.size)
       this.#timer = setTimeout(() => {

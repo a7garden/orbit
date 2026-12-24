@@ -5,7 +5,7 @@ import { parseWidget } from '../shared/intelligence.ts'
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Token, Tokens } from 'marked'
 import { parseDraft, type Draft } from './markdown-stream.ts'
-import { Check, Copy } from 'lucide-react'
+import { Check, ChevronRight, Copy } from 'lucide-react'
 import type { Progress, Run } from '../shared/model.ts'
 import { Icon } from './ui.tsx'
 
@@ -167,6 +167,71 @@ const Markdown = memo(function Markdown({
     : text
 })
 
+function ToolProgress({
+  live,
+  recovering,
+  seconds,
+}: {
+  live?: Progress
+  recovering: boolean
+  seconds: number
+}) {
+  const calls = live?.calls
+  const label = recovering
+    ? '답변 다시 연결 중…'
+    : live?.tool
+      ? '도구 호출 중'
+      : live?.text
+        ? '답변 작성 중'
+        : '생각하는 중'
+  const status = (
+    <>
+      <span className="pulse" />
+      <span className="working-label" role="status">
+        {label}
+      </span>
+      {!recovering && live?.tool && (
+        <code className="tool-chip" title={live.tool}>
+          {live.tool}
+        </code>
+      )}
+      {live?.actions ? <span className="working-meta">도구 {live.actions}회</span> : null}
+      <time aria-hidden="true">
+        {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+      </time>
+    </>
+  )
+  if (!calls?.length || !live) return <div className="working">{status}</div>
+  return (
+    <details className="tool-progress">
+      <summary className="working">
+        {status}
+        <ChevronRight size={13} aria-hidden="true" />
+      </summary>
+      <ol aria-label="최근 도구 호출">
+        {live.actions > calls.length && <li>이전 {live.actions - calls.length}회 생략</li>}
+        {calls.map((call) => (
+          <li key={call.sequence} data-state={call.state}>
+            <span>{call.sequence}</span>
+            <code className="tool-chip" title={call.name}>
+              {call.name}
+            </code>
+            <span>
+              {call.state === 'active'
+                ? recovering
+                  ? '확인 중'
+                  : '호출 중'
+                : call.state === 'error'
+                  ? '오류'
+                  : '종료'}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </details>
+  )
+}
+
 export type PendingReply = {
   run: Run
   details: boolean
@@ -267,27 +332,7 @@ export const Reply = memo(function Reply({
           !shown && <span role="status">작업 중…</span>
         )
       ) : (
-        <div className="working" role="status" aria-live="polite">
-          <span className="pulse" />
-          <span className="working-label">
-            {recovering
-              ? '답변 다시 연결 중…'
-              : live?.tool
-                ? '도구 실행 중'
-                : live?.text
-                  ? '답변 작성 중'
-                  : '생각하는 중'}
-          </span>
-          {!recovering && live?.tool && (
-            <code className="tool-chip" title={live.tool}>
-              {live.tool}
-            </code>
-          )}
-          {live?.actions ? <span className="working-meta">도구 {live.actions}회</span> : null}
-          <time aria-hidden="true">
-            {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
-          </time>
-        </div>
+        <ToolProgress live={live} recovering={recovering} seconds={seconds} />
       )}
     </div>
   )

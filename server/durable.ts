@@ -107,6 +107,7 @@ export async function durableTurn(
     const progress = (event: Extract<Reply, { type: 'progress' }>['event']) =>
       send({ type: 'progress', event })
     const active = new Set<string>()
+    const settled = new Set<string>()
     let partial = ''
     function render(value: string) {
       if (value === partial) return
@@ -125,16 +126,25 @@ export async function durableTurn(
     watch.start(async (call) => {
       if (call.kind !== 'value') return
       const live = call.value.docs['pi.live'] as LiveState | undefined
-      const running = live?.tools?.filter((t) => t.status === 'running') ?? []
+      const slots = live?.tools ?? []
+      for (const id of settled) if (!slots.some((t) => t.callId === id)) settled.delete(id)
       for (const id of active) {
-        if (running.some((t) => t.callId === id)) continue
+        if (slots.some((t) => t.callId === id)) continue
         active.delete(id)
         progress({ type: 'tool_execution_end', toolCallId: id })
       }
-      for (const tool of running) {
-        if (active.has(tool.callId)) continue
-        active.add(tool.callId)
-        progress({ type: 'tool_execution_start', toolCallId: tool.callId, toolName: tool.name })
+      for (const { callId, name, status, unoffered } of slots) {
+        if (status === 'pending' || settled.has(callId)) continue
+        // A fast call can already be done in the first observed revision.
+        if (!active.has(callId)) {
+          active.add(callId)
+          progress({ type: 'tool_execution_start', toolCallId: callId, toolName: name })
+        }
+        if (status === 'done') {
+          active.delete(callId)
+          settled.add(callId)
+          progress({ type: 'tool_execution_end', toolCallId: callId, isError: !!unoffered })
+        }
       }
       const message = live?.generation?.message
       if (message)

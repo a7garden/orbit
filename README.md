@@ -171,6 +171,7 @@ npm run --silent cli -- command --json '{"type":"group.add","id":"Game Studio","
 npm run check
 npm test
 npm run test:sdk
+node --test test/claude.integration.ts  # 설치된 Claude Code + 로컬 모의 모델 (Unix)
 npm run test:update
 npm run build
 npm run build:mac

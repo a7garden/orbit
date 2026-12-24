@@ -187,9 +187,32 @@ test(
     try {
       for (const id of ['claude', 'codex', 'cursor', 'gemini', 'opencode']) {
         const name = id === 'cursor' ? 'cursor-agent' : id
+        const output =
+          id === 'claude'
+            ? [
+                {
+                  type: 'assistant',
+                  message: {
+                    content: [
+                      { type: 'tool_use', id: 'private-id', name: 'Read', input: { path: 'not public' } },
+                    ],
+                  },
+                },
+                {
+                  type: 'user',
+                  message: {
+                    content: [{ type: 'tool_result', tool_use_id: 'private-id', content: 'not public' }],
+                  },
+                },
+                { type: 'assistant', message: { content: [{ type: 'text', text: 'claude 답변' }] } },
+                { type: 'result', subtype: 'success', result: 'claude 답변' },
+              ]
+                .map((value) => JSON.stringify(value))
+                .join('\n')
+            : id + ' 답변'
         writeFileSync(
           join(bin, name),
-          '#!/bin/sh\n/bin/cat >/dev/null\nprintf "' + id + ' 답변"\nprintf "not public" >&2\n',
+          `#!/bin/sh\n/bin/cat >/dev/null\nprintf '%s' '${output}'\nprintf "not public" >&2\n`,
           { mode: 0o700 },
         )
         const thread = db.execute(command.parse({ type: 'project.session', project: 'Demo', engine: id }))
@@ -206,8 +229,10 @@ test(
         const data = await new Response(stream).text()
         await engine.settle()
         assert.equal(db.run(request).result, id + ' 답변')
-        assert.equal(JSON.parse(data.trim().split('\n').at(-1)!).text, id + ' 답변')
-        assert.doesNotMatch(data, /not public/)
+        const last = JSON.parse(data.trim().split('\n').at(-1)!)
+        assert.equal(last.text, id + ' 답변')
+        if (id === 'claude') assert.deepEqual(last.calls, [{ sequence: 1, name: 'Read', state: 'ended' }])
+        assert.doesNotMatch(data, /not public|private-id/)
         assert.equal(engine.progress(request), undefined)
       }
     } finally {

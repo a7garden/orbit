@@ -28,11 +28,27 @@ test('tool rounds preserve explanations, track parallel calls and keep internal 
   for (const toolCallId of ['a', 'b'])
     turn.accept({ type: 'tool_execution_start', toolCallId, toolName: 'read' })
   turn.accept({ type: 'tool_execution_end', toolCallId: 'b' })
-  assert.deepEqual(turn.current(), { text: '확인합니다.', tool: 'read', actions: 2 })
+  assert.deepEqual(turn.current(), {
+    text: '확인합니다.',
+    tool: 'read',
+    actions: 2,
+    calls: [
+      { sequence: 1, name: 'read', state: 'active' },
+      { sequence: 2, name: 'read', state: 'ended' },
+    ],
+  })
   turn.accept({ type: 'tool_execution_end', toolCallId: 'a' })
   turn.accept({ type: 'message_start', message: { role: 'assistant' } })
   append(turn, '결과')
-  assert.deepEqual(turn.current(), { text: '확인합니다.\n\n결과', tool: null, actions: 2 })
+  assert.deepEqual(turn.current(), {
+    text: '확인합니다.\n\n결과',
+    tool: null,
+    actions: 2,
+    calls: [
+      { sequence: 1, name: 'read', state: 'ended' },
+      { sequence: 2, name: 'read', state: 'ended' },
+    ],
+  })
 })
 
 test('slow readers resume from the last delivered UTF-16 offset; replacement and reconnect start fresh', async (t) => {

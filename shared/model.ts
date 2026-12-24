@@ -344,7 +344,9 @@ export type HostTools = {
 }
 // An offset is relative to the last frame delivered on this connection, in UTF-16 units.
 export type ProgressFrame = Progress & { offset?: number }
+export type ToolActivity = { sequence: number; name: string; state: 'active' | 'ended' | 'error' }
 export type Progress = {
+  calls?: ToolActivity[]
   text: string
   tool: string | null
   actions: number

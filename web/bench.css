@@ -1334,7 +1334,44 @@ aside.dock-shell.is-resizing {
 .working time {
   font-variant-numeric: tabular-nums;
 }
-.working .tool-chip {
+.tool-progress summary {
+  cursor: pointer;
+  width: fit-content;
+  max-width: 100%;
+  list-style: none;
+}
+.tool-progress summary::-webkit-details-marker {
+  display: none;
+}
+.tool-progress summary:hover,
+.tool-progress li[data-state='active'] {
+  color: var(--ink);
+}
+.tool-progress[open] summary svg {
+  transform: rotate(90deg);
+}
+.answer .tool-progress ol {
+  list-style: none;
+  padding: 0 0 0 14px;
+  border-left: 1px solid var(--edge);
+  margin: 2px 0 6px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.answer .tool-progress li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  margin: 0;
+  line-height: 1.9;
+  white-space: nowrap;
+}
+.tool-progress li[data-state='error'] {
+  color: var(--red);
+}
+.working .tool-chip,
+.tool-progress li .tool-chip {
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--ink);
