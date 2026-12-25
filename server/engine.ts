@@ -65,6 +65,9 @@ export class Engine {
           : undefined,
     }
   }
+  waitingQuestions() {
+    return this.#questions.list().map(({ id, thread, run }) => ({ id, thread, run }))
+  }
   answerQuestion(id: string, value: unknown) {
     return this.#questions.answer(id, value, (item) => {
       const thread = this.#db.target(item.thread)

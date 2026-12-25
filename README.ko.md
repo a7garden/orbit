@@ -63,6 +63,10 @@ Mac·Windows 앱 또는 로컬 웹에서 사용하는 개인용 에이전트 워
 
 Mac 앱은 호스트를 설치할 수 있는 번들을 포함한다. 기존 Pi 로그인, Chrome 및 공식 Cua Driver 앱은 시스템 설치본을 사용한다. [설치 및 복구 절차](docs/host.md)를 참고한다.
 
+## iPhone과 iPad에서 사용
+
+[모바일 앱 설치와 연결](docs/mobile.md)을 따라 앱을 빌드하고 컴퓨터의 **설정 → 연결 및 기기**에서 QR이나 8자리 코드를 만든다. Tailscale로 같은 호스트에 연결해 대화, 승인과 진행 상황을 확인한다. 푸시 알림은 APNs를 설정한 호스트에서 선택할 수 있다.
+
 ## Windows에서 실행
 
 **macOS 26 이상 · Apple Silicon**: [GitHub Releases](https://github.com/a7garden/orbit/releases/latest)에서 `Orbit-*-macOS-arm64.dmg`와 `SHA256SUMS`를 받는다. `shasum -a 256 Orbit-*-macOS-arm64.dmg` 결과를 DMG 항목과 비교한다. DMG를 열고 `orbit.app`을 `Applications` 폴더로 드래그한다. 디스크 이미지를 추출한 뒤 응용 프로그램 폴더에서 Orbit을 실행한다. 0.6.11부터 macOS 앱에는 Developer ID 서명과 Apple 공증이 적용된다.

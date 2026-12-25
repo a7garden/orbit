@@ -15,6 +15,9 @@
     "format": "prettier --write workspace.ts 'server/**/*.ts' 'shared/**/*.ts' 'web/**/*.{tsx,css}' 'test/*.ts' 'plugins/*/*.{ts,tsx,json}' '!plugins/generated/**' scripts/plugins.mjs",
     "build": "node scripts/plugins.mjs --check && vite build",
     "build:mac": "bash mac/build.sh",
+    "build:mobile": "vite build --config mobile/vite.config.mjs",
+    "build:ios": "bash mobile/ios/build.sh",
+    "test:ios": "npm run build && npm run build:ios && node mobile/ios/test.mjs",
     "start": "node server/main.ts",
     "host:plist": "node mac/agent.ts",
     "start:windows": "node server/main.ts --pi --desktop",
@@ -58,6 +61,7 @@
     "@types/ws": "8.18.2",
     "node": "26.15.1",
     "prettier": "3.10.3",
+    "qrcode.react": "4.2.0",
     "rolldown": "1.5.1",
     "typescript": "7.1.2",
     "vite": "8.4.5"

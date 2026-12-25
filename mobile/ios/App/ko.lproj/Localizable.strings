@@ -1,0 +1,4 @@
+"orbit.attention" = "확인할 요청이 있습니다.";
+"orbit.complete" = "작업이 완료되었습니다.";
+"orbit.error" = "실행 결과를 확인하세요.";
+"orbit.test" = "Orbit 호스트에서 보낸 테스트 알림입니다.";

@@ -1,0 +1,36 @@
+.mobile-pair-note,
+.mobile-pair-box {
+  padding: 14px 16px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.mobile-pair-box {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  flex-wrap: wrap;
+  border-block: 1px solid var(--line);
+}
+.mobile-pair-box > svg {
+  border-radius: 8px;
+  flex: none;
+  width: 144px;
+  height: 144px;
+}
+.mobile-pair-box > div {
+  flex: 1 1 170px;
+}
+.mobile-pair-box p {
+  margin: 0;
+}
+.mobile-pair-box strong {
+  display: block;
+  color: var(--ink);
+  letter-spacing: 2px;
+  font-variant-numeric: tabular-nums;
+  font-size: 24px;
+  margin-block: 7px;
+}

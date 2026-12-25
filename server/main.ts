@@ -4,6 +4,8 @@ import { loadCloudAccess } from './cloud-access.ts'
 import { tailnetFrom } from './access.ts'
 import { BrowserManager } from './browser.ts'
 import { Server } from 'node:http'
+import { MobileDevices } from './mobile-devices.ts'
+import { applePush } from './mobile-push.ts'
 import { execFile } from 'node:child_process'
 import { attachPanels } from './panels.ts'
 import { serve } from '@hono/node-server'
@@ -111,6 +113,23 @@ const shellAccess =
       }
 engine.tools.canEnableShell = !!shellAccess && !shellAccess.forced
 engine.tools.localShell = !!shellAccess && (shellAccess.forced || !existsSync(shellFile))
+// The preview accepts the iOS Simulator only. Never publish a new listener.
+function setupMobile(provider?: Awaited<ReturnType<typeof applePush>>) {
+  try {
+    const address = preview ? 'http://' + host + ':' + port : tailnet ? 'https://' + tailnet.host : undefined
+    return { devices: new MobileDevices(root, address, provider), feed: () => db.alertFeed() }
+  } catch {
+    console.warn('Mobile pairing unavailable: check the device file and permissions.')
+  }
+}
+const mobile = setupMobile(
+  tailnet
+    ? await applePush(root).catch(() => {
+        console.warn('Mobile push unavailable: check the APNs configuration and permissions.')
+        return undefined
+      })
+    : undefined,
+)
 const api = createAPI(
   engine,
   host + ':' + port,
@@ -122,6 +141,7 @@ const api = createAPI(
   installed ? { root, feed: () => db.alertFeed() } : undefined,
   cloud,
   shellAccess,
+  mobile,
 )
 let closing = false
 async function close(code: number) {

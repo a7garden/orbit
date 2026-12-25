@@ -46,6 +46,10 @@ Open [127.0.0.1:47822](http://127.0.0.1:47822/). Start in **Inbox** to inspect a
 
 The demo uses scripted replies, not a live provider. Some sample names and replies are in Korean. Press **Ctrl+C** to stop the host and discard the temporary workspace. Browser tabs still use a real Chrome installation, so use test accounts only.
 
+### iPhone and iPad
+
+[Build the native iOS companion](docs/mobile.md) with XcodeGen and `npm run build:ios`. Pair it from the host’s local **Settings → Connections & devices** using Tailscale HTTPS. Read and send messages, review eligible approvals, and follow work without opening the desktop interface. Push notifications require a signed app and an optional APNs provider on your host.
+
 ### Windows
 
 1. Download `Orbit-<version>-x64.exe` and `SHA256SUMS` from the [same release](https://github.com/a7garden/orbit/releases/latest). The installer is **not code-signed**. In the download folder, run `Get-FileHash .\Orbit-*-x64.exe -Algorithm SHA256` in PowerShell. Compare the hash for the installer you downloaded with the published checksum.

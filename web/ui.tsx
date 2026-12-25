@@ -5,7 +5,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type ComponentPropsWithRef,
   type MouseEvent,
   type ReactNode,
 } from 'react'
@@ -34,6 +33,8 @@ import {
 } from '../shared/model.ts'
 
 import type { Screen } from '../shared/plugins.ts'
+import { Icon } from './icon.tsx'
+export { Icon } from './icon.tsx'
 import { destinations } from './navigation.tsx'
 export type Page = 'setup' | Screen
 import { roomMembers } from '../shared/rooms.ts'
@@ -119,17 +120,6 @@ export function Avatar({ thread }: { thread: Thread }) {
         <Mark value={thread.icon} seed={thread.name} />
       )}
     </span>
-  )
-}
-export function Icon({
-  label,
-  children,
-  ...props
-}: ComponentPropsWithRef<'button'> & { label: string }) {
-  return (
-    <button type="button" className="icon" aria-label={label} data-tip={label} {...props}>
-      {children}
-    </button>
   )
 }
 export function Empty({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {

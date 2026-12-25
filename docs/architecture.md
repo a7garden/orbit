@@ -34,6 +34,10 @@ Mac 웹뷰 / 웹 브라우저                     CLI
 - [사용량](../shared/usage.ts)은 세션별 최신 누적값을 교체한다. Durable은 Pi 모델별 내역, SDK는 메시지와 요약·압축 등 사용량 항목을 집계한다. 전체 토큰에는 캐시가 포함된다. 모델을 식별할 수 없는 항목은 따로 표시하며 내역 자체가 없는 구버전 통계만 마지막 모델로 묶는다.
 - [저장소](../server/storage.ts)는 실행 및 배포와 백업을 조정한다. [호스트 복구](host.md#설정-백업과-복원)와 [정책·데이터 보호 회귀 검사](../test/preferences.test.ts)를 함께 유지한다.
 
+## iOS 클라이언트
+
+[iPhone·iPad 앱](mobile.md)은 데스크톱 화면을 내려받지 않는다. `mobile/ios/App`이 앱에 묶인 `web/mobile`을 표시하고 기존 호스트에 연결한다. 호스트는 [허용된 모바일 명령](../server/mobile.ts)만 같은 Engine과 Workspace로 보낸다. 모바일의 받은함·도구 진행·작업 목록은 기존 실행과 알림의 표현이며 별도 실행 큐가 아니다. 로컬 관리 창에서만 연결을 발급·회수한다. [기기 등록](../server/mobile-devices.ts)과 [APNs 제공자](../server/mobile-push.ts)는 프로젝트 폴더나 웹 저장소가 아닌 호스트에서 관리한다.
+
 ## 대화와 프로젝트 앱
 
 [화면별 기준과 용어](chat-ux.md)에서 대화·실행·세션, 프로젝트 앱·데이터 앱·내장 플러그인을 구분한다. 상태 우선순위는 `shared/sidebar.ts`, 실행 단계는 `shared/model.ts`에서 관리한다. 호스트와 [데이터 앱](plugin-sdk.md) 및 [HTML 앱](app-platform.md#공용-ui)은 `shared/orbit-ui.css`와 `shared/ui.ts`를 공유한다. [추가 지시](host.md#실행-중-추가-지시)는 일반 대기열 명령과 달리 실행 중인 호스트와 워커 양쪽이 동의해야 하는 요청이다.

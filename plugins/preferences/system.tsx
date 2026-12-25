@@ -1,4 +1,5 @@
 import { askConfirm } from '../../web/confirm.ts'
+import { MobileDevicesCard } from './mobile.tsx'
 import { useEffect, useState } from 'react'
 import { Dropdown } from '../../web/dropdown.tsx'
 import {
@@ -336,6 +337,7 @@ export function Connection() {
           <span className="settings-meta-badge">{mac ? 'Mac 앱' : '웹 브라우저'}</span>
         </Row>
       </Group>
+      {location.hostname==='127.0.0.1'&&<MobileDevicesCard/>}
       <ConnectedClientsCard />
       <RemoteAddressCard />
     </>

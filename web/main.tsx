@@ -3,6 +3,8 @@ import { Notifications } from './notifications.tsx'
 import { confirmDelivery } from './delivery.ts'
 
 import { createRoot } from 'react-dom/client'
+import { ReplyLink } from './reply.tsx'
+import { WebLink } from './links.tsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Plus, Search, X } from 'lucide-react'
 import { windowThreads } from '../shared/session-tabs.ts'
@@ -813,4 +815,10 @@ function App() {
 window.addEventListener('contextmenu', (event) => event.preventDefault())
 import { recoverDrafts } from '../plugins/threads/chat.tsx'
 import { recoveredThreads } from '../plugins/threads/draft-store.ts'
-void recoverDrafts().finally(() => createRoot(document.getElementById('root')!).render(<App />))
+void recoverDrafts().finally(() =>
+  createRoot(document.getElementById('root')!).render(
+    <ReplyLink.Provider value={WebLink}>
+      <App />
+    </ReplyLink.Provider>,
+  ),
+)

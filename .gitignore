@@ -15,3 +15,6 @@ dist/
 .build/
 *.log
 windows/runtime/
+mobile/ios/Orbit.xcodeproj/
+mobile-apns.json
+mobile-devices.json

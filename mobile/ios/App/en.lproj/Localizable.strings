@@ -1,0 +1,4 @@
+"orbit.attention" = "A request needs your attention.";
+"orbit.complete" = "Work finished.";
+"orbit.error" = "A run needs review.";
+"orbit.test" = "Test notification from your Orbit host.";

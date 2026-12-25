@@ -187,7 +187,7 @@ const items = [
     '연결 및 기기',
     Laptop,
     Connection,
-    'Tailscale 원격 주소 다른 기기 호스트',
+    'Tailscale 원격 주소 다른 기기 호스트 모바일 앱 QR iPhone iPad APNs',
     '현재 호스트에 연결된 창과 원격 접속 주소를 확인합니다.',
   ],
   [

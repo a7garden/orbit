@@ -34,6 +34,9 @@ plist="$HOME/Library/LaunchAgents/local.orbit.host.plist"
 [[ "$(stat -f %Lp "$plist")" = "600" ]]
 cmp "$host/dist/index.html" dist/index.html
 cmp "$host/server/main.ts" server/main.ts
+for module in mobile mobile-devices mobile-push; do
+  cmp "$host/server/$module.ts" "server/$module.ts"
+done
 cmp "$host/server/app-ui.js" server/app-ui.js
 cmp "$host/shared/orbit-ui.css" shared/orbit-ui.css
 diff -rq plugins "$host/plugins"

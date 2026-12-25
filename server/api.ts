@@ -1,4 +1,5 @@
 import { BackgroundAlerts } from './background.ts'
+import { mobileAPI, type MobileHost } from './mobile.ts'
 import { hostname, homedir } from 'node:os'
 import { join } from 'node:path'
 import { readFile, realpath, lstat } from 'node:fs/promises'
@@ -40,6 +41,7 @@ export function createAPI(
   background?: { root: string; feed: () => import('./background.ts').BackgroundEvent[] },
   cloud?: CloudAccess,
   shellAccess?: { forced: boolean; set(enabled: boolean): void },
+  mobile?: MobileHost,
 ) {
   const app = new Hono()
   // In-memory event streams, not a device fingerprint or a list of authorized accounts.
@@ -104,6 +106,7 @@ export function createAPI(
       return c.json({ error: '로컬 클라이언트만 접속할 수 있습니다.' }, 403)
     await next()
   })
+  if (mobile) app.route('/api/mobile', mobileAPI(engine, authority, events, mobile))
   app.post('/api/extensions/:id/:method', bodyLimit({ maxSize: 131072 }), async (c) => {
     if (c.req.header('Content-Type')?.split(';')[0] !== 'application/json')
       return c.json({ error: 'JSON 요청이 필요합니다.' }, 415)

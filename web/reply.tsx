@@ -2,7 +2,7 @@ import { taskBlocks, withoutTasks, taskProgress } from '../shared/tasks.ts'
 import { TaskDock } from './task-dock.tsx'
 import { ToolProgress } from './tool-progress.tsx'
 export { ToolProgress } from './tool-progress.tsx'
-import { WebLink } from './links.tsx'
+import { createContext, useContext, type ComponentType } from 'react'
 import { watchProgress } from './progress.ts'
 import { Interactive } from './intelligence.tsx'
 import { parseWidget } from '../shared/intelligence.ts'
@@ -11,7 +11,16 @@ import type { Token, Tokens } from 'marked'
 import { parseDraft, type Draft } from './markdown-stream.ts'
 import { Check, Copy } from 'lucide-react'
 import type { Progress, Run, ToolSummary } from '../shared/model.ts'
-import { Icon } from './ui.tsx'
+import { Icon } from './icon.tsx'
+
+type LinkProps = { href: string; children: ReactNode }
+// The shell that owns navigation supplies its link handler. No desktop
+// workspace, plugin registry or preferences are needed to render a reply.
+export const ReplyLink = createContext<ComponentType<LinkProps>>(({ children }) => <>{children}</>)
+function WebLink(props: LinkProps) {
+  const Link = useContext(ReplyLink)
+  return <Link {...props} />
+}
 
 export function CopyText({ text, label = '복사' }: { text: string; label?: string }) {
   const [status, set] = useState('')
@@ -25,10 +34,12 @@ export function CopyText({ text, label = '복사' }: { text: string; label?: str
       <Icon
         label={status || label}
         onClick={() =>
-          navigator.clipboard.writeText(text).then(
-            () => set('복사됨'),
-            () => set('복사 실패'),
-          )
+          Promise.resolve()
+            .then(() => navigator.clipboard.writeText(text))
+            .then(
+              () => set('복사됨'),
+              () => set('복사 실패'),
+            )
         }
       >
         {status === '복사됨' ? <Check /> : <Copy />}
@@ -147,7 +158,7 @@ const Block = memo(function Block({ token, interactive }: { token: Token; intera
   return blocks([token], 0, interactive)
 })
 
-const Markdown = memo(function Markdown({
+export const Markdown = memo(function Markdown({
   text,
   interactive,
   streaming,
