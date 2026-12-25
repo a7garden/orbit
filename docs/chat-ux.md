@@ -15,6 +15,15 @@ Orbit에서는 같은 프로젝트의 대화가 폴더를 공유하지만, 대�
 | 프로젝트 앱 / 데이터 앱 / HTML 앱 | `ProjectApps`, `records`, Studio | 프로젝트 앱은 상위 개념이다. 데이터 앱은 JSON으로 양식과 목록을 정의하고 HTML 앱은 격리된 화면을 제공한다. |
 | 내장 플러그인 | `plugins/*/plugin.json` | 빌드에 포함한 기능 모듈이다. 기존 `orbit plugin`, `plugin.install`, 패키지와 저장 키는 호환성을 위해 유지한다. |
 
+## 입력창 위 상태 캡슐
+
+[영상 25~45초](https://x.com/maria_rcks/status/2135828572988481971)의 Refurnish처럼 대화별로 한 자리에 상태를 모은다. 여러 배너를 위아래로 쌓지 않는다. 알릴 일이 없으면 캡슐을 숨긴다.
+
+- 실행 중에는 경과 시간과 현재 동작을 보여 준다. 펼치면 요청으로 이동하거나 실행 기록을 열 수 있다. 도구 상세 표시를 끄면 도구 이름과 호출 내역을 숨긴다. 답변 본문과 종료된 작업 기록은 대화에 남는다.
+- 승인·질문은 새 요청이 올 때 위로 열린다. 접어도 승인하거나 거절하지 않고, 원래 응답 기한도 바뀌지 않는다. 같은 질문의 입력값과 보류한 대기 메시지는 화면을 전환해도 해당 대화를 열어 둔 동안 유지한다.
+- 대기열·작업 목록은 숫자를 눌러 전환한다. 전송 확인, 첨부 준비·오류, 음성 입력, 사용 한도와 재개 예약, 대화 정지·보관도 이 자리에서 확인한다. 호스트 연결이 끊기면 재연결을 먼저 보여 준다. 재연결 자체는 승인이나 메시지 전송을 재시도하지 않는다.
+- [표시 순서와 전환](../plugins/threads/capsule-state.ts), [대화 상태와 조작](../plugins/threads/composer-status.tsx), [접기와 애니메이션](../plugins/threads/capsule.tsx)을 분리한다. 실행 가능 여부와 권한은 기존 호스트 규칙을 따른다.
+
 사용법은 [사용자 안내](../README.ko.md), 권한과 복구는 [호스트](host.md#실행-중-추가-지시), 화면 제작은 [데이터 앱 SDK](plugin-sdk.md)와 [HTML 앱 SDK](app-platform.md#공용-ui)를 참고한다.
 
 ## T3 Code와 비교한 결정
@@ -29,7 +38,7 @@ Orbit에서는 같은 프로젝트의 대화가 폴더를 공유하지만, 대�
 | 4 | `CommandPalette.tsx`, `chat/composerSlashCommandSearch.ts` | 기존 빠른 이동과 슬래시 명령을 유지한다. `/threads`는 탭을 바꾸지 않고 열린 대화를 검색한다. |
 | 5 | `RightPanelTabs.tsx`, `preview/PreviewPanel.tsx` | 상단 도구 메뉴에서 현재 대화에 쓸 수 있는 패널과 도구를 연다. 기존 프로젝트 탭과 분할 배치를 유지한다. |
 | 6 | `chat/ChatComposer.tsx`, `chat/ComposerPrimaryActions.tsx` | 입력창에서 일반 전송·승인 요청·대기열 추가와 실행 중단을 구분한다. 파일은 첨부와 경로 참조를 구분한다. |
-| 7 | `chat/ComposerBannerStack.tsx` | 입력창 위에 답해야 할 질문과 승인 요청, 실행 상태, 대기 메시지를 모은다. 이전 답변을 읽던 중에도 조작할 수 있다. |
+| 7 | `chat/ComposerBannerStack.tsx` | 여러 배너 대신 입력창 위 캡슐 하나에서 질문·승인과 작업 상태를 전환한다. 입력창 위치는 고정한다. |
 | 8 | `chat/ComposerPendingApprovalActions.tsx` | 승인 전에 대상과 실행 범위를 검토한다. 일반 텍스트 요청은 거절한 뒤 빈 초안에서 수정할 수 있다. 기존 승인으로 실행하지 않는다. |
 | 9 | `chat/ComposerPendingUserInputPanel.tsx` | 확장 질문과 도구별 확인은 현재 호스트의 질문 ID로만 답한다. 새 채팅 메시지로 대신하지 않는다. |
 | 10 | `chat/QueuedRunsControl.tsx`, `chat/queuedMessageEdit.ts` | 기존 대기열의 편집 보류·수정·삭제를 유지한다. 순서와 버전을 다시 확인하고 첫 일반 메시지만 지금 지시로 옮긴다. |

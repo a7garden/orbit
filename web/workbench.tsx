@@ -396,13 +396,13 @@ export function Workbench({
           gripActive={!(wide && dockOpen)}
         />
         <div className="workspace-card">
-          {!connected && (
+          {!connected && (!thread || tool) && (
             <div className="error" role="status">
               서버에 다시 연결하는 중입니다.<button onClick={onRefresh}>새로고침</button>
             </div>
           )}
           <UpdateNotice />
-          {!sheet && <ErrorNote />}
+          {!sheet && (!thread || tool) && <ErrorNote />}
           <div className="content">{children}</div>
         </div>
       </main>

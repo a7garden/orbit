@@ -335,43 +335,32 @@ export function useRecipients(room: Thread, draft: string, replace: (s: string) 
         <ChevronDown />
       </button>
     ),
-    menu:
-      isRoom &&
-      !disabled &&
-      (visible ? (
-        <div className="room-mentions" role="group" aria-label="답할 봇" ref={menu}>
-          <small>
-            {typing
-              ? '이름을 선택하면 @로 지정합니다.'
-              : '답할 봇 선택 · 다른 참여 봇도 대화를 볼 수 있어요.'}
-          </small>
-          {!typing && (
-            <button className="plain room-option" onClick={() => choose()} aria-pressed={!target.directed}>
-              <UsersRound />
-              전체{!target.directed && <Check />}
-            </button>
-          )}
-          {choices.map((b, i) => (
-            <button
-              type="button"
-              key={b.id}
-              className="plain room-option"
-              data-current={current === i}
-              aria-pressed={selected.includes(b)}
-              onClick={() => choose(b)}
-            >
-              <Avatar thread={b} />
-              <span className="truncate">{b.name}</span>
-              {selected.includes(b) && <Check />}
-            </button>
-          ))}
-        </div>
-      ) : (
-        target.error && (
-          <small className="room-warning" role="status">
-            {target.error}
-          </small>
-        )
-      )),
+    menu: isRoom && !disabled && visible && (
+      <div className="room-mentions" role="group" aria-label="답할 봇" ref={menu}>
+        <small>
+          {typing ? '이름을 선택하면 @로 지정합니다.' : '답할 봇 선택 · 다른 참여 봇도 대화를 볼 수 있어요.'}
+        </small>
+        {!typing && (
+          <button className="plain room-option" onClick={() => choose()} aria-pressed={!target.directed}>
+            <UsersRound />
+            전체{!target.directed && <Check />}
+          </button>
+        )}
+        {choices.map((b, i) => (
+          <button
+            type="button"
+            key={b.id}
+            className="plain room-option"
+            data-current={current === i}
+            aria-pressed={selected.includes(b)}
+            onClick={() => choose(b)}
+          >
+            <Avatar thread={b} />
+            <span className="truncate">{b.name}</span>
+            {selected.includes(b) && <Check />}
+          </button>
+        ))}
+      </div>
+    ),
   }
 }

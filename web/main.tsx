@@ -756,6 +756,8 @@ function App() {
       value={{
         state,
         historyThread: state.historyThread,
+        connected,
+        refresh,
         page,
         sheet,
         current,

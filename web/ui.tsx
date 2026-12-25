@@ -5,7 +5,7 @@ import {
   useEffect,
   useRef,
   useState,
-  type ButtonHTMLAttributes,
+  type ComponentPropsWithRef,
   type MouseEvent,
   type ReactNode,
 } from 'react'
@@ -64,6 +64,8 @@ export type Sheet =
 export const Context = createContext<{
   state: View
   historyThread?: string
+  connected: boolean
+  refresh: () => void
   page: Page
   sheet: Sheet | null
   current?: string
@@ -123,7 +125,7 @@ export function Icon({
   label,
   children,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+}: ComponentPropsWithRef<'button'> & { label: string }) {
   return (
     <button type="button" className="icon" aria-label={label} data-tip={label} {...props}>
       {children}

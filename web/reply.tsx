@@ -173,7 +173,7 @@ export function ToolProgress({
   saved,
   recovering,
 }: {
-  live?: Progress
+  live?: ReplyStatus
   saved?: ToolSummary
   recovering?: boolean
 }) {
@@ -184,7 +184,7 @@ export function ToolProgress({
     ? '답변 다시 연결 중…'
     : live?.tool
       ? '도구 호출 중'
-      : live?.text
+      : live?.writing
         ? '답변 작성 중'
         : '생각하는 중'
   const status = (
@@ -259,10 +259,10 @@ export function ToolProgress({
   )
 }
 
+export type ReplyStatus = Omit<Progress, 'text'> & { writing: boolean; recovering: boolean }
 export type PendingReply = {
   run: Run
-  details: boolean
-  onTasks: (tasks: NonNullable<Progress['tasks']>) => void
+  onStatus: (status: ReplyStatus) => void
 }
 
 export const Reply = memo(function Reply({
@@ -337,21 +337,23 @@ export const Reply = memo(function Reply({
     : live?.tasks?.length
       ? live.text.replace(/^\s*\[작업 목록\]\s*\n(?:[-*] \[[ xX>!-]\] [^\n]+(?:\n|$))+/u, '')
       : (live?.text ?? '')
+  // Only publish changes in activity. Streaming answer tokens stay in this
+  // component; they must not rerender the composer and the entire transcript.
+  const prior = useRef('')
   useEffect(() => {
-    if (live?.tasks) pending?.onTasks(live.tasks)
-  }, [live])
+    if (!pending) return
+    const { text: _, ...metadata } = live ?? { text: '', tool: null, actions: 0 }
+    const status = { ...metadata, writing: !!shown, recovering }
+    const signature = JSON.stringify(status)
+    if (prior.current !== signature) {
+      prior.current = signature
+      pending.onStatus(status)
+    }
+  }, [live, recovering, !!shown])
   return (
     <div className={pending ? 'answer streaming' : 'answer'}>
       <Markdown text={shown} streaming={!!pending} interactive={!pending && interactive} />
-      {pending?.details || activity ? (
-        <ToolProgress live={live} saved={activity} recovering={recovering} />
-      ) : pending ? (
-        recovering ? (
-          <span role="status">답변 다시 연결 중…</span>
-        ) : (
-          !shown && <span role="status">작업 중…</span>
-        )
-      ) : null}
+      {!pending && activity && <ToolProgress saved={activity} />}
       {!pending && (
         <div className="answer-buttons">
           <CopyText text={text} label="답변 복사" />

@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
+import { CheckCircle2, CircleAlert, Clock3, LoaderCircle, WifiOff } from 'lucide-react'
 import { active, phaseLabels, type Run } from '../../shared/model.ts'
-import { Status } from '../../web/kit.tsx'
+import { ToolProgress, type ReplyStatus } from '../../web/reply.tsx'
 import { useOrbit } from '../../web/ui.tsx'
+import { runExpiry, showRun } from './capsule-state.ts'
+import type { Face } from './capsule.tsx'
 
 function Elapsed({ created }: { created: number }) {
   const [now, update] = useState(Date.now)
@@ -17,30 +20,77 @@ function Elapsed({ created }: { created: number }) {
   )
 }
 
-export function RunBar({ run, jump }: { run: Run; jump: () => void }) {
-  const { busy, execute, edit } = useOrbit()
+export function useRunFace(
+  run: Run | undefined,
+  live: ReplyStatus | undefined,
+  tools: boolean,
+  stopping: boolean,
+  jump: () => void,
+): Face | undefined {
+  const { edit } = useOrbit()
   const [, update] = useState(Date.now)
-  const running = active(run.phase)
-  const until = run.phase === 'done' && run.finished ? run.finished + 5000 : 0
+  const until = runExpiry(run)
   useEffect(() => {
     if (!until || until <= Date.now()) return
     const id = setTimeout(() => update(Date.now()), until - Date.now() + 1)
     return () => clearTimeout(id)
   }, [until])
-  if (run.phase === 'queued' && run.resume_at) {
-    const reset = run.resume_at
-    return (
-      <div className="resume-bar orbit-enter">
-        <Status tone="warning">
-          사용 한도 대기 · {new Date(reset).toLocaleString('ko-KR')} 이어가기 예정
-        </Status>
-        <button
-          className="plain"
-          disabled={busy}
-          onClick={() => void execute({ type: 'queue.defer', id: run.id, reset })}
-        >
-          15분 미루기
-        </button>
+  if (!run || !showRun(run, Date.now())) return
+  const running = active(run.phase)
+  const failed = run.phase === 'failed' || run.phase === 'uncertain'
+  const reconnect = running && live?.recovering
+  const label = stopping
+    ? '중단 중…'
+    : reconnect
+      ? '답변 다시 연결 중…'
+      : running && tools && live?.tool
+        ? '도구 호출 중'
+        : running && live?.writing
+          ? '답변 작성 중'
+          : phaseLabels[run.phase]
+  return {
+    label,
+    tone: failed ? 'red' : reconnect ? 'warn' : run.phase === 'done' ? 'ok' : 'muted',
+    icon: failed
+      ? CircleAlert
+      : reconnect
+        ? WifiOff
+        : running
+          ? LoaderCircle
+          : run.phase === 'done'
+            ? CheckCircle2
+            : Clock3,
+    spinning: running && !reconnect,
+    meta: running ? (
+      <>
+        {tools && !reconnect && live?.tool && <code className="truncate">{live.tool}</code>}
+        <Elapsed key={run.id} created={run.started ?? run.created} />
+      </>
+    ) : undefined,
+    detail: (
+      <div className="capsule-run">
+        <p className="copy">{run.title || run.prompt}</p>
+        {failed && run.result && <p className="copy">{run.result}</p>}
+        {tools && running && live && <ToolProgress live={live} recovering={live.recovering} />}
+        <div className="actions">
+          <button className="plain" onClick={jump}>
+            요청으로 이동
+          </button>
+          <button onClick={() => edit({ kind: 'run', id: run.id })}>실행 기록 보기</button>
+        </div>
+      </div>
+    ),
+  }
+}
+
+export function ResumeActions({ run }: { run: Run }) {
+  const { busy, execute } = useOrbit()
+  const reset = run.resume_at
+  if (!reset) return null
+  return (
+    <div className="capsule-resume" data-turn={run.id} tabIndex={-1}>
+      <time dateTime={new Date(reset).toISOString()}>{new Date(reset).toLocaleString()} 이어가기 예정</time>
+      <div className="actions">
         <button
           className="plain"
           disabled={busy}
@@ -48,24 +98,10 @@ export function RunBar({ run, jump }: { run: Run; jump: () => void }) {
         >
           예약 취소
         </button>
-      </div>
-    )
-  }
-  const failed = run.phase === 'failed' || run.phase === 'uncertain'
-  if (!running && !failed && until <= Date.now()) return null
-  return (
-    <div className="run-bar orbit-enter">
-      <button className="plain" onClick={jump} title="요청으로 이동">
-        <Status busy={running} tone={failed ? 'danger' : running ? 'neutral' : 'success'}>
-          {phaseLabels[run.phase]}
-          {running && <Elapsed created={run.started ?? run.created} />}
-        </Status>
-      </button>
-      {failed && (
-        <button className="plain" onClick={() => edit({ kind: 'run', id: run.id })}>
-          실행 기록 보기
+        <button disabled={busy} onClick={() => void execute({ type: 'queue.defer', id: run.id, reset })}>
+          15분 미루기
         </button>
-      )}
+      </div>
     </div>
   )
 }

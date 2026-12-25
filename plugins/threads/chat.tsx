@@ -3,17 +3,16 @@ import { useResource } from '../../web/resource.ts'
 import { openChanges } from '../../web/links.tsx'
 import { droppedFile, fileType } from './references.ts'
 import { direct, Directions } from './steering.tsx'
-import { Dictation } from './dictation.tsx'
+import { Dictation, type VoicePhase } from './dictation.tsx'
 import { useFiles } from './mentions.tsx'
 import { QuoteSelection, TurnMap, useReadingPosition } from './navigation.tsx'
-import { RunBar } from './run-bar.tsx'
+import { ComposerStatus } from './composer-status.tsx'
 import './conversation.css'
-import { TaskDock } from '../../web/task-dock.tsx'
 import { PhotoTile, RunImages } from '../../web/message-images.tsx'
 import { imageTag, inPromptOrder, type MessageImage } from '../../shared/message-images.ts'
 import { encodePhoto, insertPhotos, photoAtKey, removePhoto, type Photo } from './photos.ts'
 import { nextMessage } from './follow-up.ts'
-import { readTasks, type Task } from '../../shared/tasks.ts'
+import { readTasks } from '../../shared/tasks.ts'
 import { keyLabel, requestedSurface, useDevice } from '../../web/preferences.ts'
 import { AddMenu, Addition } from './additions.tsx'
 import { attachText, codeBlock, composeMessage, macControl, type MessageFile } from './composer.ts'
@@ -22,7 +21,6 @@ import { RoomEmpty, RoomHeader, useRecipients } from '../../web/rooms.tsx'
 import { useComposer } from '../../web/pi-controls.tsx'
 import { OfferCard } from '../bots/team.tsx'
 import { TurnReview } from './review.tsx'
-import { QuestionPrompt } from './question.tsx'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowDown,
@@ -43,8 +41,8 @@ import {
 import { active, messageLimit, type Run, type Thread } from '../../shared/model.ts'
 import { interpolate } from '../../web/locale.ts'
 import { botLabel, botRole } from '../../web/builtin-labels.ts'
-import { Avatar, Empty, Icon, Review, Time, useOrbit } from '../../web/ui.tsx'
-import { ToolProgress } from '../../web/reply.tsx'
+import { Avatar, Empty, Icon, Time, useOrbit } from '../../web/ui.tsx'
+import { ToolProgress, type ReplyStatus } from '../../web/reply.tsx'
 import { AppAnswer } from '../records/preview.tsx'
 import { Phase } from '../activity/operations.tsx'
 
@@ -112,7 +110,10 @@ export function Chat({ thread: t }: { thread: Thread }) {
   const highlights = useRef<HTMLDivElement>(null)
   const [reading, setReading] = useState(false)
   const [dragging, setDragging] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [notice, notifyDraft] = useState({ message: '', failed: false })
+  function setNotice(message: string) {
+    notifyDraft({ message, failed: !!message })
+  }
   const [posting, setPosting] = useState(false)
   const request = useRef(drafts.get(t.id)?.request ?? crypto.randomUUID())
   useLayoutEffect(() => {
@@ -332,12 +333,15 @@ export function Chat({ thread: t }: { thread: Thread }) {
   const activeRun = rows.find((r) => active(r.phase))
   const action =
     nativeApp || allowed.approve ? '승인 요청' : activeRun || queued.length ? '대기열에 추가' : '보내기'
-  const [plan, setPlan] = useState<{ id: string; tasks: Task[] }>()
+  const [progress, setProgress] = useState<{ id: string; status: ReplyStatus }>()
+  const [voice, setVoice] = useState<VoicePhase>('idle')
+  const mic = useRef<HTMLButtonElement>(null)
   const latest = activeRun ?? last
   const questions = state.questions?.filter((q) => q.thread === t.id) ?? []
   const scheduled = rows.filter((r) => r.phase === 'queued' && r.resume_at)
   const finalTasks = latest?.result ? readTasks(latest.result) : []
-  const snapshot = plan?.id === latest?.id ? plan?.tasks : undefined
+  const live = progress?.id === latest?.id ? progress?.status : undefined
+  const snapshot = live?.tasks
   const finished = snapshot?.every((task) => task.status === 'done' || task.status === 'skipped')
   const tasks = finalTasks.length ? finalTasks : latest?.phase === 'done' && !finished ? [] : (snapshot ?? [])
   const room = t.kind === 'room'
@@ -377,7 +381,10 @@ export function Chat({ thread: t }: { thread: Thread }) {
       if (!value) return
       request.current = value.request
       set(value.text)
-      setNotice('선택한 내용을 추가했습니다. 보내기 전에 민감한 정보가 없는지 확인하세요.')
+      notifyDraft({
+        message: '선택한 내용을 추가했습니다. 보내기 전에 민감한 정보가 없는지 확인하세요.',
+        failed: false,
+      })
     }
     window.addEventListener('orbit-inserted', added)
     return () => window.removeEventListener('orbit-inserted', added)
@@ -562,9 +569,11 @@ export function Chat({ thread: t }: { thread: Thread }) {
                                 data-tip={r.phase === 'failed' ? undefined : '수정해서 다시 쓰기'}
                                 onClick={() => {
                                   replace(r.prompt)
-                                  setNotice(
-                                    '이전 요청의 텍스트를 복사했습니다. 필요하면 이미지를 다시 첨부하세요. 보내면 새 요청으로 실행됩니다.',
-                                  )
+                                  notifyDraft({
+                                    message:
+                                      '이전 요청의 텍스트를 복사했습니다. 필요하면 이미지를 다시 첨부하세요. 보내면 새 요청으로 실행됩니다.',
+                                    failed: false,
+                                  })
                                 }}
                               >
                                 {r.phase === 'failed' ? (
@@ -669,8 +678,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
                                 ? undefined
                                 : {
                                     run: r,
-                                    details: device.tools,
-                                    onTasks: (tasks) => setPlan({ id: r.id, tasks }),
+                                    onStatus: (status) => setProgress({ id: r.id, status }),
                                   }
                             }
                           />
@@ -846,145 +854,68 @@ export function Chat({ thread: t }: { thread: Thread }) {
         </div>
       )}
       <div className="composer">
-        <div className="work-dock">
-          {!disabled && <QuoteSelection scroll={scroll} insert={appendReference} />}
-          {questions.length + awaiting.length > 1 && (
-            <strong>확인 필요 {questions.length + awaiting.length}</strong>
-          )}
-          {questions.map((q) => (
-            <QuestionPrompt key={q.id} question={q} />
-          ))}
-          {awaiting.map((r) => (
-            <div className="request chat-approval orbit-enter" data-turn={r.id} tabIndex={-1} key={r.id}>
-              <div className="request-head">
-                <div className="line">
-                  <span className="phase approval">
-                    <ShieldCheck />
-                    승인 대기
-                  </span>
-                  <b>{r.title || '실행 승인 요청'}</b>
-                </div>
-                <Time at={r.created} />
-              </div>
-              <RunImages run={r} />
-              <p className="request-prompt copy">{r.prompt}</p>
-              <Review
-                run={r}
-                redirect={
-                  !disabled &&
-                  !draft &&
-                  !files.length &&
-                  !photos.length &&
-                  !nativeApp &&
-                  !room &&
-                  !r.automation &&
-                  !r.native_app &&
-                  !r.isolated &&
-                  !r.connector &&
-                  !r.imageSlots?.length
-                    ? () => {
-                        if (input.current?.isConnected && !drafts.get(t.id)) replace(r.prompt)
+        <ComposerStatus
+          thread={t}
+          latest={latest}
+          live={live}
+          stopping={!!stopping}
+          tools={device.tools}
+          questions={questions}
+          awaiting={awaiting}
+          scheduled={scheduled}
+          queued={queued}
+          tasks={tasks}
+          voice={voice}
+          finishVoice={() => mic.current?.click()}
+          transfer={
+            posting ? '전송 확인 중…' : encoding ? '이미지 준비 중…' : reading ? '파일을 읽는 중…' : ''
+          }
+          problem={problem || audience.error || undefined}
+          notice={notice}
+          dismiss={() => setNotice('')}
+          clearDraft={reserved && !posting ? () => replace('') : undefined}
+          redirect={
+            !disabled && !draft && !files.length && !photos.length && !nativeApp
+              ? (text) => {
+                  if (input.current?.isConnected && !drafts.get(t.id)) replace(text)
+                }
+              : undefined
+          }
+          jump={() => {
+            const row = scroll.current?.querySelector<HTMLElement>('[data-turn="' + latest?.id + '"]')
+            if (row) jump(row)
+          }}
+        >
+          <section className="message-queue" aria-label="전송 대기 메시지">
+            {queued.map((run) => (
+              <QueuedMessage
+                key={run.id}
+                run={run}
+                move={
+                  canSteer && activeRun && run === queued[0] && !run.imageSlots?.length && !posting && !busy
+                    ? async () => {
+                        setPosting(true)
+                        try {
+                          await direct(
+                            {
+                              id: activeRun.id,
+                              thread: t.id,
+                              request: run.revision,
+                              prompt: run.prompt,
+                              queued: { id: run.id, revision: run.revision },
+                            },
+                            setNotice,
+                          )
+                        } finally {
+                          setPosting(false)
+                        }
                       }
                     : undefined
                 }
               />
-            </div>
-          ))}
-
-          {scheduled.map((r) => (
-            <RunBar key={r.id} run={r} jump={() => {}} />
-          ))}
-          {!questions.length && !awaiting.length && latest && !scheduled.includes(latest) && (
-            <RunBar
-              key={latest.id}
-              run={latest}
-              jump={() => {
-                const row = scroll.current?.querySelector<HTMLElement>('[data-turn="' + latest.id + '"]')
-                if (row) jump(row)
-              }}
-            />
-          )}
-          {!!queued.length && (
-            <section className="message-queue" aria-label="전송 대기 메시지">
-              {queued.map((run) => (
-                <QueuedMessage
-                  key={run.id}
-                  run={run}
-                  move={
-                    canSteer && activeRun && run === queued[0] && !run.imageSlots?.length && !posting && !busy
-                      ? async () => {
-                          setPosting(true)
-                          try {
-                            await direct(
-                              {
-                                id: activeRun.id,
-                                thread: t.id,
-                                request: run.revision,
-                                prompt: run.prompt,
-                                queued: { id: run.id, revision: run.revision },
-                              },
-                              setNotice,
-                            )
-                          } finally {
-                            setPosting(false)
-                          }
-                        }
-                      : undefined
-                  }
-                />
-              ))}
-            </section>
-          )}
-          {device.tools && latest && tasks.length > 0 && (
-            <TaskDock
-              key={latest.id}
-              tasks={tasks.map((task) =>
-                !activeRun && task.status === 'running'
-                  ? { ...task, status: latest.phase === 'failed' ? 'failed' : 'pending' }
-                  : task,
-              )}
-            />
-          )}
-        </div>
-        {t.archived ? (
-          <div className="composer-banner">
-            <span>
-              {room ? '보관된 단체방입니다.' : '보관한 대화입니다.'} 복원하면 대화를 이어갈 수 있습니다.
-            </span>
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={() =>
-                void execute(
-                  room
-                    ? { type: 'room.archive', id: t.id, revision: t.roomRevision!, archived: false }
-                    : t.kind === 'project'
-                      ? { type: 'session.archive', id: t.id, archived: false }
-                      : { type: 'staff.archive', id: t.id, archived: false },
-                )
-              }
-            >
-              대화 복원
-            </button>
-          </div>
-        ) : t.paused ? (
-          <div className="composer-banner">
-            <span>일시 정지된 대화입니다. 재개하면 메시지를 보낼 수 있습니다.</span>
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={() => void execute({ type: 'thread.pause', id: t.id, paused: false })}
-            >
-              <Play />
-              대화 재개
-            </button>
-          </div>
-        ) : state.mode === 'offline' ? (
-          <div className="composer-banner">
-            <span>관리 전용 모드입니다. Pi를 연결하면 대화를 실행할 수 있습니다.</span>
-            <button onClick={() => go('settings')}>실행 환경 보기</button>
-          </div>
-        ) : null}
+            ))}
+          </section>
+        </ComposerStatus>
 
         <div
           className="editor"
@@ -1063,30 +994,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
               ))}
             </div>
           )}
-          {(posting || notice || problem || reading || encoding) && (
-            <div className="composer-notice" role="status">
-              {posting
-                ? '전송 확인 중…'
-                : problem || notice || (encoding ? '이미지 준비 중…' : '파일을 읽는 중…')}
-              {reserved && !posting && (
-                <button
-                  type="button"
-                  className="plain"
-                  onClick={() => {
-                    setNotice('')
-                    replace('')
-                  }}
-                >
-                  초안 비우기
-                </button>
-              )}
-              {notice && !problem && (
-                <button className="plain" onClick={() => setNotice('')}>
-                  닫기
-                </button>
-              )}
-            </div>
-          )}
+          {!disabled && <QuoteSelection scroll={scroll} insert={appendReference} />}
           <div className="composer-input">
             {photos.length > 0 && (
               <div className="image-markers" aria-hidden="true" ref={highlights}>
@@ -1227,7 +1135,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
             )}
             {!disabled && <div className="composer-models">{controls.controls}</div>}
             {!disabled && !passive && !posting && !encoding && !reading && (
-              <Dictation append={appendReference} notice={setNotice} />
+              <Dictation append={appendReference} notice={setNotice} onPhase={setVoice} button={mic} />
             )}
             <div className="send-actions">
               {stopId && (
@@ -1348,7 +1256,6 @@ function QueuedMessage({ run, move }: { run: Run; move?: () => Promise<void> }) 
           </>
         ) : (
           <>
-            <span>전송 대기</span>
             <span className="queue-label truncate" title={prompt}>
               {prompt}
             </span>

@@ -301,13 +301,7 @@ button.room-option.plain {
 .room-mentions:has(button:hover) button.room-option[data-current='true']:not(:hover) {
   background: none;
 }
-.room-warning {
-  display: block;
-  margin: 0 0 6px;
-  font-size: 12px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
+
 @media (max-width: 600px) {
   .room-head {
     padding: 4px 8px;

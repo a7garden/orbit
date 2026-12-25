@@ -1242,16 +1242,7 @@ progress::-webkit-progress-value {
   width: 12px;
   height: 12px;
 }
-.composer-notice {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 0 6px 4px;
-  font-size: 12px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
+
 dialog:has(.message-file-text) h2 {
   overflow-wrap: anywhere;
 }

@@ -26,8 +26,19 @@ const platform = globalThis as { SpeechRecognition?: Service; webkitSpeechRecogn
 const Recognizer = platform.SpeechRecognition ?? platform.webkitSpeechRecognition
 const lang = { ko: 'ko-KR', en: 'en-US', ja: 'ja-JP', 'zh-CN': 'zh-CN', 'zh-TW': 'zh-TW' }[locale]
 
-export function Dictation(props: { append: (value: string) => void; notice: (value: string) => void }) {
-  const [phase, set] = useState<'idle' | 'starting' | 'listening' | 'stopping'>('idle')
+export type VoicePhase = 'idle' | 'starting' | 'listening' | 'stopping'
+export function Dictation(props: {
+  append: (value: string) => void
+  notice: (value: string) => void
+  onPhase: (phase: VoicePhase) => void
+  button: React.RefObject<HTMLButtonElement | null>
+}) {
+  const [phase, set] = useState<VoicePhase>('idle')
+  const { onPhase } = props
+  useLayoutEffect(() => {
+    onPhase(phase)
+  }, [phase, onPhase])
+  useLayoutEffect(() => () => onPhase('idle'), [onPhase])
   const pending = useRef<Speech | null>(null)
   const latest = useRef(props)
   useLayoutEffect(() => {
@@ -119,6 +130,7 @@ export function Dictation(props: { append: (value: string) => void; notice: (val
       label={
         phase === 'idle' ? '기기 내 음성 입력' : listening ? '음성 입력 중 · 마치기' : '음성 입력 준비 중'
       }
+      ref={props.button}
       aria-pressed={listening}
       disabled={phase === 'stopping'}
       className="icon dictate"
