@@ -92,10 +92,10 @@ const statusMap: Record<
     tone: 'warn',
     detail: '검증 중 main 브랜치가 변경되어 다음 점검 주기에 최신 커밋으로 다시 확인합니다.',
   },
-  'gitea-unavailable': {
+  'github-unavailable': {
     label: '원격 연결 확인 필요',
     tone: 'err',
-    detail: '개인 Gitea 원격 저장소에 연결하지 못했습니다. 네트워크와 Git 인증을 확인하세요.',
+    detail: 'GitHub 저장소에 연결하지 못했습니다. 네트워크 연결을 확인하세요.',
   },
   'low-space': {
     label: '저장공간 부족',
@@ -406,7 +406,7 @@ function HostUpdateManagementCard({ detailed = false }: { detailed?: boolean }) 
       {detailed && (
         <Row
           title="배포 전 검증과 복구"
-          hint="이 Mac의 로컬 main과 개인 Gitea의 main이 일치하고 타입·단위·SDK·패키지 검증을 통과한 빌드만 적용합니다. 교체 전 앱·호스트·DB 사본을 최대 두 세대까지 보존합니다."
+          hint="이 Mac의 로컬 main과 GitHub의 main이 일치하고 타입·단위·SDK·패키지 검증을 통과한 빌드만 적용합니다. 교체 전 앱·호스트·DB 사본을 최대 두 세대까지 보존합니다."
         >
           <span className="settings-meta-badge">
             <ShieldCheck />

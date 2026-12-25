@@ -74,12 +74,12 @@ Pi가 보고한 세션 ID와 기존 대화 유무를 확인한 뒤 요청을 전
 
 이 Mac 한 대에 설치한 로컬 Pi 호스트용이다. 다른 Mac에 설치된 앱을 배포 서버에서 내려받는 방식이 아니다. Tailscale의 웹 주소와 인증 정책도 바꾸지 않는다.
 
-1. **최초 등록**: 기존 0.5.0 설치에서 앱을 닫고 브라우저·터미널과 작업을 마친다. 미전송 글은 먼저 보관한다. 기존 서버는 배포 잠금을 모르므로 이때만 웹도 사용하지 않는다. 검증을 마친 깨끗한 로컬 `main`에서 개인 Forgejo의 `a7garden/orbit.git`을 단일 `origin`으로 설정하고 `/usr/bin/python3 -B mac/deploy.py enroll`을 실행한다. 최초에는 이 커밋을 직접 빌드해 0.6 호스트와 앱을 설치하고 자동 배포를 등록한다. 기존 웹 탭은 이때 한 번 새로고침한다.
-2. **이후 배포**: 검증한 변경을 `main`에 통합하고 `git checked-push origin main`으로 전송한다. 별도 사용자 LaunchAgent `local.orbit.update`가 로그인 시와 약 2분 간격으로 Git 인증을 써서 원격 `main`을 확인한다. 로그인·네트워크가 필요하다. 다른 기기에서 전송한 커밋은 이 Mac의 로컬 `main`에도 같은 커밋을 통합해야 배포된다. 배포기가 로컬 브랜치를 바꾸거나 미커밋 파일을 빌드하지 않는다. 앱과 호스트가 신뢰하는 소스이므로 두 저장소의 쓰기 권한을 제한한다.
+1. **최초 등록**: 기존 0.5.0 설치에서 앱을 닫고 브라우저·터미널과 작업을 마친다. 미전송 글은 먼저 보관한다. 기존 서버는 배포 잠금을 모르므로 이때만 웹도 사용하지 않는다. 검증을 마친 깨끗한 로컬 `main`에서 GitHub의 `git@github.com:a7garden/orbit.git` 또는 `https://github.com/a7garden/orbit.git`을 단일 `origin`으로 설정하고 `/usr/bin/python3 -B mac/deploy.py enroll`을 실행한다. 최초에는 이 커밋을 직접 빌드해 0.6 호스트와 앱을 설치하고 자동 배포를 등록한다. 기존 웹 탭은 이때 한 번 새로고침한다.
+2. **이후 배포**: 검증한 변경을 `main`에 통합하고 `git checked-push origin main`으로 전송한다. 별도 사용자 LaunchAgent `local.orbit.update`가 로그인 시와 약 2분 간격으로 HTTPS를 통해 공개 GitHub `main`을 확인한다. 기존 등록의 원격을 이전할 때는 GitHub와 로컬 `main`이 일치한 뒤 `/usr/bin/python3 -B mac/deploy.py enroll`을 다시 실행한다. 다른 기기에서 전송한 커밋은 이 Mac의 로컬 `main`에도 같은 커밋을 통합해야 배포된다. 배포기가 로컬 브랜치를 바꾸거나 미커밋 파일을 빌드하지 않는다. 앱과 호스트가 신뢰하는 소스이므로 두 저장소의 쓰기 권한을 제한한다.
 3. **검증**: 현재 설치본을 포함한 fast-forward만 허용한다. 별도 Git 저장소의 해당 커밋을 임시 경로에 풀고 잠금 파일 설치, 타입 검사, 단위·업데이트·SDK 시험, 웹 및 Mac 빌드, 오프라인 설치와 패키지 비교를 거친다. 실계정 Pi 요청은 자동 실행하지 않는다. 새 배포 직전에 양쪽 커밋을 다시 확인한다. 빌드에는 Node, npm, Xcode, 여유 공간 5 GiB 이상이 필요하다.
 4. **적용**: 실행 중인 봇, 연결된 내장 브라우저나 터미널이 있으면 다음 점검으로 미룬다. 전환 중 명령·새 실행·패널 연결을 막고 기존 호스트를 정상 종료한 뒤 DB와 설치본을 보존한다. 웹 파일, 호스트 응답, 앱과 CLI, DB 상태를 확인한 후 잠금을 해제한다. 초안·열린 편집창·설정 화면이 있으면 클라이언트 갱신을 미룬다. 웹은 같은 주소를 다시 읽고 실행 중인 설치 앱은 새 앱을 열고 종료한다. 최소화 상태나 재실행 실패 시 앱을 다시 열면 된다. 배포 때 앱이 닫혀 있으면 다음 실행부터 새 버전이다.
 
-`orbit updates`는 마지막 결과와 설치·대상 SHA를 표시한다. `current`는 동일, `deployed`는 교체 성공, `waiting-for-idle`은 작업 대기, `waiting-for-local-main`은 로컬 통합 대기, `gitea-unavailable`은 원격·권한 확인 필요다. 실패한 빌드는 같은 SHA로 자동 반복하지 않는다. 원인 수정 후 새 커밋을 올리거나 `orbit update`로 다시 확인한다. 이 명령은 비동기다.
+`orbit updates`는 마지막 결과와 설치·대상 SHA를 표시한다. `current`는 동일, `deployed`는 교체 성공, `waiting-for-idle`은 작업 대기, `waiting-for-local-main`은 로컬 통합 대기, `github-unavailable`은 GitHub 연결 확인 필요다. 실패한 빌드는 같은 SHA로 자동 반복하지 않는다. 원인 수정 후 새 커밋을 올리거나 `orbit update`로 다시 확인한다. 이 명령은 비동기다.
 
 - 상태와 최근 빌드 로그는 `~/.local/share/orbit/updates/{status.json,build.log}`에 있다. 로그는 로컬에서만 확인한다. 설치에 성공한 직전 두 세대의 앱·호스트·CLI·SQLite 사본은 `backups/rollout-*/`에 보존한다. Pi 세션 등 전체 홈 백업을 대체하지 않는다.
 - 교체 중 검사 실패 시 직전 세대를 복구한다. 중간에 중단되면 다음 점검에서 원격 조회보다 먼저 `~/.orbit/.deploying`의 단계에 따라 복구한다. 이 파일을 임의로 지우지 않는다. 수동 복구 명령은 `/usr/bin/python3 -B ~/.local/share/orbit/updates/agent.py recover`다. 이미 사용을 재개한 버전을 되돌리려면 기존 이력을 되감지 말고 변경을 되돌리는 새 커밋을 전송한다.

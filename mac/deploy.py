@@ -16,7 +16,6 @@ import subprocess as sp
 import sys
 import tempfile
 import urllib.error
-import urllib.parse
 import urllib.request
 
 LABEL = "local.orbit.update"
@@ -79,20 +78,13 @@ def git(repo, *args, reason="git", output=sp.PIPE, timeout=40):
 
 
 def check_url(url):
-    u = urllib.parse.urlsplit(url)
-    require(u.scheme in ("http", "https") and u.hostname and not u.username and not u.password
-            and not u.query and not u.fragment and u.path == "/a7garden/orbit.git"
-            and not re.search(r"[\s@\\]", url), "invalid-origin")
-    return url
+    # Developers can push over SSH. The updater only needs public HTTPS reads.
+    canonical = "https://github.com/a7garden/orbit.git"
+    require(url in (canonical, "git@github.com:a7garden/orbit.git"), "invalid-origin")
+    return canonical
 
 
-def same_source(previous, url):
-    # Only explicit enrollment can repin the former owner's repository,
-    # and only at the same server, port and protocol.
-    return previous == url or previous == check_url(url).removesuffix("/a7garden/orbit.git") + "/garden/orbit.git"
-
-
-class Gitea:
+class GitHub:
     """The mirror never reads the developer's working tree or updates local branches."""
     def __init__(self, mirror, url, anchor, repo):
         self.repo = repo
@@ -103,7 +95,7 @@ class Gitea:
         if not self.mirror.exists():
             git(self.mirror.parent, "init", "--bare", "--quiet", self.mirror)
         require(git(self.mirror, "ls-remote", "--get-url", self.url) == self.url, "redirected-origin")
-        response = git(self.mirror, "ls-remote", "--refs", self.url, MAIN, reason="gitea-unavailable")
+        response = git(self.mirror, "ls-remote", "--refs", self.url, MAIN, reason="github-unavailable")
         require(response, "waiting-for-main")
         oid, ref = response.split("\t")
         require(ref == MAIN and OID.fullmatch(oid), "invalid-main")
@@ -111,7 +103,7 @@ class Gitea:
 
     def fetch(self, oid, installed):
         # Never execute unreviewed remote code: this Mac's integrated main
-        # and Gitea must agree. Only immutable Git objects go into the build.
+        # and GitHub must agree. Only immutable Git objects go into the build.
         require(git(self.repo, "rev-parse", MAIN) == oid, "waiting-for-local-main")
         # No force, tag following, submodules, checkout hooks or credentials in URLs.
         git(self.mirror, "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", self.url,
@@ -431,7 +423,7 @@ class Rollout:
             require(origin.tip() == revision and git(origin.repo, "rev-parse", MAIN) == revision, "main-moved")
             return self.apply(revision)
         except Blocked as exc:
-            if str(exc) not in {"main-moved", "gitea-unavailable", "waiting-for-main", "low-space"}:
+            if str(exc) not in {"main-moved", "github-unavailable", "waiting-for-main", "low-space"}:
                 write(rejected, {"revision": revision, "reason": str(exc)})
             raise
 
@@ -443,16 +435,15 @@ def enroll(job, repo):
     require(git(repo, "symbolic-ref", "HEAD") == MAIN and
             not git(repo, "status", "--porcelain"), "clean-main-required")
     url = check_url(git(repo, "remote", "get-url", "--all", "origin"))
-    require(git(repo, "remote", "get-url", "--push", "--all", "origin") == url, "origin-mismatch")
+    require(check_url(git(repo, "remote", "get-url", "--push", "--all", "origin")) == url, "origin-mismatch")
     revision = job.target = git(repo, "rev-parse", MAIN)
     require(OID.fullmatch(revision), "invalid-main")
     current = job.release().get("revision")
     settings = job.work / "source.json"
-    if settings.exists():
-        require(same_source(read(settings)["origin"], url), "origin-mismatch")
-        if read(settings)["origin"] != url:
-            require(git(repo, "ls-remote", "--refs", url, MAIN) == revision + "\t" + MAIN,
-                    "main-moved")
+    if not settings.exists() or read(settings)["origin"] != url:
+        require(git(repo, "ls-remote", "--get-url", url) == url, "redirected-origin")
+        require(git(repo, "ls-remote", "--refs", url, MAIN) == revision + "\t" + MAIN,
+                "main-moved")
     if not current:
         require(read(job.host / "package.json")["version"] == "0.5.0", "unsupported-bootstrap")
         if not job.candidate(revision):
@@ -509,7 +500,7 @@ def main():
                 else:
                     job.recover()
                     cfg = read(job.work / "source.json")
-                    origin = Gitea(job.work / "main.git", check_url(cfg["origin"]), cfg["anchor"],
+                    origin = GitHub(job.work / "main.git", check_url(cfg["origin"]), cfg["anchor"],
                                    Path(cfg["repo"]))
                     job.report(job.sync(origin))
             except Exception as exc:
