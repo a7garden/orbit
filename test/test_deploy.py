@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from mac.deploy import Blocked, Rollout, Gitea, check_url, same_source, write, git
+from mac.deploy import Blocked, Rollout, GitHub, check_url, write, git
 
 
 class Fixture(Rollout):
@@ -154,7 +154,7 @@ class RolloutTests(unittest.TestCase):
             return git(src, "rev-parse", "HEAD")
         base = commit("initial")
         changed = commit("next")
-        remote = Gitea(root / "isolated.git", str(src), base, src)
+        remote = GitHub(root / "isolated.git", str(src), base, src)
         self.assertEqual(remote.tip(), changed)
         remote.fetch(changed, base)
         with self.assertRaisesRegex(Blocked, "waiting-for-local"):
@@ -163,14 +163,12 @@ class RolloutTests(unittest.TestCase):
             remote.fetch(changed, "f" * 40)
 
     def test_urls(self):
-        url = "https://example.invalid/a7garden/orbit.git"
+        url = "https://github.com/a7garden/orbit.git"
         self.assertEqual(check_url(url), url)
-        self.assertTrue(same_source("https://example.invalid/garden/orbit.git", url))
-        self.assertFalse(same_source("https://elsewhere.invalid/garden/orbit.git", url))
-        self.assertFalse(same_source("http://example.invalid/garden/orbit.git", url))
-        for invalid in ["file:///a7garden/orbit.git", "https://example.invalid/other/orbit.git",
-                        "https://example.invalid/garden/orbit.git",
-                        "https://user@example.invalid/a7garden/orbit.git",
-                        "https://example.invalid/a7garden/orbit.git?x=1"]:
+        self.assertEqual(check_url("git@github.com:a7garden/orbit.git"), url)
+        for invalid in ["file:///a7garden/orbit.git", "https://example.invalid/a7garden/orbit.git",
+                        "https://github.com/other/orbit.git", "http://github.com/a7garden/orbit.git",
+                        "https://user@github.com/a7garden/orbit.git", url + "?x=1",
+                        url + "\n" + url, "git@example.invalid:a7garden/orbit.git"]:
             with self.assertRaisesRegex(Blocked, "invalid-origin"):
                 check_url(invalid)
