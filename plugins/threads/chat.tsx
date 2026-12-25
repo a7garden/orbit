@@ -678,6 +678,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
                                 ? undefined
                                 : {
                                     run: r,
+                                    details: device.tools,
                                     onStatus: (status) => setProgress({ id: r.id, status }),
                                   }
                             }

@@ -1,13 +1,16 @@
-import { interpolate } from './locale.ts'
+import { taskBlocks, withoutTasks, taskProgress } from '../shared/tasks.ts'
+import { TaskDock } from './task-dock.tsx'
+import { ToolProgress } from './tool-progress.tsx'
+export { ToolProgress } from './tool-progress.tsx'
 import { WebLink } from './links.tsx'
 import { watchProgress } from './progress.ts'
 import { Interactive } from './intelligence.tsx'
 import { parseWidget } from '../shared/intelligence.ts'
-import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, memo, useMemo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Token, Tokens } from 'marked'
 import { parseDraft, type Draft } from './markdown-stream.ts'
-import { Check, ChevronRight, Copy } from 'lucide-react'
-import type { Progress, Run, ToolActivity, ToolSummary } from '../shared/model.ts'
+import { Check, Copy } from 'lucide-react'
+import type { Progress, Run, ToolSummary } from '../shared/model.ts'
 import { Icon } from './ui.tsx'
 
 export function CopyText({ text, label = '복사' }: { text: string; label?: string }) {
@@ -168,100 +171,10 @@ const Markdown = memo(function Markdown({
     : text
 })
 
-export function ToolProgress({
-  live,
-  saved,
-  recovering,
-}: {
-  live?: ReplyStatus
-  saved?: ToolSummary
-  recovering?: boolean
-}) {
-  const activity = saved ?? live
-  const calls = activity?.calls
-  const tests = calls?.filter((c) => c.testRunner)
-  const label = recovering
-    ? '답변 다시 연결 중…'
-    : live?.tool
-      ? '도구 호출 중'
-      : live?.writing
-        ? '답변 작성 중'
-        : '생각하는 중'
-  const status = (
-    <>
-      {!saved && (
-        <>
-          <span className="pulse" />
-          <span className="working-label" role="status">
-            {label}
-          </span>
-          {!recovering && live?.tool && (
-            <code className="tool-chip" title={live.tool}>
-              {live.tool}
-            </code>
-          )}
-        </>
-      )}
-      {tests && tests.length > 0 && (
-        <span className="working-meta">
-          {interpolate('테스트 명령 {ok}/{total} 성공', {
-            ok: String(tests.filter((c) => c.state === 'ended').length),
-            total: String(tests.length),
-          })}
-        </span>
-      )}
-      {activity?.actions ? <span className="working-meta">도구 {activity.actions}회</span> : null}
-      {activity?.errors ? <span className="tool-error">오류 {activity.errors}건</span> : null}
-      {activity?.interrupted ? <span>중단 {activity.interrupted}건</span> : null}
-    </>
-  )
-  if (!calls?.length || !activity) return <div className="working">{status}</div>
-  const groups: (ToolActivity & { count: number })[] = []
-  for (const call of calls) {
-    const last = groups.at(-1)
-    if (
-      last &&
-      !call.testRunner &&
-      !last.testRunner &&
-      last.name === call.name &&
-      last.state === call.state &&
-      last.sequence + last.count === call.sequence
-    )
-      last.count++
-    else groups.push({ ...call, count: 1 })
-  }
-  const labels = {
-    active: recovering ? '확인 중' : '호출 중',
-    ended: '종료',
-    error: '오류',
-    interrupted: '중단',
-  }
-  return (
-    <details className="tool-progress">
-      <summary className="working">
-        {status}
-        <ChevronRight size={13} aria-hidden="true" />
-      </summary>
-      <ol aria-label="도구 호출 내역">
-        {activity.actions > calls.length && <li>종료된 호출 {activity.actions - calls.length}회 생략</li>}
-        {groups.map((call) => (
-          <li key={call.sequence} data-state={call.state}>
-            <span>{call.sequence}</span>
-            <code className="tool-chip" title={call.name}>
-              {call.testRunner || call.name}
-            </code>
-            {call.count > 1 && <span>×{call.count}</span>}
-            <span>{labels[call.state]}</span>
-          </li>
-        ))}
-      </ol>
-    </details>
-  )
-}
-
 export type ReplyStatus = Omit<Progress, 'text'> & { writing: boolean; recovering: boolean }
 export type PendingReply = {
   run: Run
+  details: boolean
   onStatus: (status: ReplyStatus) => void
 }
 
@@ -332,11 +245,12 @@ export const Reply = memo(function Reply({
       stop()
     }
   }, [run?.id, run?.phase])
-  const shown = !pending
-    ? text
-    : live?.tasks?.length
-      ? live.text.replace(/^\s*\[작업 목록\]\s*\n(?:[-*] \[[ xX>!-]\] [^\n]+(?:\n|$))+/u, '')
-      : (live?.text ?? '')
+  const source = pending ? (live?.text ?? '') : text
+  const streaming = !!pending
+  const blocks = useMemo(() => taskBlocks(source, streaming), [source, streaming])
+  const shown = streaming ? withoutTasks(source, blocks) : source
+  const plan = blocks.at(-1)
+  const planOnly = !pending && !!plan && !withoutTasks(source, blocks)
   // Only publish changes in activity. Streaming answer tokens stay in this
   // component; they must not rerender the composer and the entire transcript.
   const prior = useRef('')
@@ -352,8 +266,32 @@ export const Reply = memo(function Reply({
   }, [live, recovering, !!shown])
   return (
     <div className={pending ? 'answer streaming' : 'answer'}>
-      <Markdown text={shown} streaming={!!pending} interactive={!pending && interactive} />
-      {!pending && activity && <ToolProgress saved={activity} />}
+      {!pending && plan ? (
+        <>
+          {blocks.map((block, i) => {
+            const before = source.slice(blocks[i - 1]?.end ?? 0, block.start)
+            return (
+              <Fragment key={block.start}>
+                {before.trim() && <Markdown text={before} streaming={false} interactive={interactive} />}
+                <details className="answer-plan" open={planOnly}>
+                  <summary>
+                    작업 목록 <span>{taskProgress(block.tasks)}</span>
+                  </summary>
+                  <TaskDock tasks={block.tasks} />
+                </details>
+              </Fragment>
+            )
+          })}
+          <Markdown text={source.slice(plan.end)} streaming={false} interactive={interactive} />
+        </>
+      ) : (
+        <Markdown text={shown} streaming={!!pending} interactive={!pending && interactive} />
+      )}
+      {pending?.details && live ? (
+        <ToolProgress live={live} recovering={recovering} />
+      ) : (
+        !pending && activity && <ToolProgress saved={activity} />
+      )}
       {!pending && (
         <div className="answer-buttons">
           <CopyText text={text} label="답변 복사" />

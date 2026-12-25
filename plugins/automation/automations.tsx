@@ -13,7 +13,7 @@ export function Automations() {
   )
   const activeCount = automations.filter((a) => !a.paused).length
   return (
-    <article className="page">
+    <article className="page activity-page">
       <header className="heading">
         <div className="line">
           <h1>자동화</h1>

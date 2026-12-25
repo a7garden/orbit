@@ -14,10 +14,30 @@ function Elapsed({ created }: { created: number }) {
   }, [])
   const seconds = Math.max(0, Math.floor((now - created) / 1000))
   return (
-    <time title="실행 시간">
-      {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
-    </time>
+    <time title="실행 시간">{Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')}</time>
   )
+}
+
+function currentAction(name: string) {
+  switch (name.toLowerCase()) {
+    case 'read':
+      return '파일 읽는 중'
+    case 'edit':
+    case 'write':
+    case 'apply_patch':
+      return '파일 수정 중'
+    case 'grep':
+    case 'find':
+    case 'ls':
+    case 'search':
+      return '파일 검색 중'
+    case 'bash':
+    case 'shell':
+    case 'terminal':
+      return '명령 실행 중'
+    default:
+      return '도구 호출 중'
+  }
 }
 
 export function useRunFace(
@@ -44,7 +64,7 @@ export function useRunFace(
     : reconnect
       ? '답변 다시 연결 중…'
       : running && tools && live?.tool
-        ? '도구 호출 중'
+        ? currentAction(live.tool)
         : running && live?.writing
           ? '답변 작성 중'
           : phaseLabels[run.phase]
@@ -61,12 +81,7 @@ export function useRunFace(
             ? CheckCircle2
             : Clock3,
     spinning: running && !reconnect,
-    meta: running ? (
-      <>
-        {tools && !reconnect && live?.tool && <code className="truncate">{live.tool}</code>}
-        <Elapsed key={run.id} created={run.started ?? run.created} />
-      </>
-    ) : undefined,
+    meta: running ? <Elapsed key={run.id} created={run.started ?? run.created} /> : undefined,
     detail: (
       <div className="capsule-run">
         <p className="copy">{run.title || run.prompt}</p>

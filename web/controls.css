@@ -107,6 +107,18 @@
   --glass: color-mix(in srgb, var(--surface) 88%, transparent);
   --focus-bg: color-mix(in srgb, var(--focus) 13%, transparent);
 }
+:root {
+  --floating-bg: var(--card);
+  --floating-shadow: 0 1px 3px rgb(0 0 0 / 7%), 0 10px 32px -8px rgb(0 0 0 / 17%);
+}
+:root[data-theme='dark'] {
+  --floating-shadow: 0 1px 4px rgb(0 0 0 / 22%), 0 12px 32px -8px rgb(0 0 0 / 44%);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --floating-bg: color-mix(in srgb, var(--card) 96%, transparent);
+  }
+}
 #orbit-hint:popover-open {
   position: fixed;
   inset: auto;
@@ -117,7 +129,7 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
   max-width: min(340px, calc(100vw - 16px));
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-sm);
   border-radius: 7px;
   padding: 5px 9px;
   border: 0;
@@ -151,10 +163,11 @@
   top: calc(clamp(10px, var(--point), 100% - 10px) - 4px);
 }
 #orbit-hint.hover-card {
+  box-shadow: var(--floating-shadow);
   background: var(--card);
   color: var(--ink);
   padding: 12px;
-  width: 316px;
+  width: min(292px, calc(100vw - 24px));
   border: 1px solid var(--edge);
   border-radius: 11px;
 }
@@ -202,7 +215,7 @@
   background: var(--card);
   border: 1px solid var(--edge);
   border-radius: 10px;
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--floating-shadow);
   color: var(--ink);
   width: min(204px, calc(100vw - 10px));
   max-height: calc(100dvh - 10px);
@@ -404,7 +417,7 @@ dialog[data-closing]::backdrop {
   border: 1px solid var(--edge);
   border-radius: 12px;
   padding: 12px 15px;
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--floating-shadow);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   transform-origin: bottom left;
@@ -489,15 +502,25 @@ dialog[data-closing]::backdrop {
   padding: 2px 0;
   overflow-wrap: anywhere;
 }
-.task-dock li:last-child {
-  padding-bottom: 8px;
+.task-dock li[data-status='running'] svg {
+  color: var(--focus);
+}
+.task-dock li[data-status='done'] svg {
+  color: var(--ok);
+}
+.task-dock li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.task-dock li + li {
+  margin-top: 4px;
 }
 .task-dock li svg {
   flex: none;
   align-self: flex-start;
   margin-top: 2px;
 }
-.task-dock li:is([data-status='done'], [data-status='skipped']) span {
+.task-dock li[data-status='skipped'] span {
   text-decoration: line-through;
 }
 .task-dock li[data-status='running'] {

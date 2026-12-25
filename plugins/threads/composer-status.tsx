@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import type { Run, Thread } from '../../shared/model.ts'
 import type { PendingQuestion } from '../../shared/interaction.ts'
-import type { Task } from '../../shared/tasks.ts'
+import { taskProgress, type Task } from '../../shared/tasks.ts'
 import type { ReplyStatus } from '../../web/reply.tsx'
 import { Review, Time, useOrbit } from '../../web/ui.tsx'
 import { RunImages } from '../../web/message-images.tsx'
@@ -250,8 +250,8 @@ export function ComposerStatus({
       detail: children,
     }
   }
-  if (tools && tasks.length && latest) {
-    const progress = tasks.filter((t) => t.status === 'done').length + '/' + tasks.length
+  if (tools && tasks.length && latest && (latest.phase !== 'done' || run)) {
+    const progress = taskProgress(tasks)
     faces.tasks = {
       icon: ListChecks,
       label: '작업 목록',

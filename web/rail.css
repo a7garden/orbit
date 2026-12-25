@@ -699,8 +699,18 @@ aside.navigation-shell.is-resizing {
   color: var(--ink);
 }
 .activity-bar button.icon:is([aria-pressed='true'], [aria-current='page']) {
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  background: var(--on);
   color: var(--ink);
+}
+.activity-bar button.icon[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  width: 3px;
+  height: 16px;
+  left: -5px;
+  top: calc(50% - 8px);
+  background: var(--focus);
+  border-radius: 2px;
 }
 .activity-dot {
   position: absolute;

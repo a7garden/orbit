@@ -666,6 +666,41 @@ main {
 .run-item:focus-within .quick-read {
   opacity: 1;
 }
+.activity-page {
+  width: min(100%, 996px);
+  padding: clamp(24px, 5cqi, 52px) clamp(18px, 5cqi, 60px) 72px;
+}
+.activity-page .heading {
+  gap: 12px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+.activity-page .filter-pills button {
+  background: transparent;
+  border-color: transparent;
+  border-radius: 7px;
+  padding-inline: 9px;
+}
+.activity-page .filter-pills button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+.activity-page .filter-pills button[aria-pressed='true'] {
+  background: var(--focus-bg);
+  color: var(--ink);
+}
+.activity-page .filter-pills button[aria-pressed='true'] span {
+  color: var(--focus);
+  opacity: 1;
+}
+.activity-page .schedule-header {
+  color: var(--muted);
+  background: var(--surface);
+  border: 0;
+  border-radius: 7px;
+  padding: 8px 10px;
+  margin-inline: -10px;
+}
 .filter-bar {
   display: flex;
   align-items: center;

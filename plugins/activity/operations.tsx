@@ -14,6 +14,7 @@ import {
 import { active, pending, phaseLabels, formatKST, type Run } from '../../shared/model.ts'
 import { botLabel, botRole } from '../../web/builtin-labels.ts'
 import { transcriptExcerpt } from '../../shared/transcript.ts'
+import { taskPreview } from '../../shared/tasks.ts'
 import { Reply } from '../../web/reply.tsx'
 import { OfferCard } from '../bots/team.tsx'
 import { Directions } from '../threads/steering.tsx'
@@ -102,7 +103,9 @@ function RunRow({ run, quickRead, excerpt }: { run: Run; quickRead?: boolean; ex
         <span className="row-text">
           <b>{run.title ?? run.prompt}</b>
           <small>
-            {owner.name} · {excerpt || run.result || run.prompt}
+            {owner.name}
+            {(excerpt || run.result) && ' · '}
+            {excerpt || (run.result && taskPreview(run.result))}
           </small>
         </span>
         <Phase run={run} />
@@ -189,9 +192,9 @@ export function Operations({ history = false }: { history?: boolean }) {
       return [{ run: r, excerpt }]
     })
     return (
-      <article className="page">
+      <article className="page activity-page">
         <header className="heading">
-          <h1>받은함</h1>
+          <h1>작업 기록</h1>
           {viewSwitch}
         </header>
         <div className="filter-bar">
@@ -271,7 +274,7 @@ export function Operations({ history = false }: { history?: boolean }) {
     }
   }
   return (
-    <article className="page">
+    <article className="page activity-page">
       <header className="heading">
         <h1>받은함</h1>
         <div className="actions">

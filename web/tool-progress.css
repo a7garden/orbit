@@ -1,0 +1,134 @@
+.tool-progress {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.answer > .tool-progress {
+  margin: 0 0 9px;
+}
+.tool-line {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 26px;
+  border-radius: 6px;
+}
+.tool-line > svg {
+  flex: none;
+}
+.tool-line::-webkit-details-marker {
+  display: none;
+}
+summary.tool-line {
+  cursor: pointer;
+}
+summary.tool-line:is(:hover, :focus-visible),
+.tool-progress[open] .tool-line {
+  color: var(--ink);
+}
+.tool-progress[open] .tool-chevron {
+  transform: rotate(90deg);
+}
+.tool-progress .tool-current {
+  max-width: min(32ch, 60%);
+  color: var(--ink);
+  font-weight: 500;
+}
+.tool-progress .tool-chevron {
+  color: var(--muted);
+  margin-right: -3px;
+}
+.tool-progress .tool-error,
+.tool-progress li[data-state='error'] {
+  color: var(--red);
+}
+.tool-progress li[data-state='active'] {
+  color: var(--ink);
+}
+.tool-progress li[data-state='active'] svg {
+  color: var(--focus);
+}
+.tool-progress li[data-state='interrupted'] svg {
+  color: var(--warn);
+}
+.tool-progress ol {
+  border-left: 1px solid var(--edge);
+  margin: 5px 0 8px 6px;
+  padding: 0 6px 0 14px;
+  list-style: none;
+  max-width: min(calc(100% - 6px), 440px);
+  max-height: min(30dvh, 260px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.tool-progress ol li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 27px;
+  margin: 0;
+}
+.tool-progress li svg,
+.tool-progress .tool-state {
+  flex: none;
+}
+.tool-progress .tool-state {
+  margin-left: auto;
+  font-size: 12px;
+}
+.tool-progress li .tool-chip {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  background: none;
+  padding: 0;
+  color: inherit;
+  white-space: nowrap;
+  font-family: inherit;
+  font-size: inherit;
+}
+.answer-plan {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.answer-plan summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--muted);
+}
+.answer-plan summary span {
+  font-variant-numeric: tabular-nums;
+  margin-left: 4px;
+}
+.answer-plan .task-dock {
+  list-style: none;
+  padding: 4px 0 0 15px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.less-motion) .tool-chevron {
+    transition: transform 140ms ease;
+  }
+  :root:not(.less-motion) .tool-progress[open] ol {
+    animation: orbit-enter 150ms ease-out;
+  }
+  :root:not(.less-motion) .tool-current {
+    background: linear-gradient(105deg, var(--muted) 34%, var(--ink) 50%, var(--muted) 66%) 100% 0 / 260% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: tool-sheen 2.5s linear infinite;
+  }
+}
+@keyframes tool-sheen {
+  to {
+    background-position: -60% 0;
+  }
+}
+@media (forced-colors: active) {
+  .tool-current {
+    color: CanvasText !important;
+  }
+}

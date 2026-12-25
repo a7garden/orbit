@@ -286,7 +286,6 @@
 .file-entry,
 .dock-header,
 .dock-header-actions,
-.working,
 .codeblock > div,
 .copy-action {
   display: flex;
@@ -551,8 +550,10 @@ aside.dock-shell.is-resizing {
   stroke-width: 1.75;
 }
 .dock-tab.active {
-  background: color-mix(in srgb, var(--ink) 9%, var(--bg));
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--card);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    var(--shadow-xs);
   color: var(--ink);
   font-weight: 600;
 }
@@ -1369,92 +1370,6 @@ aside.dock-shell.is-resizing {
 }
 .answer th {
   background: var(--rail);
-}
-.streaming .working,
-.tool-progress .working {
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-  white-space: nowrap;
-  gap: 8px;
-  height: 28px;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 20px;
-}
-.working .pulse {
-  flex: none;
-  width: 13px;
-  height: 13px;
-  border: 1.5px solid var(--edge);
-  border-top-color: currentColor;
-  border-radius: 50%;
-  background: none;
-  animation: spin 1s linear infinite;
-}
-.working-label,
-.working-meta,
-.working time {
-  flex: none;
-}
-.working time {
-  font-variant-numeric: tabular-nums;
-}
-.tool-progress .working {
-  height: auto;
-  min-height: 28px;
-  flex-wrap: wrap;
-}
-.tool-progress summary {
-  cursor: pointer;
-  width: fit-content;
-  max-width: 100%;
-  list-style: none;
-}
-.tool-progress summary::-webkit-details-marker {
-  display: none;
-}
-.tool-progress summary:hover,
-.tool-progress li[data-state='active'] {
-  color: var(--ink);
-}
-.tool-progress[open] summary svg {
-  transform: rotate(90deg);
-}
-.tool-progress ol {
-  list-style: none;
-  padding: 0 0 0 14px;
-  border-left: 1px solid var(--edge);
-  margin: 2px 0 6px 6px;
-  color: var(--muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.tool-progress li {
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
-  margin: 0;
-  line-height: 1.9;
-  white-space: nowrap;
-}
-.tool-progress .tool-error,
-.tool-progress li[data-state='error'] {
-  color: var(--red);
-}
-.working .tool-chip,
-.tool-progress li .tool-chip {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--ink);
-  font-size: 12px;
-  background: none;
-  padding: 0;
-}
-@media (prefers-reduced-motion: reduce) {
-  .working .pulse {
-    animation: none;
-  }
 }
 
 @media (max-width: 800px) {

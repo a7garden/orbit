@@ -67,7 +67,7 @@ export function Capsule({ faces, decision, target, focus, passive }: Props) {
         e.key !== 'Escape' ||
         e.defaultPrevented ||
         e.isComposing ||
-        document.querySelector('dialog[open],:popover-open')
+        document.querySelector('dialog[open],:popover-open:not(#orbit-hint)')
       )
         return
       const inside = node?.contains(document.activeElement)
@@ -108,8 +108,13 @@ export function Capsule({ faces, decision, target, focus, passive }: Props) {
   }, [page])
   useLayoutEffect(() => {
     const node = root.current
+    // A second change can arrive mid-transition (e.g. question during a tool
+    // call). Start at the painted size instead of snapping to the old target.
+    const from =
+      node && motion.current?.playState === 'running'
+        ? { width: node.offsetWidth, height: node.offsetHeight }
+        : size.current
     motion.current?.cancel()
-    const from = size.current
     if (!node) {
       size.current = undefined
       return
@@ -124,7 +129,10 @@ export function Capsule({ faces, decision, target, focus, passive }: Props) {
     )
       return
     const box = ({ width, height }: typeof to) => ({ width: width + 'px', height: height + 'px' })
-    motion.current = node.animate([box(from), box(to)], { duration: 190, easing: 'cubic-bezier(.2,.8,.2,1)' })
+    motion.current = node.animate([box(from), box(to)], {
+      duration: to.height > from.height ? 220 : 170,
+      easing: 'cubic-bezier(.2,.8,.2,1)',
+    })
   }, [page, key, face?.label, slots.join(',')])
 
   if (!face) return null

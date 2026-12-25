@@ -13,7 +13,7 @@ export function UsagePage() {
   const format = (n: number) =>
     n.toLocaleString('ko-KR', d.shortTokens ? { notation: 'compact', maximumFractionDigits: 1 } : {})
   return (
-    <article className="page preferences usage-page">
+    <article className="page preferences usage-page activity-page">
       <header className="heading">
         <div>
           <h1>사용량</h1>
@@ -95,7 +95,11 @@ export function UsagePage() {
           ]}
           change={(v) => configure({ quotaMode: v as Device['quotaMode'] })}
         />
-        <Check field="shortTokens" title="토큰 수를 짧게 표시" hint="예: 124,500 대신 12.5만 형태로 요약합니다." />
+        <Check
+          field="shortTokens"
+          title="토큰 수를 짧게 표시"
+          hint="예: 124,500 대신 12.5만 형태로 요약합니다."
+        />
       </Group>
 
       <Group title="계정 한도">

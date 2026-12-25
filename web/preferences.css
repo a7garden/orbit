@@ -53,21 +53,7 @@ dialog.utility-layer > .error {
   z-index: 4;
   background: var(--bg);
 }
-dialog.activity-shell {
-  height: min(740px, 88dvh);
-  overflow: auto;
-}
-dialog.activity-shell > .icon {
-  position: sticky;
-  top: 10px;
-  float: right;
-  margin: 10px 12px 0 0;
-  z-index: 4;
-  background: var(--bg);
-}
-dialog.activity-shell .page {
-  padding: 42px clamp(18px, 5cqw, 58px) 60px;
-}
+
 dialog.settings-shell {
   height: min(760px, 90dvh);
   max-height: none;

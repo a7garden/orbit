@@ -204,42 +204,16 @@ function Sidebar({
   )
 }
 
+// Activity views use the same page and data window as the inbox.
+// Only preferences float over a live workspace and return to its exact URL.
 function isUtility(page: Page) {
-  return page === 'settings' || railPage(page)
+  return page === 'settings'
 }
 
-function UtilityLayer({ active }: { active: ReturnType<typeof route> }) {
+function SettingsLayer({ active }: { active: ReturnType<typeof route> }) {
   const orbit = useOrbit()
   const ref = useRef<HTMLDialogElement>(null)
   const pressed = useRef(false)
-  const settings = active.page === 'settings'
-  const globalFeed = !!orbit.historyThread && (active.page === 'history' || active.page === 'automation')
-  const [feed, setFeed] = useState<View>()
-  const [failed, fail] = useState(false)
-  const [count, more] = useState(100)
-  const [attempt, retry] = useState(0)
-
-  // Keep the workspace's paginated transcript mounted. Only activity views
-  // launched above a thread need a separate, unfiltered run window.
-  useEffect(() => {
-    if (!globalFeed) return
-    const controller = new AbortController()
-    const signal = controller.signal
-    void fetch('/api/state?limit=' + count, { signal, headers: { 'X-Orbit-Client': '1' } })
-      .then(async (response) => {
-        if (!response.ok) throw Error()
-        const data: View = await response.json()
-        if (!signal.aborted) {
-          setFeed(data)
-          fail(false)
-        }
-      })
-      .catch(() => {
-        if (!signal.aborted) fail(true)
-      })
-    return () => controller.abort()
-  }, [globalFeed, orbit.state, count, attempt])
-
   useLayoutEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
@@ -249,22 +223,10 @@ function UtilityLayer({ active }: { active: ReturnType<typeof route> }) {
     if (!orbit.busy && !orbit.sheet) orbit.closeSettings?.()
   }
   return (
-    <Context.Provider
-      value={{
-        ...orbit,
-        ...active,
-        ...(globalFeed && feed
-          ? {
-              state: { ...orbit.state, runs: feed.runs, earlier: feed.earlier },
-              historyThread: undefined,
-              earlier: () => more((n) => n + 100),
-            }
-          : {}),
-      }}
-    >
+    <Context.Provider value={{ ...orbit, ...active }}>
       <dialog
         ref={ref}
-        className={'utility-layer ' + (settings ? 'settings-shell' : 'activity-shell')}
+        className="utility-layer settings-shell"
         aria-label={labels[active.page]}
         onCancel={(e) => {
           e.preventDefault()
@@ -279,34 +241,8 @@ function UtilityLayer({ active }: { active: ReturnType<typeof route> }) {
           if (backdrop && outside(e)) close()
         }}
       >
-        {!settings && (
-          <Icon label={labels[active.page] + ' 닫기'} onClick={close}>
-            <X />
-          </Icon>
-        )}
         {!orbit.sheet && <ErrorNote />}
-        {globalFeed && failed && (
-          <div role="alert" className="error">
-            기록을 불러오지 못했습니다.
-            <button
-              onClick={() => {
-                fail(false)
-                retry((n) => n + 1)
-              }}
-            >
-              다시 시도
-            </button>
-          </div>
-        )}
-        {globalFeed && !feed ? (
-          !failed && (
-            <div role="status" className="empty">
-              기록을 불러오는 중…
-            </div>
-          )
-        ) : (
-          <Body />
-        )}
+        <Body />
       </dialog>
       {orbit.sheet && <Forms sheet={orbit.sheet} key={orbit.sheet.kind} />}
     </Context.Provider>
@@ -351,8 +287,15 @@ function App() {
   const [collapsedLeftWidth, setCollapsedLeftWidth] = useState(mac ? 158 : 104)
   const [threadFocus, focusThreads] = useState(location.hash === '#threads' ? 1 : 0)
 
+  const lastWorkspace = useRef('#inbox')
+  useLayoutEffect(() => {
+    if (!utility && !railPage(page) && page !== 'setup' && page !== 'inbox')
+      lastWorkspace.current = location.hash
+  }, [utility, page, current, focus, tool])
   function selectList(next: ListMode) {
-    if (next === mode) {
+    if (railPage(page)) {
+      location.hash = next === 'activity' ? '#inbox' : lastWorkspace.current
+    } else if (next === mode) {
       toggleSidebar()
       return
     }
@@ -403,7 +346,7 @@ function App() {
   const refresh = useCallback(async () => {
     const latest = ++sequence.current
     try {
-      // A utility layer must not replace the active thread's history with the global feed.
+      // Preferences don't replace the active thread's history with the global feed.
       const target = route()
       const { page, current, focus } = isUtility(target.page) ? workspace.current : target
       const query = new URLSearchParams({ limit: String(limit.current) })
@@ -845,15 +788,23 @@ function App() {
                 toggleSidebar={() => toggleSidebar()}
                 connected={connected}
                 onRefresh={refresh}
-                windowLabel={page === 'history' ? labels[page] : workPage?.name || current || labels[page]}
+                windowLabel={railPage(page) ? labels[page] : workPage?.name || current || labels[page]}
               >
-                {project ? <ProjectWorkspace /> : <Body />}
+                {project ? (
+                  <ProjectWorkspace />
+                ) : railPage(page) && state.historyThread ? (
+                  <div role="status" className="empty">
+                    {connected ? '기록을 불러오는 중…' : '기록을 불러오지 못했습니다.'}
+                  </div>
+                ) : (
+                  <Body />
+                )}
               </Workbench>
             </WorkspaceProvider>
             {!utility && sheet && <Forms sheet={sheet} key={sheet.kind} />}
           </div>
         )}
-        {utility && <UtilityLayer key={active.page} active={active} />}
+        {utility && <SettingsLayer active={active} />}
       </UpdateManager>
     </Context.Provider>
   )
