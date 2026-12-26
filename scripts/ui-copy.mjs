@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const support = new Set([
   'web/preferences.ts',
+  'web/mobile/sample.ts',
   'web/resource.ts',
   'web/confirm.ts',
   'plugins/preferences/search.ts',

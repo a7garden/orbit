@@ -2,6 +2,15 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowRight, ChevronLeft, Laptop, ScanLine, ShieldCheck, LoaderCircle } from 'lucide-react'
 import { native, type Connection } from './bridge.ts'
 
+import { sampleConnection } from './sample.ts'
+export function PrivacyLink() {
+  return (
+    <a className="mobile-privacy" href="https://github.com/a7garden/orbit/blob/main/docs/mobile-privacy.md">
+      개인정보 처리방침
+    </a>
+  )
+}
+
 export function problem(error: unknown) {
   switch (error instanceof Error ? error.message : '') {
     case 'camera':
@@ -159,6 +168,12 @@ export function Pair({ connected }: { connected: (connection: Connection) => voi
               <button className="plain full" type="button" disabled={busy} onClick={() => change('manual')}>
                 주소와 코드 직접 입력
               </button>
+              <div className="pair-extras">
+                <button type="button" disabled={busy} onClick={() => connected(sampleConnection())}>
+                  연결 없이 둘러보기
+                </button>
+                <PrivacyLink />
+              </div>
             </>
           ) : (
             <>

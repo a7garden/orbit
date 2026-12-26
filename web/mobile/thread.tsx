@@ -27,7 +27,7 @@ import { Markdown, Reply, ToolProgress } from '../reply.tsx'
 import { VisualContext } from '../visual-host.tsx'
 import { visualPng } from '../visual-image.ts'
 import { TaskDock } from '../task-dock.tsx'
-import { native, type Snapshot, type Connection, type Thread, type Turn } from './bridge.ts'
+import { native, mobileAction, type Snapshot, type Connection, type Thread, type Turn } from './bridge.ts'
 import { problem } from './connection.tsx'
 import { Sheet, shortTime } from './ui.tsx'
 import { Chats } from './home.tsx'
@@ -284,17 +284,13 @@ export function Chat({
     const sent = draft
     save({ ...sent, sending: true })
     try {
-      await native(
-        'action',
-        {
-          type: 'message.send',
-          thread: t.id,
-          prompt: sent.text.trim(),
-          request: sent.request,
-          ...(targets ? { recipients: targets.bots.map((b) => b.id), roomRevision: t.roomRevision } : {}),
-        },
-        host.id,
-      )
+      await mobileAction(host, {
+        type: 'message.send',
+        thread: t.id,
+        prompt: sent.text.trim(),
+        request: sent.request,
+        ...(targets ? { recipients: targets.bots.map((b) => b.id), roomRevision: t.roomRevision } : {}),
+      })
       save(undefined, sent.request)
       input.current?.blur()
       jump()
@@ -312,7 +308,7 @@ export function Chat({
     work(true)
     fail('')
     try {
-      await native('action', command, host.id)
+      await mobileAction(host, command)
       show(undefined)
       void native('feedback')
     } catch (e) {
@@ -406,7 +402,9 @@ export function Chat({
               key={r.id}
               value={{
                 draft: locked ? undefined : addSelection,
-                image: async (source) => visualPng(await native('visual', { run: r.id, source }, host.id)),
+                image: host.sample
+                  ? undefined
+                  : async (source) => visualPng(await native('visual', { run: r.id, source }, host.id)),
               }}
             >
               <Result turn={r} interactive={state.intelligence} live={live} read={read} open={open} />

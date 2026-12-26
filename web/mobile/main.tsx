@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { ReplyLink } from '../reply.tsx'
 import type { ReactNode } from 'react'
 import { RefreshCw, Search, ChevronRight } from 'lucide-react'
-import { native, event, layout, type Connection } from './bridge.ts'
+import { native, mobileAction, event, layout, type Connection } from './bridge.ts'
 import { Pair, problem } from './connection.tsx'
 import { TabBar, Feed, Chats, type Tab } from './home.tsx'
 import { Loading } from './ui.tsx'
@@ -73,6 +73,7 @@ function Workspace({ host, closed }: { host: Connection; closed: () => void }) {
     if (content.current) content.current.scrollTop = offsets.current[tab]
   }, [tab])
   useEffect(() => {
+    if (host.sample) return
     void native('pins', {}, host.id)
       .then((x) => setPins(x.ids))
       .catch(() => {})
@@ -110,13 +111,14 @@ function Workspace({ host, closed }: { host: Connection; closed: () => void }) {
   }, [target, sheet, back, revoked])
   function pin(id: string) {
     const ids = pins.includes(id) ? pins.filter((k) => k !== id) : [id, ...pins]
+    if (host.sample) return setPins(ids)
     void native('pins', { ids }, host.id)
       .then((result) => setPins(result.ids))
       .catch((e) => fail(problem(e)))
   }
   function read(id: string) {
     if (online)
-      void native('action', { type: 'run.read', id }, host.id)
+      void mobileAction(host, { type: 'run.read', id })
         .then(refresh)
         .catch((e) => fail(problem(e)))
   }

@@ -1,6 +1,10 @@
 # iPhone과 iPad에서 Orbit 사용하기
 
-컴퓨터에서 실행 중인 Orbit에 연결하는 **iOS·iPadOS 17 이상용 앱**이다. Mac 앱을 닫아도 호스트 프로세스가 살아 있으면 사용할 수 있다. 호스트가 잠자거나 네트워크에서 끊기면 새 요청을 보낼 수 없다. Android, 홈 화면 웹 앱, App Store 배포본은 제공하지 않는다.
+컴퓨터에서 실행 중인 Orbit에 연결하는 **iOS·iPadOS 17 이상용 앱**이다. Mac 앱을 닫아도 호스트 프로세스가 살아 있으면 사용할 수 있다. 호스트가 잠자거나 네트워크에서 끊기면 새 요청을 보낼 수 없다. Android 앱이나 홈 화면 웹 앱이 아니다.
+
+[사용자 지원](mobile-support.md) · [개인정보 처리방침](mobile-privacy.md)
+
+**연결 없이 둘러보기**는 실제 호스트 없이 기기 메모리에서만 실행한다. 대화, 시안 선택, 입력과 승인 결과는 예시다. 설정 → 체험 끝내기에서 모두 버린다. 실계정 로그인, 카메라, 푸시 권한 또는 비공개 네트워크 없이 심사자가 확인할 수 있다. 체험용 요청은 Swift의 호스트 전송 경로를 사용하지 않는다.
 
 ## 설치
 
@@ -8,6 +12,13 @@
 2. `open mobile/ios/Orbit.xcodeproj`로 열고 **Orbit** 앱 타깃에서 본인의 Team, 등록 가능한 고유 Bundle Identifier, 서명 프로필을 선택한다. 푸시를 쓰려면 해당 App ID와 프로필에 Push Notifications 권한이 있어야 한다. 푸시 없이 개인용으로 설치할 때는 로컬 프로젝트에서 `Code Signing Entitlements` 설정을 비울 수 있다.
 3. 개발자 모드를 켠 테스트 기기를 선택해 **Run**으로 설치한다. 시뮬레이터 산출물 `.build/ios/Build/Products/Debug-iphonesimulator/Orbit.app`은 실제 iPhone에 설치할 수 없다. 실기기 서명과 Apple 계정 등록은 별도다.
 4. 화면만 수정했다면 `npm run build:mobile` 후 Xcode에서 다시 빌드한다. Swift 파일을 추가했거나 프로젝트 설정을 바꾸었다면 `npm run build:ios`로 재생성한다. 이 명령은 [project.yml](../mobile/ios/project.yml)에서 프로젝트를 다시 만들므로 로컬 서명 설정도 다시 확인한다. 호스트를 업데이트해도 기기의 앱이 자동 교체되지는 않는다.
+
+### App Store용 빌드
+
+- 공식 iPhone·iPad 앱 식별자는 `dev.a7garden.orbit.mobile`이다. 소스에서 개인용으로 빌드할 때는 자신의 식별자와 팀을 사용한다. 공개 저장소에 Team ID, 프로파일, 인증서, 업로드 키 또는 계정 설정을 넣지 않는다.
+- [프로젝트 설정](../mobile/ios/project.yml)의 `MARKETING_VERSION`과 `CURRENT_PROJECT_VERSION`을 확인한다. 이전에 업로드한 빌드 번호를 재사용하지 않는다. `npm run check`, 전용 iPhone·iPad 시뮬레이터에서 각각 `npm run test:ios -- <UDID>` 실행 후 Release 아카이브를 만든다.
+- Xcode에서 대상 기기를 **Any iOS Device**로 선택하고 **Product → Archive**를 실행한다. App Store Connect용으로 내보낸 IPA를 기준으로 번들 ID, Apple Distribution 서명, 디버그 권한 비활성화, `aps-environment=production`, [개인정보 매니페스트](../mobile/ios/App/PrivacyInfo.xcprivacy)와 번들 UI를 확인한다. OS 제공 암호화 외 별도 암호화 기능을 도입하거나 SDK·데이터 흐름이 바뀌면 암호화 수출 규정과 개인정보 응답을 다시 검토한다.
+- Apple Developer의 App ID 등록과 App Store Connect의 앱 레코드 생성은 별도다. 같은 팀과 번들 ID의 iOS 레코드에서 지원 및 개인정보 처리방침 URL, 스크린샷, 실제 기기 요구 사항과 심사 연락처를 확인한다. **Validate App** 후 배포하고 Apple의 빌드 처리가 끝나면 해당 버전에 빌드를 지정한다. IPA 생성, 업로드, 심사 제출, 공개 상태는 각각 확인한다.
 
 ## 연결과 회수
 

@@ -1,7 +1,16 @@
 import type { mobileView } from '../../server/mobile.ts'
 import type { Progress } from '../../shared/model.ts'
 
-export type Connection = { address: string; id: string; machine: string; expires: number }
+export type Connection = {
+  address: string
+  id: string
+  machine: string
+  expires: number
+  sample?: import('./sample.ts').Sample
+}
+export async function mobileAction(host: Connection, body: object) {
+  return host.sample ? host.sample.action(body) : native('action', body, host.id)
+}
 export type Snapshot = ReturnType<typeof mobileView> & {
   machine: string
   version: string
@@ -61,4 +70,4 @@ export function event<T>(name: string, listener: (data: T) => void) {
   window.addEventListener('orbit:' + name, handler)
   return () => window.removeEventListener('orbit:' + name, handler)
 }
-event<Layout>('layout', layout)
+if (typeof window !== 'undefined') event<Layout>('layout', layout)

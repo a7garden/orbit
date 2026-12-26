@@ -60,6 +60,47 @@ final class OrbitUITests: XCTestCase {
       if button("다시 연결").waitForExistence(timeout: 2) { press("다시 연결") }
       XCTAssertTrue(button("주소와 코드 직접 입력").waitForExistence(timeout: 6))
       shot("01-pair")
+      press("연결 없이 둘러보기")
+      XCTAssertTrue(button("일정을 정리해 줘").waitForExistence(timeout: 6))
+      shot("20-demo-inbox")
+      press("업무 분석")
+      let sort = app.webViews.descendants(matching: .any).matching(
+        NSPredicate(format: "label == %@", "큰 값부터")
+      ).firstMatch
+      XCTAssertTrue(sort.waitForExistence(timeout: 5))
+      sort.tap()
+      XCTAssertTrue(app.webViews.descendants(matching: .any).matching(
+        NSPredicate(format: "label == %@", "원래 순서")
+      ).firstMatch.waitForExistence(timeout: 5))
+      shot("24-demo-chart")
+      press("뒤로")
+      press("홈 화면 시안을 비교해 줘")
+      XCTAssertTrue(button("입력창에 추가").waitForExistence(timeout: 5))
+      shot("21-demo-gallery")
+      press("입력창에 추가")
+      let sampleEditor = app.webViews.textViews.firstMatch
+      XCTAssertTrue((sampleEditor.value as? String)?.contains("홈 화면 시안") == true)
+      press("보내기")
+      XCTAssertTrue(app.webViews.staticTexts.matching(
+        NSPredicate(format: "label CONTAINS %@", "체험용 답변입니다")
+      ).firstMatch.waitForExistence(timeout: 5))
+      press("뒤로")
+      press("일정을 정리해 줘")
+      press("승인 요청 검토")
+      XCTAssertTrue(button("승인 후 실행").waitForExistence(timeout: 5))
+      shot("22-demo-review")
+      press("승인 후 실행")
+      XCTAssertTrue(app.webViews.staticTexts.matching(
+        NSPredicate(format: "label CONTAINS %@", "체험용 일정입니다")
+      ).firstMatch.waitForExistence(timeout: 5))
+      shot("23-demo-response")
+      press("뒤로")
+      press("설정")
+      press("체험 끝내기")
+      let untouched = try await request("/api/state")
+      let afterSample = try XCTUnwrap(untouched["runs"] as? [[String: Any]])
+      XCTAssertEqual(afterSample.count, turns.count)
+      XCTAssertEqual(afterSample.first?["phase"] as? String, "approval")
       press("주소와 코드 직접 입력")
       let fields = app.webViews.textFields
       XCTAssertTrue(fields.firstMatch.waitForExistence(timeout: 5))

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Laptop, Bell, ChevronRight, BellRing, Check, ShieldCheck, Unlink } from 'lucide-react'
 import { locale } from '../locale.ts'
 import { native, type Connection, type Snapshot } from './bridge.ts'
-import { problem } from './connection.tsx'
+import { problem, PrivacyLink } from './connection.tsx'
 import { Sheet } from './ui.tsx'
 
 export function SettingsPage({
@@ -46,6 +46,19 @@ export function SettingsPage({
       setBusy(false)
     }
   }
+  if (host.sample)
+    return (
+      <div className="preferences">
+        <section>
+          <h2>체험 모드</h2>
+          <p>예시 대화로 기능을 살펴보세요. 입력과 승인은 이 기기에서만 처리되며 체험을 끝내면 사라집니다.</p>
+          <button className="primary full" onClick={closed}>
+            체험 끝내기
+          </button>
+        </section>
+        <PrivacyLink />
+      </div>
+    )
   return (
     <div className="preferences">
       <section>
@@ -129,6 +142,7 @@ export function SettingsPage({
           <span>연결 해제</span>
         </button>
       </section>
+      <PrivacyLink />
       {confirm && (
         <Sheet title="연결 해제" close={() => ask(false)} locked={busy}>
           <p>{host.machine}</p>

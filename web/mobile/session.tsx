@@ -34,16 +34,19 @@ export function useSession(host: Connection, target: Destination | undefined, li
       retry: number | undefined
     async function update() {
       try {
-        const snapshot = await native(
-          'state',
-          { ...(thread ? { thread } : {}), ...(focus ? { focus } : {}), limit },
-          host.id,
-        )
+        const snapshot = host.sample
+          ? host.sample.snapshot(thread)
+          : await native(
+              'state',
+              { ...(thread ? { thread } : {}), ...(focus ? { focus } : {}), limit },
+              host.id,
+            )
         if (disposed) return
         setCurrent({ snapshot, thread })
         fail('')
         const run = currentRun(snapshot, thread)
         if (!run) stream(undefined)
+        if (host.sample) return
         // The host holds this request until the state changes. While a run is
         // visible it also sends a coalesced progress frame, not the entire feed.
         while (!disposed) {
@@ -73,7 +76,7 @@ export function useSession(host: Connection, target: Destination | undefined, li
     return () => {
       disposed = true
       clearTimeout(retry)
-      void native('pause', {}, host.id).catch(() => {})
+      if (!host.sample) void native('pause', {}, host.id).catch(() => {})
     }
   }, [host.id, thread, focus, limit, attempt, refresh, visible, revoked])
   const state = current?.snapshot

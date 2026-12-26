@@ -381,6 +381,26 @@ b {
   margin-top: 6px;
   font-size: 0.94rem;
 }
+.pair-extras {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.pair-extras button,
+.mobile-privacy {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 0.86rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.preferences .primary {
+  margin-block: 14px;
+}
 .pair footer small {
   display: flex;
   justify-content: center;
