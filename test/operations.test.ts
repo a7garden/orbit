@@ -1,12 +1,13 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { Workspace } from '../workspace.ts'
 import { Engine } from '../server/engine.ts'
 import { createAPI } from '../server/api.ts'
-import { type Command, nextDue } from '../shared/model.ts'
+import { summarizeUsage } from '../shared/usage.ts'
+import { type Command, nextDue, schedule } from '../shared/model.ts'
 import type { AgentRuntime } from '../server/runtime.ts'
 
 const now = Date.UTC(2026, 11, 18, 9, 0) // Friday, 18 KST
@@ -40,6 +41,121 @@ test('KST produces strict next occurrences with no duplicate at the exact bounda
   assert.equal(nextDue({ kind: 'weekdays', at: '18:00' }, now), now + 3 * 86400000)
   assert.equal(nextDue({ kind: 'weekly', day: 5, at: '18:00' }, now), now + 7 * 86400000)
   assert.equal(nextDue({ kind: 'daily', at: '00:00' }, now), now + 6 * 3600000)
+})
+
+test('weekly cron checks bounds, weekday wrap, minute lists and exact boundaries in KST', () => {
+  const cron = (expression: string) => ({ kind: 'cron', expression, graceMinutes: 720 }) as const
+  for (const invalid of [
+    '* * * *',
+    '* * 1 * *',
+    '* * * 1 *',
+    '*/0 * * * *',
+    '60 * * * *',
+    '0 24 * * *',
+    '0 1 * * 5-1',
+    '0 1 * * 7',
+    '1,,5 * * * *',
+  ]) {
+    assert.equal(schedule.safeParse(cron(invalid)).success, false, invalid)
+  }
+  assert.equal(nextDue(cron('*/30 9-18 * * 1-5'), now), now + 1800000)
+  assert.equal(nextDue(cron('*/30 9-18 * * 1-5'), now + 1800000), now + 63 * 3600000)
+  assert.equal(nextDue(cron('5,35 */2 * * *'), now + 35 * 60000), now + 125 * 60000)
+  assert.equal(nextDue(cron('0 18 * * 5'), now), now + 7 * 86400000)
+  assert.equal(nextDue(cron('0 0 * * 0,3'), now), now + 30 * 3600000)
+})
+
+test('cron catches up at most once inside grace and explains expired and overlapping slots', (t) => {
+  const { db, save, id } = setup(t)
+  db.execute(
+    { ...save, id, schedule: { kind: 'cron', expression: '0 18 * * *', graceMinutes: 720 } },
+    now - 1,
+  )
+  assert.deepEqual(db.scheduleTick(now + 720 * 60000 + 1), { ids: [], changed: true })
+  const current = () => db.view('offline').automations.find((a) => a.id === id)!
+  assert.equal(current().skip_reason, 'expired')
+  assert.equal(current().due, now + 86400000)
+  const wake = now + 4 * 86400000 + 720 * 60000
+  assert.equal(db.schedule(wake).length, 1)
+  assert.deepEqual(db.scheduleTick(wake), { ids: [], changed: false })
+  assert.deepEqual(db.schedule(wake + 86400000), [])
+  assert.equal(current().skip_reason, 'pending')
+  assert.equal(current().skipped_at, wake + 86400000)
+  assert.equal(db.view('offline').runs.length, 1)
+})
+
+test('host checks gate automatic and manual dispatch without exposing shell input or output', { skip: !process.getuid }, async (t) => {
+  const { db, dir, save, id, run } = setup(t)
+  const prior = process.env.ORBIT_CHECKS_DIR
+  const checks = mkdtempSync(join(tmpdir(), 'orbit-checks-'))
+  process.env.ORBIT_CHECKS_DIR = checks
+  t.after(() => {
+    if (prior === undefined) delete process.env.ORBIT_CHECKS_DIR
+    else process.env.ORBIT_CHECKS_DIR = prior
+    rmSync(checks, { recursive: true, force: true })
+  })
+  const sent: string[] = []
+  const engine = new Engine(db, dir, {
+    async open() { return 'test' },
+    async send(_, request) { sent.push(request) },
+    async read() { return { state: 'working', answers: [] } },
+    async stop() { return true },
+  })
+  t.after(() => engine.close())
+  db.execute({ ...save, id, approval: false, schedule: { ...save.schedule, checkSeconds: 2 } }, now - 1)
+  const file = join(checks, id)
+  const install = (exit: number) => writeFileSync(file, `#!/bin/sh\necho PRIVATE\nexit ${exit}\n`, { mode: 0o700 })
+  async function dispatch(request: string) {
+    engine.tick(now)
+    await engine.settle()
+    const result = db.run(request)
+    assert.doesNotMatch(result.result ?? '', /PRIVATE/)
+    return result.phase
+  }
+  install(1)
+  assert.equal(await dispatch(db.schedule(now)[0]), 'cancelled')
+  install(2)
+  assert.equal(await dispatch(run()), 'failed')
+  rmSync(file)
+  assert.equal(await dispatch(run()), 'failed')
+  symlinkSync('/usr/bin/true', file)
+  assert.equal(await dispatch(run()), 'failed')
+  rmSync(file)
+  install(0)
+  const accepted = run()
+  assert.equal(await dispatch(accepted), 'running')
+  assert.deepEqual(sent, [accepted])
+})
+
+test('fresh automation runs never replace a bot session or reuse previous CLI transcripts', (t) => {
+  const { db, id, save, run, thread } = setup(t)
+  db.bind(thread, 'pi:original')
+  db.execute({ ...save, id, approval: false, schedule: { kind: 'manual', freshSession: true } })
+  for (const session of ['pi:first', 'pi:second']) {
+    const request = run()
+    const row = db.claim()!
+    assert.equal(row.id, request)
+    assert.equal(db.session(row), null)
+    assert.equal(db.cliHistory(row), '')
+    db.bindRun(row, session)
+    assert.throws(() => db.bindRun(row, 'pi:replacement'))
+    assert.equal(db.session(db.run(request)), session)
+    const stats = { total: 10, input: 8, output: 2, model: session, context: null, capacity: 100, at: now }
+    db.recordRunUsage(row, stats)
+    db.recordRunUsage(row, stats)
+    db.finish(request, 'done', 'separate context')
+    assert.equal(db.target(thread).session, 'pi:original')
+  }
+  db.execute({ ...save, id, approval: false, schedule: { kind: 'manual' } })
+  const view = db.view('pi')
+  assert.equal(view.usage?.[thread], undefined)
+  assert.deepEqual(summarizeUsage(view, 'automation'), [{ key: id, name: 'Report', input: 16, output: 4, total: 20 }])
+  assert.equal(summarizeUsage(view, 'thread')[0].total, 20)
+  assert.deepEqual(summarizeUsage(view, 'model').map(m => m.total), [10, 10])
+  const shared = db.run(run())
+  assert.equal(db.session(shared), 'pi:original')
+  assert.equal(db.cliHistory(shared), '')
+  db.requirePiSessions()
 })
 
 test('moving a project only changes its group chain', (t) => {

@@ -140,9 +140,12 @@ async function validate(root: string, manifest: Awaited<ReturnType<typeof descri
         db.prepare("SELECT 1 FROM agent_jobs WHERE phase IN ('running','stopping') LIMIT 1").get()
       )
         throw new InputError('실행 중인 외부 작업을 먼저 마치세요.')
+      const fresh = hasTable(db, 'automation_sessions')
+        ? ' UNION SELECT session FROM automation_sessions'
+        : ''
       const isolated = hasTable(db, 'isolated_runs') ? ' UNION SELECT session FROM isolated_runs' : ''
       for (const row of db
-        .prepare('SELECT session FROM threads UNION SELECT session FROM room_members' + isolated)
+        .prepare('SELECT session FROM threads UNION SELECT session FROM room_members' + isolated + fresh)
         .all()) {
         if (!row.session) continue
         const m = String(row.session).match(/^pi:(durable:)?([0-9a-f-]{36})$/)

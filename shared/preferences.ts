@@ -26,6 +26,7 @@ const tools = z
   .array(z.enum(codingTools))
   .max(codingTools.length)
   .refine((v) => new Set(v).size === v.length)
+export const maxParallel = 10
 export const hostPolicy = z.strictObject({
   engine: engines.optional(),
   computer: computer.optional(),
@@ -35,7 +36,7 @@ export const hostPolicy = z.strictObject({
   reopen: z.enum(['last', 'default', 'ask']),
   model: modelKey.nullable(),
   tools: tools,
-  parallel: z.int().min(1).max(8),
+  parallel: z.int().min(1).max(maxParallel),
   terminalLimit: z.int().min(1).max(32),
   delegation: z.int().min(0).max(4),
   awake: z.boolean(),

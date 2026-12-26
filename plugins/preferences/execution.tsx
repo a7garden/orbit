@@ -11,6 +11,7 @@ import { active, codingTools, type CodingTool, type Thread } from '../../shared/
 import {
   engines,
   engineNames,
+  maxParallel,
   forThread,
   type HostPolicy,
   type Override,
@@ -545,7 +546,7 @@ export function Execution() {
           title="동시 실행 제한"
           hint="같은 대화 안의 요청은 순서대로 처리하고, 다른 대화끼리만 병렬로 실행합니다."
           value={policy.parallel}
-          options={Array.from({ length: 8 }, (_, i) => [i + 1, i + 1 + '개'] as const)}
+          options={Array.from({ length: maxParallel }, (_, i) => [i + 1, i + 1 + '개'] as const)}
           disabled={busy}
           change={(v) => void save({ parallel: Number(v) })}
         />

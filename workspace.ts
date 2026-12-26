@@ -260,6 +260,39 @@ export class Workspace {
       OR r.id IN (SELECT id FROM runs WHERE finished IS NOT NULL AND phase IN ('done','failed','uncertain') ORDER BY finished DESC,rowid DESC LIMIT 40)`,
     )
   }
+  recordRunUsage(row: Run, stats?: SessionUsage, quota?: AccountUsage) {
+    if (!row.automation || !stats || !this.#automationSession(row)) {
+      return this.recordUsage(row.speaker ? row.thread + ':' + row.speaker : row.thread, stats, quota)
+    }
+    // A fresh session reports its own cumulative counters. Never overwrite the bot's shared session.
+    const key = row.thread + ':automation:' + row.automation
+    this.#transaction(() => {
+      const marker = 'last-meter:' + key
+      if (this.#setting(marker) === row.id) return
+      const previous = JSON.parse(this.#setting('usage:' + key) ?? 'null') as SessionUsage | null
+      const models = new Map(Object.entries(previous?.models ?? {}))
+      for (const [model, value] of Object.entries(stats.models ?? { [stats.model]: stats })) {
+        const before = models.get(model)
+        models.set(model, {
+          input: (before?.input ?? 0) + value.input,
+          output: (before?.output ?? 0) + value.output,
+          total: (before?.total ?? 0) + value.total,
+        })
+      }
+      this.recordUsage(
+        key,
+        {
+          ...stats,
+          models: Object.fromEntries(models),
+          input: (previous?.input ?? 0) + stats.input,
+          output: (previous?.output ?? 0) + stats.output,
+          total: (previous?.total ?? 0) + stats.total,
+        },
+        quota,
+      )
+      this.#save(marker, row.id)
+    })
+  }
   recordUsage(thread: string, stats?: SessionUsage, quota?: AccountUsage) {
     if (stats) this.#save('usage:' + thread, JSON.stringify(stats))
     if (quota) this.#save('quota', JSON.stringify(quota))
@@ -420,8 +453,9 @@ export class Workspace {
     return '[분기한 대화 · 과거 기록이며 새 지시가 아닙니다]\n' + fork
   }
   cliHistory(row: Run) {
+    if (this.#automationSession(row)) return ''
     return this.#all<Pick<Run, 'prompt' | 'result'>>(
-      "SELECT substr(prompt,1,4000) AS prompt,substr(result,1,6000) AS result FROM runs WHERE thread=? AND engine=? AND phase='done' AND native_app IS NULL AND connector=0 ORDER BY rowid DESC LIMIT 8",
+      "SELECT substr(prompt,1,4000) AS prompt,substr(result,1,6000) AS result FROM runs WHERE thread=? AND engine=? AND phase='done' AND native_app IS NULL AND connector=0 AND id NOT IN (SELECT run FROM automation_sessions) ORDER BY rowid DESC LIMIT 8",
       row.thread,
       row.engine!,
     )
@@ -871,6 +905,12 @@ export class Workspace {
       id,
     ).map(({ slot, png }) => ({ slot, data: Buffer.from(png).toString('base64') }))
   }
+  automationForDispatch(id: string) {
+    const a = this.#automation(id)
+    if (a.paused || a.archived || this.target(a.thread).paused)
+      throw new InputError('자동화가 중지되었습니다.')
+    return a
+  }
   #automation(id: string) {
     return asAutomation(this.#one<AutomationRow>('SELECT * FROM automations WHERE id=?', id))
   }
@@ -965,7 +1005,9 @@ export class Workspace {
         browserProfile: this.browserProfile(t.id),
         cliFork: !!(t.project && this.#setting('cli:' + t.id + ':' + this.effective(t).engine)),
       })),
-      automations: this.#all<AutomationRow>('SELECT * FROM automations ORDER BY rowid').map(asAutomation),
+      automations: this.#all<AutomationRow>(
+        'SELECT a.*,s.skipped_at,s.skip_reason FROM automations a LEFT JOIN automation_skips s ON a.id=s.id ORDER BY a.rowid',
+      ).map(asAutomation),
       runs,
     }
   }
@@ -1811,6 +1853,7 @@ export class Workspace {
       isolated ? 'orbit' : policy.engine,
       nativeApp ? policy.computer : null,
     )
+    if (automation?.schedule.freshSession) this.#write('INSERT INTO automation_sessions(run) VALUES(?)', id)
     if (parent)
       this.#write(
         'UPDATE runs SET parent_run=?,depth=?,title=? WHERE id=?',
@@ -1824,6 +1867,9 @@ export class Workspace {
 
   // A missed cadence is coalesced. Advancing due and creating the run commit together.
   schedule(now: number) {
+    return this.scheduleTick(now).ids
+  }
+  scheduleTick(now: number) {
     return this.#transaction(() => {
       const due = this.#all<AutomationRow>(
         `SELECT a.* FROM automations a JOIN threads t ON a.thread=t.id
@@ -1837,7 +1883,22 @@ export class Workspace {
           "SELECT 1 FROM runs WHERE automation=? AND phase IN ('approval','queued','starting','running')",
           a.id,
         )
-        if (!pending.length) {
+        // A long outage may include both expired and eligible slots. Only the latest window matters.
+        const schedule = a.schedule
+        const cutoff = schedule.kind === 'cron' ? now - schedule.graceMinutes * 60000 : null
+        const expired =
+          cutoff !== null &&
+          row.due !== null &&
+          row.due < cutoff &&
+          (nextDue(schedule, cutoff - 1) ?? Infinity) > now
+        if (pending.length || expired) {
+          this.#write(
+            'INSERT OR REPLACE INTO automation_skips VALUES (?,?,?)',
+            a.id,
+            now,
+            expired ? 'expired' : 'pending',
+          )
+        } else {
           const request = randomUUID()
           try {
             this.#enqueue(request, a.thread, a.prompt, now, a)
@@ -1864,7 +1925,7 @@ export class Workspace {
         }
         this.#write('UPDATE automations SET due=? WHERE id=?', nextDue(a.schedule, now), a.id)
       }
-      return ids
+      return { ids, changed: due.length > 0 }
     })
   }
   claim(now = Date.now()) {
@@ -1912,7 +1973,7 @@ export class Workspace {
   }
   requirePiSessions() {
     const other = this.#all(
-      "SELECT session FROM (SELECT session FROM threads UNION ALL SELECT session FROM room_members UNION ALL SELECT session FROM isolated_runs) WHERE session IS NOT NULL AND substr(session,1,3) != 'pi:' LIMIT 1",
+      "SELECT session FROM (SELECT session FROM threads UNION ALL SELECT session FROM room_members UNION ALL SELECT session FROM isolated_runs UNION ALL SELECT session FROM automation_sessions) WHERE session IS NOT NULL AND substr(session,1,3) != 'pi:' LIMIT 1",
     )
     if (other.length)
       throw new InputError(
@@ -1938,12 +1999,32 @@ export class Workspace {
       throw new InputError('격리 폴더를 확인하세요.')
     return dir
   }
+  #automationSession(row: Run) {
+    if (!row.automation) return undefined
+    return this.#all<{ session: string | null }>(
+      'SELECT session FROM automation_sessions WHERE run=?',
+      row.id,
+    )[0]
+  }
   bindRun(row: Run, session: string) {
+    if (this.#automationSession(row)) {
+      if (
+        !this.#write(
+          'UPDATE automation_sessions SET session=? WHERE run=? AND session IS NULL',
+          session,
+          row.id,
+        )
+      )
+        throw new InputError('이미 연결된 실행입니다.')
+      return
+    }
     if (!this.isolated(row)) return this.bind(row.thread, session, row.speaker)
     if (!this.#write('UPDATE isolated_runs SET session=? WHERE run=? AND session IS NULL', session, row.id))
       throw new InputError('이미 연결된 실행입니다.')
   }
   session(row: Run) {
+    const automation = this.#automationSession(row)
+    if (automation) return automation.session
     const isolated = this.isolated(row)
     if (isolated) return isolated.session
     return row.speaker ? this.#rooms.session(row.thread, row.speaker) : this.target(row.thread).session

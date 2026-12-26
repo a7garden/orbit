@@ -82,6 +82,12 @@ export function Automations() {
                 </button>
                 <div className="row-text">
                   <span>{repeatLabel(a.schedule)}</span>
+                  {a.skipped_at != null && (
+                    <small>
+                      {a.skip_reason === 'expired' ? '지연 허용 시간 초과' : '기존 요청 처리 중으로 건너뜀'} ·{' '}
+                      {formatKST(a.skipped_at)}
+                    </small>
+                  )}
                   <small>
                     {t.paused
                       ? '봇 일시 정지'

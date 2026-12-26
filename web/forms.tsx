@@ -12,6 +12,7 @@ import { ModelDialog, Usage } from './pi-controls.tsx'
 import { useState, type FormEvent } from 'react'
 import { autoIcon } from '../shared/identity.ts'
 import { Plus } from 'lucide-react'
+import { weeklyClock } from '../shared/weekly-clock.ts'
 import { dayNames, type Schedule, type Command } from '../shared/model.ts'
 import { Dialog, Save, type Sheet, useOrbit, Switcher } from './ui.tsx'
 import { Access, mac, windowsApp } from './device.tsx'
@@ -501,27 +502,34 @@ function AutomationForm({ sheet: s }: { sheet: Extract<Sheet, { kind: 'automatio
   const [owner, pick] = useState(a?.thread ?? s.thread ?? employees[0]?.id)
   const selected = employees.find((t) => t.id === owner)
   const required = state.policy?.requireApproval || (selected && forThread(state, selected).approve)
-  const time = when && when.kind !== 'once' && when.kind !== 'manual' ? when.at : '09:00'
+  const time =
+    when && when.kind !== 'cron' && when.kind !== 'once' && when.kind !== 'manual' ? when.at : '09:00'
   const date = when?.kind === 'once' ? new Date(when.at + 32400000).toISOString().slice(0, 16) : ''
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
     const at = field(data, 'at')
     const schedule: Schedule =
-      kind === 'manual'
-        ? { kind }
-        : kind === 'once'
-          ? { kind, at: Date.parse(at + ':00+09:00') }
-          : kind === 'weekly'
-            ? { kind, at, day: Number(data.get('day')) }
-            : { kind, at }
+      kind === 'cron'
+        ? { kind, expression: field(data, 'expression'), graceMinutes: Number(data.get('grace')) }
+        : kind === 'manual'
+          ? { kind }
+          : kind === 'once'
+            ? { kind, at: Date.parse(at + ':00+09:00') }
+            : kind === 'weekly'
+              ? { kind, at, day: Number(data.get('day')) }
+              : { kind, at }
     const id = await execute({
       type: 'automation.save',
       id: a?.id,
       name: field(data, 'name'),
       thread: field(data, 'thread'),
       prompt: field(data, 'prompt'),
-      schedule,
+      schedule: {
+        ...schedule,
+        ...(field(data, 'checkSeconds') ? { checkSeconds: Number(data.get('checkSeconds')) } : {}),
+        ...(data.has('freshSession') ? { freshSession: true } : {}),
+      },
       approval,
     })
     if (id) go('automation')
@@ -571,6 +579,7 @@ function AutomationForm({ sheet: s }: { sheet: Extract<Sheet, { kind: 'automatio
                 <option value="daily">매일</option>
                 <option value="weekdays">평일</option>
                 <option value="weekly">매주</option>
+                <option value="cron">Cron · KST</option>
                 <option value="once">한 번</option>
                 <option value="manual">수동</option>
               </Dropdown>
@@ -583,7 +592,38 @@ function AutomationForm({ sheet: s }: { sheet: Extract<Sheet, { kind: 'automatio
                   ))}
                 </Dropdown>
               )}
+              {kind === 'cron' && (
+                <>
+                  <label>
+                    Cron
+                    <input
+                      name="expression"
+                      required
+                      maxLength={128}
+                      placeholder="*/15 9-18 * * 1-5"
+                      defaultValue={when?.kind === 'cron' ? when.expression : ''}
+                      onInput={(e) =>
+                        e.currentTarget.setCustomValidity(
+                          weeklyClock(e.currentTarget.value) ? '' : 'Cron: */15 9-18 * * 1-5',
+                        )
+                      }
+                    />
+                  </label>
+                  <label>
+                    지연 허용 시간(분)
+                    <input
+                      name="grace"
+                      type="number"
+                      required
+                      min={1}
+                      max={10080}
+                      defaultValue={when?.kind === 'cron' ? when.graceMinutes : 720}
+                    />
+                  </label>
+                </>
+              )}
               {kind !== 'manual' &&
+                kind !== 'cron' &&
                 (kind === 'once' ? (
                   <input
                     key="date"
@@ -605,6 +645,22 @@ function AutomationForm({ sheet: s }: { sheet: Extract<Sheet, { kind: 'automatio
                 ))}
             </div>
           </fieldset>
+          <label>
+            호스트 사전 검사 제한 시간(초)
+            <input
+              name="checkSeconds"
+              type="number"
+              min={1}
+              max={120}
+              defaultValue={when?.checkSeconds}
+              placeholder="1–120"
+            />
+          </label>
+          <small>호스트에 검사를 등록한 경우에만 입력하세요.</small>
+          <label className="check">
+            <input type="checkbox" name="freshSession" defaultChecked={when?.freshSession} />
+            매번 이전 대화 없이 실행
+          </label>
           <label className="check">
             <input type="checkbox" checked={approval} onChange={(e) => ask(e.target.checked)} />
             실행 전 받은함에서 승인받기

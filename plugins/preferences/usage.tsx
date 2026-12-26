@@ -7,7 +7,7 @@ import { summarizeUsage } from '../../shared/usage.ts'
 
 export function UsagePage() {
   const { state, go } = useOrbit()
-  const [by, select] = useState<'thread' | 'project' | 'model'>('thread')
+  const [by, select] = useState<'thread' | 'project' | 'model' | 'automation'>('thread')
   const rows = summarizeUsage(state, by)
   const d = useDevice()
   const format = (n: number) =>
@@ -35,6 +35,7 @@ export function UsagePage() {
                 ['thread', '대화별'],
                 ['model', '모델별'],
                 ['project', '프로젝트별'],
+                ['automation', '자동화별'],
               ] as const
             ).map(([k, label]) => (
               <button key={k} type="button" aria-pressed={by === k} onClick={() => select(k)}>
@@ -46,6 +47,7 @@ export function UsagePage() {
       >
         {rows.length ? (
           <div className="table-scroll usage-table-wrap">
+            {by === 'automation' && <small>매번 새 세션으로 실행한 자동화만 집계합니다.</small>}
             <table>
               <thead>
                 <tr>

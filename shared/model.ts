@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { nextWeekly, weeklyClock } from './weekly-clock.ts'
 import { messageImages } from './message-images.ts'
 import {
   executionFields,
@@ -48,12 +49,35 @@ export type DirectionResult = Pick<Direction, 'request' | 'priorReply'> & {
   status: Exclude<Direction['status'], 'unconfirmed'>
 }
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+const scheduleOptions = {
+  checkSeconds: z.number().int().min(1).max(120).optional(),
+  freshSession: z.boolean().optional(),
+}
 export const schedule = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('manual') }),
-  z.strictObject({ kind: z.literal('once'), at: z.number().int().positive().max(8640000000000000) }),
-  z.strictObject({ kind: z.literal('daily'), at: time }),
-  z.strictObject({ kind: z.literal('weekdays'), at: time }),
-  z.strictObject({ kind: z.literal('weekly'), at: time, day: z.number().int().min(0).max(6) }),
+  z.strictObject({
+    ...scheduleOptions,
+    kind: z.literal('cron'),
+    expression: z
+      .string()
+      .trim()
+      .max(128)
+      .refine((value) => !!weeklyClock(value)),
+    graceMinutes: z.number().int().min(1).max(10080),
+  }),
+  z.strictObject({ ...scheduleOptions, kind: z.literal('manual') }),
+  z.strictObject({
+    ...scheduleOptions,
+    kind: z.literal('once'),
+    at: z.number().int().positive().max(8640000000000000),
+  }),
+  z.strictObject({ ...scheduleOptions, kind: z.literal('daily'), at: time }),
+  z.strictObject({ ...scheduleOptions, kind: z.literal('weekdays'), at: time }),
+  z.strictObject({
+    ...scheduleOptions,
+    kind: z.literal('weekly'),
+    at: time,
+    day: z.number().int().min(0).max(6),
+  }),
 ])
 export type Schedule = z.infer<typeof schedule>
 const automation = z.strictObject({
@@ -315,6 +339,8 @@ export type Automation = {
   approval: number
   paused: number
   due: number | null
+  skipped_at?: number | null
+  skip_reason?: 'expired' | 'pending' | null
 }
 export type Phase =
   'approval' | 'queued' | 'starting' | 'running' | 'done' | 'failed' | 'cancelled' | 'rejected' | 'uncertain'
@@ -453,6 +479,8 @@ export const formatKST = (timestamp: number) =>
 
 export function repeatLabel(s: Schedule) {
   switch (s.kind) {
+    case 'cron':
+      return 'KST · ' + s.expression
     case 'manual':
       return '수동'
     case 'once':
@@ -468,6 +496,7 @@ export function repeatLabel(s: Schedule) {
 
 // Orbit's schedule clock is KST, independent of the browser and host time zones.
 export function nextDue(s: Schedule, now: number): number | null {
+  if (s.kind === 'cron') return nextWeekly(s.expression, now)
   if (s.kind === 'manual') return null
   if (s.kind === 'once') return s.at > now ? s.at : null
   const offset = 9 * 3600_000

@@ -11,6 +11,7 @@ import { cuaReady, type Tools } from './tools.ts'
 import { mkdirSync } from 'node:fs'
 import { callConnector, connectors, type McpRequest } from './connections.ts'
 import { randomUUID } from 'node:crypto'
+import { checkAutomation } from './automation-check.ts'
 import { InputError, type Workspace } from '../workspace.ts'
 import type { Command, Run, Steering, View } from '../shared/model.ts'
 import type { AgentRuntime } from './runtime.ts'
@@ -93,6 +94,7 @@ export class Engine {
       )
     })
   }
+  #prechecks = new Map<string, AbortController>()
   #cli = new Map<string, { controller: AbortController; live: LiveTurn }>()
   #db: Workspace
   #runtime: AgentRuntime | undefined
@@ -536,7 +538,7 @@ export class Engine {
   tick(now = Date.now()) {
     if (!this.#runtime || this.#closed || this.#snapshot || this.deployment?.held) return
     if (this.#db.expireWaits(now)) this.#changed()
-    if (this.#db.schedule(now).length) this.#changed()
+    if (this.#db.scheduleTick(now).changed) this.#changed()
     const rows = this.#db.inFlight()
     for (const id of this.#visualFolders.keys())
       if (!rows.some((r) => r.id === id)) this.#visualFolders.delete(id)
@@ -573,6 +575,35 @@ export class Engine {
     try {
       if (row.connector && !grant)
         throw new InputError('MCP 조회 권한이 만료되었습니다. 설정에서 다시 요청하세요.')
+      if (row.automation) {
+        const before = this.#db.automationForDispatch(row.automation)
+        const seconds = before.schedule.checkSeconds
+        if (seconds) {
+          const controller = new AbortController()
+          this.#prechecks.set(row.id, controller)
+          try {
+            const pass = await checkAutomation(row.automation, seconds, controller.signal)
+            const current = this.#db.automationForDispatch(row.automation)
+            if (
+              controller.signal.aborted ||
+              this.#closed ||
+              this.#db.run(row.id).phase !== 'starting' ||
+              current.prompt !== row.prompt ||
+              current.thread !== row.thread ||
+              current.approval !== before.approval ||
+              JSON.stringify(current.schedule) !== JSON.stringify(before.schedule)
+            )
+              throw new InputError('실행이 취소되었습니다.')
+            if (!pass) {
+              this.#db.finish(row.id, 'cancelled', '사전 검사 조건을 충족하지 않아 건너뛰었습니다.')
+              this.#changed()
+              return
+            }
+          } finally {
+            this.#prechecks.delete(row.id)
+          }
+        }
+      }
       const thread = this.#db.target(row.thread)
       const policy = this.#checkGrants(row)
       if (row.engine && !this.#db.isolated(row) && row.engine !== policy.engine)
@@ -960,7 +991,7 @@ export class Engine {
       await this.#reviews.finish(row.id).catch(() => {})
       this.#db.recordActivity(row.id, activity)
       if (directions?.length) this.#db.settleDirections(row.id, directions)
-      this.#db.recordUsage(row.speaker ? row.thread + ':' + row.speaker : row.thread, stats, quota)
+      if (answer || failure || this.#idle.has(row.id)) this.#db.recordRunUsage(row, stats, quota)
       if (
         !stopping &&
         failure &&
@@ -998,6 +1029,7 @@ export class Engine {
     if (this.#stopping.has(row.id) || !this.#runtime) throw new InputError('중단 요청을 확인할 수 없습니다.')
     this.#stopping.add(row.id)
     try {
+      this.#prechecks.get(row.id)?.abort()
       this.#cli.get(row.id)?.controller.abort()
       await this.#checking.get(row.id)
       const phase = this.#db.run(row.id).phase
@@ -1031,6 +1063,7 @@ export class Engine {
   }
   async close() {
     this.#closed = true
+    for (const controller of this.#prechecks.values()) controller.abort()
     for (const task of this.#cli.values()) task.controller.abort()
     clearInterval(this.#timer)
     this.#power(false)
