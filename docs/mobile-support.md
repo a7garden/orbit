@@ -2,6 +2,8 @@
 
 [Privacy Policy](mobile-privacy.md) · [한국어 지원](#한국어-지원)
 
+Orbit for iPhone and iPad is a companion to the [open-source Orbit project](https://github.com/a7garden/orbit). To work with your own conversations, [install Orbit on your computer](https://github.com/a7garden/orbit/releases/latest) and keep it running. Only the demo works without a host.
+
 **Try the app:** On the first screen, choose **Try without connecting**. Explore sample replies, approve a sample request, switch designs and add a choice to a draft. Use **Settings → Exit demo** to return. This mode requires no account, network or camera.
 
 **Connect to your computer:** Use iOS or iPadOS 17 or later, a running [Orbit host](https://github.com/a7garden/orbit) with mobile support, and Tailscale on both devices. On the computer, configure Tailscale Serve for the host and open Settings → Connections & devices. Create a pairing code, then scan it or enter the HTTPS address and eight digits in the app. Confirm that the address belongs to the computer you intend to use.
@@ -16,6 +18,8 @@
 [Ask for help](https://github.com/a7garden/orbit/issues/new). Include your OS version and steps to reproduce. This is a public forum: do not post personal data, private conversations, host addresses, pairing codes, QR codes or tokens.
 
 ## 한국어 지원
+
+iPhone·iPad용 Orbit은 [오픈소스 프로젝트 Orbit](https://github.com/a7garden/orbit)의 동반 앱입니다. 실제 대화를 이어가려면 [컴퓨터에 Orbit을 설치](https://github.com/a7garden/orbit/releases/latest)하고 실행해 두세요. 컴퓨터에 연결하지 않으면 체험 모드만 사용할 수 있습니다.
 
 - **체험:** 첫 화면에서 **연결 없이 둘러보기**를 누르세요. 예시 요청을 승인하고 시안을 비교하거나 초안에 추가할 수 있습니다. 설정 → 체험 끝내기로 돌아옵니다. 계정·네트워크·카메라가 필요하지 않습니다.
 - **연결:** iOS·iPadOS 17 이상과 모바일 기능을 지원하는 Orbit 호스트가 필요합니다. 양쪽에서 Tailscale을 켜고 컴퓨터에서 Tailscale Serve를 설정하세요. 컴퓨터의 설정 → 연결 및 기기에서 QR 코드를 만들고 앱에서 스캔하거나 HTTPS 주소와 8자리 코드를 입력하세요. 연결할 컴퓨터의 주소가 맞는지 확인하세요.

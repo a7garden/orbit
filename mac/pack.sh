@@ -6,7 +6,7 @@ test -s dist/index.html || { echo "Run npm run build first." >&2; exit 1; }
 resources=.build/orbit.app/Contents/Resources
 stage="$(mktemp -d "$PWD/.build/runtime.XXXXXXXX")"
 trap 'rm -rf "$stage"; rm -f "$stage.tgz"' EXIT
-cp package.json package-lock.json workspace.ts "$stage"
+cp LICENSE package.json package-lock.json workspace.ts "$stage"
 mkdir "$stage"/{mac,server,shared}
 cp mac/agent.ts "$stage/mac/"
 cp server/*.ts server/schema.sql server/app-ui.js "$stage/server/"
@@ -25,7 +25,7 @@ cp -R dist "$stage/"
 )
 install -m 700 "$(realpath node_modules/.bin/node)" "$stage/node_modules/.bin/node"
 "$stage/node_modules/.bin/node" "$stage/mac/agent.ts" --pi | plutil -lint -
-COPYFILE_DISABLE=1 tar -C "$stage" -czf "$stage.tgz" mac server shared plugins dist workspace.ts package.json package-lock.json node_modules
+COPYFILE_DISABLE=1 tar -C "$stage" -czf "$stage.tgz" mac server shared plugins dist workspace.ts LICENSE package.json package-lock.json node_modules
 mv "$stage.tgz" "$resources/host.tgz"
 install -m 700 mac/bootstrap.sh "$resources/bootstrap.sh"
 install -m 700 mac/orbit "$resources/orbit"

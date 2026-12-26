@@ -12,6 +12,7 @@ for (const name of [
   'plugins',
   'dist',
   'workspace.ts',
+  'LICENSE',
   'package.json',
   'package-lock.json',
 ])

@@ -32,6 +32,7 @@ plist="$HOME/Library/LaunchAgents/local.orbit.host.plist"
 [[ "$(plutil -extract ProgramArguments.2 raw "$plist")" = "--pi" ]]
 ! grep -q ORBIT_SERVE_LOGIN "$plist" || exit 1
 [[ "$(stat -f %Lp "$plist")" = "600" ]]
+cmp "$host/LICENSE" LICENSE
 cmp "$host/dist/index.html" dist/index.html
 cmp "$host/server/main.ts" server/main.ts
 for module in mobile mobile-devices mobile-push; do

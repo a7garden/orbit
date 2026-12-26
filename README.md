@@ -2,7 +2,7 @@
   <img src="public/axis.png" width="76" height="76" alt="">
 </p>
 <h1 align="center">Orbit</h1>
-<p align="center"><strong>A local workspace for Pi, Claude Code and Codex.</strong><br>
+<p align="center"><strong>An open-source local workspace for Pi, Claude Code and Codex.</strong><br>
 Keep agent conversations, terminals, browser tabs and task boards alongside the project they belong to.</p>
 <p align="center">
   <a href="https://github.com/a7garden/orbit/releases/latest">Download for Windows and macOS</a> ·
@@ -47,6 +47,8 @@ Open [127.0.0.1:47822](http://127.0.0.1:47822/). Start in **Inbox** to inspect a
 The demo uses scripted replies, not a live provider. Some sample names and replies are in Korean. Press **Ctrl+C** to stop the host and discard the temporary workspace. Browser tabs still use a real Chrome installation, so use test accounts only.
 
 ### iPhone and iPad
+
+The iPhone and iPad app connects to Orbit running on your computer. Only the offline demo works without a host.
 
 [Build the native iOS companion](docs/mobile.md) with XcodeGen and `npm run build:ios`. Pair it from the host’s local **Settings → Connections & devices** using Tailscale HTTPS. Read and send messages, review eligible approvals, and follow work without opening the desktop interface. Push notifications require a signed app and an optional APNs provider on your host.
 
@@ -140,5 +142,9 @@ npm run test:sdk    # Exercise isolated agent sessions with a local model
 - **[Orca](https://github.com/stablyai/orca)** inspired Orbit’s [left sidebar](web/rail.css), right-hand inspector and [settings layout](web/preferences.css).
 - **[Pi Roam](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/apps.md)** inspired the distinction between a reusable app and the work it contains. A board is an app; Moonlight’s release board is one instance. [Design notes](docs/project-apps.md#roam과의-차이)
 - **[Pi](https://github.com/earendil-works/pi)** powers the built-in agent. The [Durable host](server/durable.ts) maintains the session independently of the chat view.
+
+## License
+
+Orbit is available under the [MIT License](LICENSE). Third-party components and assets retain their own licenses.
 
 Agent marks in `public/agents` include [LobeHub icons](https://github.com/lobehub/lobe-icons) under their [MIT license](public/agents/LICENSE).
