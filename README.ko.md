@@ -1,6 +1,6 @@
 # Orbit 사용 안내
 
-[English](README.md) · [Windows·macOS 다운로드](https://github.com/a7garden/orbit/releases/latest) · [소스에서 실행](#소스에서-실행) · [설계에 영향을 준 프로젝트](#설계에-영향을-준-프로젝트)
+[English](README.md) · [1.0 제품 기준](docs/product-1.0.ko.md) · [Windows·macOS 다운로드](https://github.com/a7garden/orbit/releases/latest) · [소스에서 실행](#소스에서-실행) · [설계에 영향을 준 프로젝트](#설계에-영향을-준-프로젝트)
 
 Orbit은 [MIT 라이선스](LICENSE)로 공개한 개인용 에이전트 워크스페이스다. Mac·Windows 앱이나 로컬 웹에서 사용한다. 봇은 한 대화를 이어 쓰고, 프로젝트에서는 같은 폴더에 대화를 여러 개 열 수 있다. Mac 앱과 웹, CLI는 같은 호스트와 SQLite 기록을 본다. 원본 폴더를 옮기거나 Git worktree를 만들지 않는다.
 

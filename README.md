@@ -9,6 +9,7 @@ Keep agent conversations, terminals, browser tabs and task boards alongside the 
   <a href="#try-the-demo">Try the demo</a> ·
   <a href="#run-from-source">Run from source</a> ·
   <a href="#how-orbit-works">How it works</a> ·
+  <a href="docs/product-1.0.ko.md">1.0 product criteria (Korean)</a> ·
   <a href="README.ko.md">한국어</a>
 </p>
 
