@@ -317,7 +317,7 @@
       border-width: 2px;
       background-color: color-mix(in srgb, var(--ink) 44%, transparent);
     }
-    *::-webkit-scrollbar-thumb:active {
+    [data-scrolling]::-webkit-scrollbar-thumb:active {
       background-color: color-mix(in srgb, var(--ink) 56%, transparent);
     }
   }
@@ -326,8 +326,7 @@
       scrollbar-width: thin;
       scrollbar-color: transparent transparent;
     }
-    [data-scrolling],
-    :focus-visible {
+    [data-scrolling] {
       scrollbar-color: color-mix(in srgb, var(--ink) 27%, transparent) transparent;
     }
   }

@@ -30,6 +30,21 @@ export function watchEdges(view: HTMLElement | null) {
 
 // Show just the scrolling element's thumb, including nested and keyboard-scrolled panels.
 const timers = new WeakMap<Element, number>()
+function hideThumb(element: Element) {
+  clearTimeout(timers.get(element))
+  timers.delete(element)
+  element.removeAttribute('data-scrolling')
+}
+
+document.addEventListener(
+  'scrollend',
+  (event) => {
+    const element = event.target === document ? document.scrollingElement : event.target
+    if (element instanceof Element && timers.has(element)) hideThumb(element)
+  },
+  { capture: true, passive: true },
+)
+
 document.addEventListener(
   'scroll',
   (event) => {
@@ -38,13 +53,8 @@ document.addEventListener(
       return
     if (!timers.has(element)) element.setAttribute('data-scrolling', '')
     clearTimeout(timers.get(element))
-    timers.set(
-      element,
-      window.setTimeout(() => {
-        element.removeAttribute('data-scrolling')
-        timers.delete(element)
-      }, 850),
-    )
+    // Some WebKit versions omit scrollend for nested scrollers.
+    timers.set(element, window.setTimeout(() => hideThumb(element), 80))
   },
   { capture: true, passive: true },
 )
