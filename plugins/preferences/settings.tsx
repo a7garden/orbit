@@ -30,7 +30,6 @@ import {
 import { watchEdges } from '../../web/scrollbars.ts'
 import { Icon, useOrbit } from '../../web/ui.tsx'
 
-import { useNativeGrip } from '../../web/chrome.tsx'
 import {
   Display,
   ChatOptions,
@@ -238,7 +237,7 @@ const items = [
 ] as const
 
 export function Settings() {
-  const { state, sheet, edit, execute, busy, current, go, closeSettings } = useOrbit()
+  const { state, edit, execute, busy, current, go, closeSettings } = useOrbit()
   const [value, set] = useState(state.global)
   const [saved, mark] = useState(false)
   const [query, search] = useState('')
@@ -248,10 +247,8 @@ export function Settings() {
   const [activeGroup, activeKey, tab, , Content, , pageDesc] = activeEntry
   const detail = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => watchEdges(detail.current), [])
-  const drag = useRef<HTMLSpanElement>(null)
   const [highlight, highlightTerm] = useState('')
 
-  useNativeGrip(drag, !sheet)
 
   const exitSettings = () => {
     if (closeSettings) closeSettings()
@@ -472,7 +469,7 @@ export function Settings() {
             <ChevronRight />
             <b>{tab}</b>
           </div>
-          <span ref={drag} className="drag-zone" aria-hidden />
+          <span className="drag-zone" aria-hidden />
           <Icon label="설정 닫기 (Esc)" onClick={exitSettings}>
             <X />
           </Icon>

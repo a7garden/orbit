@@ -12,14 +12,15 @@ import type { Command, View } from '../shared/model.ts'
 import { Body, labels } from './screens.tsx'
 import { ACTIVITY_WIDTH, ActivityBar, ActivityList, railPage, type ListMode } from './activity-bar.tsx'
 import { Context, ErrorNote, outside, Icon, useOrbit, type Page, type Sheet } from './ui.tsx'
-import { SidebarUpdatePill, UpdateManager } from './update.tsx'
+import { UpdateManager } from './update.tsx'
+import { toast, ToastViewport } from './toasts.tsx'
 import { ProjectWorkspace, WorkspaceProvider } from './workspace.tsx'
 import { Workbench } from './workbench.tsx'
 import { Forms } from './forms.tsx'
 import { Setup } from './setup.tsx'
 import { mac, preference } from './device.tsx'
 import { OrbitBrand } from './orbit-brand.tsx'
-import { SidebarToggleIcon } from './chrome.tsx'
+import { SidebarToggleIcon, useNativeGrip } from './chrome.tsx'
 import { Hints } from './hints.tsx'
 import { ContextMenus } from './context-menu.tsx'
 import './style.css'
@@ -160,7 +161,6 @@ function Sidebar({
           <ActivityList />
         </div>
         <footer className="sidebar-footer">
-          <SidebarUpdatePill />
           {device.quotaMode !== 'hidden' && state.mode !== 'offline' && (
             <ProviderUsage used={device.quotaMode === 'used'} />
           )}
@@ -285,6 +285,7 @@ function App() {
     return saved >= MIN_SIDEBAR_WIDTH && saved <= MAX_SIDEBAR_WIDTH ? saved : DEFAULT_SIDEBAR_WIDTH
   })
   const [resizingSidebar, setResizingSidebar] = useState(false)
+  useNativeGrip()
   const leftClusterRef = useRef<HTMLDivElement>(null)
   const [collapsedLeftWidth, setCollapsedLeftWidth] = useState(mac ? 158 : 104)
   const [threadFocus, focusThreads] = useState(location.hash === '#threads' ? 1 : 0)
@@ -407,7 +408,7 @@ function App() {
 
   useEffect(() => {
     void refresh()
-    const warning = (e: Event) => warn((e as CustomEvent<string>).detail)
+    const warning = (e: Event) => toast({id:'system-warning',kind:'warning',title:(e as CustomEvent<string>).detail})
     window.addEventListener('orbit-warning', warning)
     const events = new EventSource('/api/events' + (mac ? '?app=mac' : ''))
     events.onmessage = () => void refresh()
@@ -725,6 +726,7 @@ function App() {
       <Hints />
       {page === 'setup' && <ContextMenus />}
       <UpdateManager>
+        <ToastViewport />
         <Notifications connected={connected} />
         {page === 'setup' ? (
           <Setup connected={connected} />

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Bell, X } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { toast } from './toasts.tsx'
 import { alertFor, alertId, duringQuietHours } from '../shared/alerts.ts'
 import type { AlertRun as Run, Thread } from '../shared/model.ts'
 import { useOrbit } from './ui.tsx'
@@ -41,7 +41,6 @@ function blocked(kind: AlertKind, t?: Thread) {
 export function Notifications({ connected }: { connected: boolean }) {
   const { state, page, current, edit, go } = useOrbit()
   const d = useDevice()
-  const [notice, set] = useState<Notice>()
   const before = useRef<Set<string> | null>(null)
   const live = useRef(connected)
   const background =
@@ -86,7 +85,6 @@ export function Notifications({ connected }: { connected: boolean }) {
       void (d.badge && count ? navigator.setAppBadge(count) : navigator.clearAppBadge()).catch(() => {})
   }, [count, d.badge])
   function open(n: Notice) {
-    set(undefined)
     if (n.run && n.approval) edit({ kind: 'run', id: n.run })
     else if (n.thread && n.run) {
       edit(null)
@@ -132,7 +130,7 @@ export function Notifications({ connected }: { connected: boolean }) {
       } catch {
         /* show in app */
       }
-      set(n)
+      toast({id: run ? alertId(run) : kind, title:n.title,action:{label:'열기',run:()=>currentOpen.current(n)}})
     }
     if (navigator.locks) void navigator.locks.request('orbit-notices', send)
     else void send()
@@ -186,16 +184,5 @@ export function Notifications({ connected }: { connected: boolean }) {
     window.addEventListener('orbit-approval', select)
     return () => window.removeEventListener('orbit-approval', select)
   }, [state.runs])
-  if (!notice) return null
-  return (
-    <div className="orbit-notification-toast" role="status">
-      <button className="plain" onClick={() => open(notice)}>
-        <Bell />
-        {notice.title}
-      </button>
-      <button className="icon" aria-label="알림 닫기" onClick={() => set(undefined)}>
-        <X />
-      </button>
-    </div>
-  )
+  return null
 }

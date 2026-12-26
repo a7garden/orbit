@@ -41,7 +41,7 @@ type Action =
   | 'screen'
   | 'driver'
   | { language: string }
-  | { grip: [number, number] }
+  | { grips: number[][]; viewport: number }
 type Bridge = { postMessage: (action: Action) => Promise<unknown> }
 export const mac = (window as Window & { webkit?: { messageHandlers?: { orbitMac?: Bridge } } }).webkit
   ?.messageHandlers?.orbitMac

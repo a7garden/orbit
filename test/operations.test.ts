@@ -76,12 +76,13 @@ test('cron catches up at most once inside grace and explains expired and overlap
   assert.equal(current().skip_reason, 'expired')
   assert.equal(current().due, now + 86400000)
   const wake = now + 4 * 86400000 + 720 * 60000
-  assert.equal(db.schedule(wake).length, 1)
+  const first = db.schedule(wake)
+  assert.equal(first.length, 1)
   assert.deepEqual(db.scheduleTick(wake), { ids: [], changed: false })
-  assert.deepEqual(db.schedule(wake + 86400000), [])
-  assert.equal(current().skip_reason, 'pending')
-  assert.equal(current().skipped_at, wake + 86400000)
-  assert.equal(db.view('offline').runs.length, 1)
+  assert.equal(db.schedule(wake + 86400000).length, 1)
+  assert.equal(db.run(first[0]).phase, 'cancelled')
+  assert.equal(current().skip_reason, 'expired')
+  assert.equal(db.view('offline').runs.length, 2)
 })
 
 test('host checks gate automatic and manual dispatch without exposing shell input or output', { skip: !process.getuid }, async (t) => {
@@ -125,6 +126,50 @@ test('host checks gate automatic and manual dispatch without exposing shell inpu
   const accepted = run()
   assert.equal(await dispatch(accepted), 'running')
   assert.deepEqual(sent, [accepted])
+})
+
+test('manual dispatch and scheduled dispatch share one pending slot; pause does not block chat', (t) => {
+  const { db, save, id, thread } = setup(t)
+  db.execute({ ...save, id, approval: false }, now - 1)
+  const request = db.schedule(now)[0]
+  const manual = { type: 'automation.run', id, request: crypto.randomUUID() } as const
+  assert.throws(() => db.execute(manual, now), /진행 중/)
+  db.execute({ type: 'automation.pause', id, paused: true }, now)
+  assert.equal(db.claim(now), null)
+  assert.equal(db.run(request).phase, 'queued')
+  const chat = db.execute({ type: 'message.send', thread, request: crypto.randomUUID(), prompt: 'new' }, now)
+  assert.equal(db.claim(now)?.id, chat)
+  db.finish(chat, 'done', 'done', now)
+  db.execute({ type: 'automation.pause', id, paused: false }, now)
+  assert.equal(db.claim(now)?.id, request)
+  assert.throws(() => db.execute(manual, now), /진행 중/)
+  db.finish(request, 'done', 'result', now)
+  assert.equal(db.execute(manual, now), manual.request)
+  assert.equal(db.execute(manual, now), manual.request)
+  assert.deepEqual(db.schedule(now + 86400000), [])
+  assert.equal(db.view('offline').automations[0].skip_reason, 'pending')
+  db.finish(db.claim(now + 86400000)!.id, 'done', 'ok', now + 86400000)
+  assert.equal(db.view('offline').automations[0].skip_reason, null)
+})
+
+test('scheduled grace covers approval and queue delays, but not an explicit manual retry', (t) => {
+  const { db, save, id } = setup(t)
+  for (const approval of [true, false]) {
+    db.execute(
+      { ...save, id, approval, schedule: { kind: 'cron', expression: '0 18 * * *', graceMinutes: 1 } },
+      now - 1,
+    )
+    const request = db.schedule(now + 59000)[0]
+    if (approval)
+      db.execute(
+        { type: 'run.review', id: request, decision: 'approve', revision: db.run(request).revision },
+        now + 60001,
+      )
+    assert.equal(db.claim(now + 60001), null)
+    assert.equal(db.run(request).phase, 'cancelled')
+  }
+  const manual = db.execute({ type: 'automation.run', id, request: crypto.randomUUID() }, now + 61000)
+  assert.equal(db.claim(now + 3600000)?.id, manual)
 })
 
 test('fresh automation runs never replace a bot session or reuse previous CLI transcripts', (t) => {

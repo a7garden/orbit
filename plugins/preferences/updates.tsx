@@ -213,9 +213,9 @@ function HostUpdateManagementCard({ detailed = false }: { detailed?: boolean }) 
       ? '새 버전으로 창을 다시 여는 중입니다…'
       : clientUpdate.failed
         ? '자동 재시작을 완료하지 못했습니다. 앱을 다시 열어 새 버전을 적용하세요.'
-        : clientUpdate.draft
-          ? '호스트 업데이트 완료 · 작성 중인 메시지 초안을 보내거나 비우면 적용할 수 있습니다.'
-          : '호스트가 새 버전으로 업데이트되었습니다. 지금 다시 열어 적용할 수 있습니다.'
+        : clientUpdate.saveFailed
+          ? '초안을 저장하지 못해 업데이트를 미뤘습니다.'
+          : '초안은 저장하고 다시 열 때 복원합니다.'
   } else if (rollout?.held) {
     badgeTone = 'info'
     badgeLabel = '버전 전환 중'
@@ -276,10 +276,7 @@ function HostUpdateManagementCard({ detailed = false }: { detailed?: boolean }) 
         <div className="update-hero-main">
           <div className="update-title-row">
             <b>orbit {version}</b>
-            <code className="rev-chip">
-              {revision ? revision.slice(0, 8) : isPreview ? 'preview' : 'dev'}
-            </code>
-            <span className={'update-pill tone-' + badgeTone}>
+            <span className={'update-state tone-' + badgeTone}>
               {badgeTone === 'ok' ? (
                 <CheckCircle2 />
               ) : badgeTone === 'info' ? (
@@ -294,29 +291,21 @@ function HostUpdateManagementCard({ detailed = false }: { detailed?: boolean }) 
           </div>
           <p className="update-status-text" role="status">
             {statusLine}
-            {!detailed && (
-              <>
-                {' · '}
-                <button
-                  type="button"
-                  className="plain update-detail-toggle"
-                  aria-expanded={showPipeline}
-                  onClick={() => setShowPipeline((v) => !v)}
-                >
-                  {showPipeline ? '세부 정보 접기' : '세부 정보'}
-                </button>
-              </>
-            )}
           </p>
         </div>
         <div className="update-hero-actions">
-          {clientUpdate?.pending && !clientUpdate.locked && !clientUpdate.failed ? (
+          {!detailed && (
             <button
               type="button"
-              className="primary btn-sm"
-              disabled={clientUpdate.draft}
-              onClick={clientUpdate.applyNow}
+              className="plain update-detail-toggle"
+              aria-expanded={showPipeline}
+              onClick={() => setShowPipeline((v) => !v)}
             >
+              {showPipeline ? '세부 정보 접기' : '세부 정보'}
+            </button>
+          )}
+          {clientUpdate?.pending && !clientUpdate.locked && !clientUpdate.failed ? (
+            <button type="button" className="primary btn-sm" onClick={clientUpdate.applyNow}>
               지금 적용
             </button>
           ) : (
@@ -393,7 +382,7 @@ function HostUpdateManagementCard({ detailed = false }: { detailed?: boolean }) 
         hint={
           device.deferReload
             ? '호스트는 백그라운드에서 갱신하고, 이 기기의 창과 Mac 앱은 ‘지금 적용’을 누를 때 다시 엽니다.'
-            : '작성 중인 초안이나 열린 터미널·브라우저가 없을 때 새 버전으로 자동 전환합니다.'
+            : '입력이 멈추면 초안을 저장하고 업데이트합니다. 열린 터미널과 브라우저는 닫을 때까지 기다립니다.'
         }
         value={device.deferReload ? 'manual' : 'auto'}
         options={[

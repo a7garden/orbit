@@ -537,42 +537,6 @@ aside.navigation-shell.is-resizing {
   padding: 4px 8px max(6px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
 }
-.sidebar-update-pill {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 4px 3px 6px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--focus) 11%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--focus) 26%, var(--line));
-}
-.sidebar-update-info.plain {
-  flex: 1;
-  min-width: 0;
-  justify-content: flex-start;
-  gap: 6px;
-  min-height: 25px;
-  padding: 2px 4px;
-  font-size: 12px;
-  font-weight: 540;
-  color: var(--ink);
-}
-.sidebar-update-info svg {
-  width: 14px;
-  height: 14px;
-  color: var(--focus);
-}
-.sidebar-update-act {
-  min-height: 24px;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 6px;
-  font-size: 11.5px;
-  font-weight: 590;
-  background: var(--primary);
-  color: var(--inverse);
-  border-color: var(--primary);
-}
 .sidebar-footer:empty {
   display: none;
 }

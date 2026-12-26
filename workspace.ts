@@ -36,6 +36,7 @@ import {
 } from './shared/model.ts'
 
 import { InputError } from './server/input-error.ts'
+import { nextWeekly } from './shared/weekly-clock.ts'
 import { ProjectApps } from './server/project-apps.ts'
 import { Rooms } from './plugins/threads/rooms.ts'
 import { pageTools, type PageAccess } from './shared/plugins.ts'
@@ -140,6 +141,7 @@ export class Workspace {
       'model TEXT',
       'thinking TEXT',
       'resume_at INTEGER',
+      'automation_deadline INTEGER',
       'started INTEGER',
       'attempts INTEGER NOT NULL DEFAULT 0',
       'round_id TEXT',
@@ -152,6 +154,9 @@ export class Workspace {
     ]) {
       if (!columns.has(field.split(' ')[0])) this.#db.exec('ALTER TABLE runs ADD COLUMN ' + field)
     }
+    this.#db.exec(
+      "CREATE INDEX IF NOT EXISTS waiting_deadline ON runs(automation_deadline) WHERE automation_deadline IS NOT NULL AND phase IN ('approval','queued')",
+    )
     this.#db.exec('CREATE INDEX IF NOT EXISTS room_round ON runs(round_id) WHERE round_id IS NOT NULL')
     if (!this.#all<{ name: string }>('PRAGMA table_info(threads)').some((c) => c.name === 'archived')) {
       this.#db.exec('ALTER TABLE threads ADD COLUMN archived INTEGER NOT NULL DEFAULT 0')
@@ -1630,12 +1635,20 @@ export class Workspace {
         case 'automation.run': {
           const a = this.#automation(c.id)
           if (a.paused) throw new InputError('자동화를 재개한 뒤 실행하세요.')
+          this.#expireAutomations(now)
+          if (this.#pendingAutomation(a.id, c.request)) throw new InputError('이전 요청이 진행 중입니다.')
           return this.#enqueue(c.request, a.thread, a.prompt, now, a)
         }
         case 'run.review': {
           const run = this.run(c.id)
           if (run.phase !== 'approval' || c.revision !== run.revision)
             throw new InputError('이미 처리했거나 변경된 요청입니다.')
+          if (run.automation && c.decision === 'approve') {
+            if (this.#automation(run.automation).paused)
+              throw new InputError('자동화를 재개한 뒤 실행하세요.')
+            this.#expireAutomations(now)
+            if (this.run(c.id).phase === 'cancelled') return c.id
+          }
           const target = this.target(run.thread)
           if (target.project)
             this.#events.emit({
@@ -1865,12 +1878,36 @@ export class Workspace {
     return id
   }
 
+  #pendingAutomation(id: string, except = '') {
+    return !!this.#db
+      .prepare(
+        "SELECT 1 FROM runs WHERE automation=? AND id<>? AND phase IN ('approval','queued','starting','running') LIMIT 1",
+      )
+      .get(id, except)
+  }
+  #expireAutomations(now: number) {
+    const expired = this.#all<{ id: string; automation: string }>(
+      "SELECT id,automation FROM runs WHERE automation_deadline IS NOT NULL AND automation_deadline<? AND phase IN ('approval','queued')",
+      now,
+    )
+    for (const row of expired) {
+      this.#write(
+        "UPDATE runs SET phase='cancelled',result=?,finished=?,unread=0 WHERE id=?",
+        '지연 허용 시간 초과',
+        now,
+        row.id,
+      )
+      this.#write("INSERT OR REPLACE INTO automation_skips VALUES (?,?,'expired')", row.automation, now)
+    }
+    return expired.length > 0
+  }
   // A missed cadence is coalesced. Advancing due and creating the run commit together.
   schedule(now: number) {
     return this.scheduleTick(now).ids
   }
   scheduleTick(now: number) {
     return this.#transaction(() => {
+      const expiredRuns = this.#expireAutomations(now)
       const due = this.#all<AutomationRow>(
         `SELECT a.* FROM automations a JOIN threads t ON a.thread=t.id
         WHERE a.paused=0 AND t.paused=0 AND a.due<=? ORDER BY a.due`,
@@ -1879,19 +1916,14 @@ export class Workspace {
       const ids: string[] = []
       for (const row of due) {
         const a = asAutomation(row)
-        const pending = this.#all(
-          "SELECT 1 FROM runs WHERE automation=? AND phase IN ('approval','queued','starting','running')",
-          a.id,
-        )
-        // A long outage may include both expired and eligible slots. Only the latest window matters.
         const schedule = a.schedule
-        const cutoff = schedule.kind === 'cron' ? now - schedule.graceMinutes * 60000 : null
-        const expired =
-          cutoff !== null &&
-          row.due !== null &&
-          row.due < cutoff &&
-          (nextDue(schedule, cutoff - 1) ?? Infinity) > now
-        if (pending.length || expired) {
+        // Anchor catch-up to the last scheduled slot, not the wake-up time.
+        const deadline =
+          schedule.kind === 'cron'
+            ? (nextWeekly(schedule.expression, now, -1) ?? row.due!) + schedule.graceMinutes * 60000
+            : null
+        const expired = deadline !== null && deadline < now
+        if (this.#pendingAutomation(a.id) || expired) {
           this.#write(
             'INSERT OR REPLACE INTO automation_skips VALUES (?,?,?)',
             a.id,
@@ -1902,6 +1934,8 @@ export class Workspace {
           const request = randomUUID()
           try {
             this.#enqueue(request, a.thread, a.prompt, now, a)
+            if (deadline !== null)
+              this.#write('UPDATE runs SET automation_deadline=? WHERE id=?', deadline, request)
           } catch (error) {
             if (!(error instanceof InputError)) throw error
             this.#write(
@@ -1925,15 +1959,18 @@ export class Workspace {
         }
         this.#write('UPDATE automations SET due=? WHERE id=?', nextDue(a.schedule, now), a.id)
       }
-      return { ids, changed: due.length > 0 }
+      return { ids, changed: expiredRuns || due.length > 0 }
     })
   }
   claim(now = Date.now()) {
     return this.#transaction(() => {
+      this.#expireAutomations(now)
       const row = this.#all<Run>(
         `SELECT r.* FROM runs r JOIN threads t ON r.thread=t.id
-        WHERE r.phase='queued' AND r.queue_item<>2 AND t.paused=0 AND (r.resume_at IS NULL OR r.resume_at<=?) AND NOT EXISTS (
-          SELECT 1 FROM runs b WHERE b.thread=r.thread AND (b.phase IN ('starting','running') OR (b.phase='queued' AND b.rowid<r.rowid))
+        WHERE r.phase='queued' AND r.queue_item<>2 AND t.paused=0 AND (r.resume_at IS NULL OR r.resume_at<=?)
+        AND NOT EXISTS (SELECT 1 FROM automations a WHERE a.id=r.automation AND a.paused=1)
+        AND NOT EXISTS (
+          SELECT 1 FROM runs b WHERE b.thread=r.thread AND (b.phase IN ('starting','running') OR (b.phase='queued' AND b.rowid<r.rowid AND NOT EXISTS (SELECT 1 FROM automations a WHERE a.id=b.automation AND a.paused=1)))
         ) ORDER BY r.rowid LIMIT 1`,
         now,
       )[0]
@@ -2115,6 +2152,8 @@ export class Workspace {
     )
     if (changed) {
       const row = this.run(id)
+      if (row.automation && phase === 'done')
+        this.#write('DELETE FROM automation_skips WHERE id=?', row.automation)
       const { project } = this.target(row.thread)
       const isolated = this.isolated(row)
       if (project)

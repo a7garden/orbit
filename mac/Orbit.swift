@@ -7,14 +7,34 @@ import UniformTypeIdentifiers
 // free section of the title strip accepts a window drag, never a tab or editor.
 @MainActor
 private final class OrbitWindow: NSWindow {
-    var grip: ClosedRange<CGFloat>?
+    var grips: [CGRect] = []
+    private var dragAnchor: NSPoint?
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .leftMouseDown, attachedSheet == nil,
-           let grip, let contentView {
-            let point = contentView.convert(event.locationInWindow, from: nil)
-            if point.y >= contentView.bounds.height - 47, grip.contains(point.x) {
+        if event.type == .leftMouseDown || attachedSheet != nil || styleMask.contains(.fullScreen) {
+            dragAnchor = nil
+        }
+        // AppKit normally takes over tracking. If it leaves drag events in our
+        // queue, keep the pressed point under the cursor instead of forwarding to WebKit.
+        if let anchor = dragAnchor {
+            if event.type == .leftMouseUp { dragAnchor = nil; return }
+            if event.type == .leftMouseDragged {
+                let cursor = convertPoint(toScreen: event.locationInWindow)
+                var next = frame
+                next.origin = NSPoint(x: cursor.x - anchor.x, y: cursor.y - anchor.y)
+                setFrameOrigin(constrainFrameRect(next, to: screen).origin)
+                return
+            }
+        }
+        if event.type == .leftMouseDown, attachedSheet == nil, !styleMask.contains(.fullScreen),
+           let contentView, !grips.isEmpty {
+            let local = contentView.convert(event.locationInWindow, from: nil)
+            let point = CGPoint(x: local.x, y: contentView.isFlipped ? local.y : contentView.bounds.maxY - local.y)
+            if point.x >= 76, point.y >= 3, grips.contains(where: { $0.contains(point) }) {
                 if event.clickCount == 2 { performZoom(nil) }
-                else { performDrag(with: event) }
+                else {
+                    dragAnchor = event.locationInWindow
+                    performDrag(with: event)
+                }
                 return
             }
         }
@@ -173,8 +193,15 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
         let origin = message.frameInfo.securityOrigin
         guard message.webView === webView, message.frameInfo.isMainFrame, origin.protocol == "http",
               origin.host == "127.0.0.1", origin.port == address.port else { reply(nil, "Invalid origin"); return }
-        if let data = message.body as? [String: Any], let rect = data["grip"] as? [Double], rect.count == 2 {
-            window.grip = rect[0] >= 80 && rect[1] > rect[0] ? CGFloat(rect[0])...CGFloat(rect[1]) : nil
+        if let data = message.body as? [String: Any], let rects = data["grips"] as? [[Double]],
+           let width = data["viewport"] as? Double, width.isFinite, width > 0 {
+            let scale = webView.bounds.width / CGFloat(width)
+            window.grips = rects.prefix(64).compactMap { r in
+                guard r.count == 4, r.allSatisfy({ $0.isFinite }), r[0] >= 0, r[1] >= 0,
+                      r[2] <= width, r[3] <= 54, r[2] > r[0], r[3] > r[1] else { return nil }
+                return CGRect(x: CGFloat(r[0]) * scale, y: CGFloat(r[1]) * scale,
+                              width: CGFloat(r[2]-r[0]) * scale, height: CGFloat(r[3]-r[1]) * scale)
+            }
             reply(true, nil)
             return
         }
@@ -367,6 +394,7 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
         permissionDrop?.dismiss()
         reconnect.isHidden = true
         webView.isHidden = false
+        window.grips = []
         webView.load(URLRequest(url: address, cachePolicy: .reloadIgnoringLocalCacheData))
     }
 
@@ -446,6 +474,7 @@ final class Orbit: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if (error as NSError).code != NSURLErrorCancelled {
+            window.grips = []
             webView.isHidden = true
             reconnect.isHidden = false
         }

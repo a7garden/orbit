@@ -16,10 +16,9 @@ import { openMenu, type Action } from './context-menu.tsx'
 import { openChanges } from './links.tsx'
 import { MessageSquare, PanelsTopLeft, Search, X } from 'lucide-react'
 import { ErrorNote, Dialog, Icon, useOrbit } from './ui.tsx'
-import { UpdateNotice } from './update.tsx'
 import { WorkspaceTabs, useWindowTabs } from './workspace.tsx'
 import { preference } from './device.tsx'
-import { SidebarToggleIcon, useNativeGrip } from './chrome.tsx'
+import { SidebarToggleIcon } from './chrome.tsx'
 import { webHost, type Target } from './host.ts'
 import { availablePanels, type Panel as Tool } from '../shared/plugins.ts'
 
@@ -38,7 +37,6 @@ export function WindowTabs({
   collapsedLeftWidth,
   toggleSidebar,
   controls,
-  gripActive,
 }: {
   label: string
   sidebarOpen: boolean
@@ -46,14 +44,11 @@ export function WindowTabs({
   collapsedLeftWidth: number
   toggleSidebar: () => void
   controls?: ReactNode
-  gripActive: boolean
 }) {
-  const { sheet, state, page, current } = useOrbit()
+  const { state, page, current } = useOrbit()
   const { layout } = useWindowTabs()
   const bot = page === 'thread' && state.threads.some((t) => t.id === current && t.kind === 'staff')
   const [actions, setActions] = useState<HTMLDivElement | null>(null)
-  const drag = useRef<HTMLSpanElement>(null)
-  useNativeGrip(drag, gripActive && !sheet)
   return (
     <header className="topbar">
       {compact ? (
@@ -74,7 +69,7 @@ export function WindowTabs({
         />
       )}
       {layout && !bot && <WorkspaceTabs label={label} actions={actions} />}
-      <span ref={drag} className="drag-zone" aria-hidden />
+      <span className="drag-zone" aria-hidden />
       <div className="window-controls" ref={setActions} />
       {controls && <div className="window-controls">{controls}</div>}
     </header>
@@ -186,8 +181,6 @@ export function Workbench({
   }, [thread?.id, thread?.archived, panel, focus, choosing, tool])
 
   const frame = useRef<HTMLDivElement>(null)
-  const wideDrag = useRef<HTMLSpanElement>(null)
-  useNativeGrip(wideDrag, wide && !!panel && !sheet)
 
   const [width, size] = useState(() => Number(preference('width')) || DEFAULT_DOCK_WIDTH)
   const [toolWidth, sizeTool] = useState(() => Number(preference('toolWidth')) || DEFAULT_TOOL_WIDTH)
@@ -393,7 +386,6 @@ export function Workbench({
           collapsedLeftWidth={collapsedLeftWidth}
           toggleSidebar={toggleSidebar}
           controls={topbarControls}
-          gripActive={!(wide && dockOpen)}
         />
         <div className="workspace-card">
           {!connected && (!thread || tool) && (
@@ -401,7 +393,6 @@ export function Workbench({
               서버에 다시 연결하는 중입니다.<button onClick={onRefresh}>새로고침</button>
             </div>
           )}
-          <UpdateNotice />
           {!sheet && (!thread || tool) && <ErrorNote />}
           <div className="content">{children}</div>
         </div>
@@ -480,7 +471,7 @@ export function Workbench({
                       <span>채팅으로 전환</span>
                     </button>
                   )}
-                  <span ref={wideDrag} className="drag-zone" aria-hidden />
+                  <span className="drag-zone" aria-hidden />
                 </>
               )}
               <div className="dock-tabs" role="tablist" aria-label="패널 보기">

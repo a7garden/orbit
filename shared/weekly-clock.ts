@@ -27,20 +27,25 @@ export function weeklyClock(expression: string) {
   return { minutes, hours, days }
 }
 
-export function nextWeekly(expression: string, now: number) {
+export function nextWeekly(expression: string, now: number, direction: 1 | -1 = 1) {
   const clock = weeklyClock(expression)
   if (!clock) return null
   const kst = 9 * 3600000
   const date = new Date(now + kst)
   const midnight = date.setUTCHours(0, 0, 0, 0) - kst
-  for (let delta = 0; delta <= 7; delta++) {
-    if (!clock.days.includes((date.getUTCDay() + delta) % 7)) continue
+  if (direction === -1) {
+    clock.hours.reverse()
+    clock.minutes.reverse()
+  }
+  for (let offset = 0; offset <= 7; offset++) {
+    const delta = direction * offset
+    if (!clock.days.includes((date.getUTCDay() + delta + 7) % 7)) continue
     for (const hour of clock.hours) {
       const base = midnight + (delta * 24 + hour) * 3600000
-      if (base + 3600000 <= now) continue
+      if (direction === 1 ? base + 3600000 <= now : base > now) continue
       for (const minute of clock.minutes) {
         const due = base + minute * 60000
-        if (due > now) return due
+        if (direction === 1 ? due > now : due <= now) return due
       }
     }
   }

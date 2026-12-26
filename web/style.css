@@ -1746,30 +1746,6 @@ input[type='checkbox'] {
   align-items: center;
   gap: 4px;
 }
-.update-notice {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  background: color-mix(in srgb, var(--focus) 8%, var(--surface));
-  color: var(--ink);
-  font-size: 12.5px;
-  border-bottom: 1px solid var(--line);
-}
-.update-notice svg {
-  width: 15px;
-  height: 15px;
-  color: var(--focus);
-}
-.update-notice span {
-  flex: 1;
-  min-width: 0;
-}
-.update-notice button {
-  min-height: 26px;
-  padding: 3px 10px;
-  font-size: 12px;
-}
 .error {
   color: var(--red);
   background: var(--rail);

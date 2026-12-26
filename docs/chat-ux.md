@@ -71,6 +71,15 @@ Orbit에서는 같은 프로젝트의 대화가 폴더를 공유하지만, 대�
 | 25 | `preview/PreviewView.tsx`, `preview/PreviewAnnotationSpeech.tsx` | 제어가 허용된 내장 브라우저에서 요소를 직접 고른다. 입력·편집 영역과 iframe은 제외하고 구조 경로만 초안에 넣는다. |
 | 26 | `chat/VoiceInputPill.tsx`, `chat/VoiceInputSetup.tsx` | 기기 내 인식이 지원되는 언어만 받아쓴다. 설치나 외부 인식으로 대체하지 않는다. |
 
+## 시스템 알림과 업데이트
+
+T3 Code의 [공통 토스트](https://github.com/pingdotgg/t3code/blob/db03ce0da8c2322018c959be23602562418aecfb/apps/web/src/components/ui/toast.tsx)는 기본 위치가 우측 상단이며, 특정 요소에 붙는 피드백은 별도 관리한다. [업데이트 알림](https://github.com/pingdotgg/t3code/blob/db03ce0da8c2322018c959be23602562418aecfb/apps/web/src/components/desktopUpdate.toast.tsx)과 [설치 동작](https://github.com/pingdotgg/t3code/blob/db03ce0da8c2322018c959be23602562418aecfb/apps/web/src/components/sidebar/SidebarUpdatePill.tsx)도 분리한다. Orbit은 알림과 작업을 분리하되 사용자가 정한 자동·수동 갱신 방식을 유지한다.
+
+- 업데이트 대기·실패, 시스템 경고, OS 알림을 전달할 수 없는 경우는 [공통 토스트](../web/toasts.tsx)를 쓴다. 상단 도구 모음 아래 오른쪽에 최대 3개를 겹치지 않게 표시한다. 같은 ID는 교체하고 본문이나 입력창을 밀지 않는다.
+- 기본 4.5초, 동작이 있으면 8초 후 사라진다. 포인터나 키보드 포커스가 머무는 동안 유지한다. 닫기는 알림만 닫으며 승인·실행·초안은 건드리지 않는다. 계속 확인해야 하는 내용은 설정·받은함·실행 기록에서 찾는다.
+- 입력 오류와 연결 상태는 해당 작업 가까이에 표시한다. 자동으로 적용 가능한 업데이트는 별도 배너 없이 [저장 확인 후 전환](host.md#자동-배포와-앱-업데이트)한다.
+- Mac에서는 타이틀바와 사이드바 상단의 빈 영역을 끌어 창을 이동한다. 탭·버튼·입력칸과 창 제어 버튼은 제외한다.
+
 ## 공통 화면과 적용 범위
 
 - `ui/`와 `AnimatedHeight.tsx`에서 상태·피드백과 펼침 동작의 역할을 비교했다. Orbit은 별도 모션 라이브러리 없이 `shared/orbit-ui.css`를 React, 선언형 JSON, 격리된 HTML에 적용한다. 상태·안내·진행률·펼침은 같은 의미와 색을 쓰며, OS 또는 Orbit에서 동작 줄이기를 선택하면 이동과 회전을 생략한다. [예제](../examples/review.orbit.json)

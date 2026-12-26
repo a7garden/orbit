@@ -48,7 +48,7 @@ import { desktopVisual } from '../../web/visual-image.ts'
 import { AppAnswer } from '../records/preview.tsx'
 import { Phase } from '../activity/operations.tsx'
 
-import { persistDraft, restoreDrafts } from './draft-store.ts'
+import { persistDraft, persistQueuedDraft, restoreDrafts } from './draft-store.ts'
 type Draft = {
   text: string
   photos: Photo[]
@@ -57,7 +57,7 @@ type Draft = {
   request: ReturnType<typeof crypto.randomUUID>
 }
 const drafts = new Map<string, Draft>()
-export const recoverDrafts = () => restoreDrafts(drafts)
+export const recoverDrafts = () => restoreDrafts(drafts, queuedDrafts)
 if (typeof window !== 'undefined')
   window.addEventListener('orbit-terminal-text', (event) => {
     const { id, selected, source } = (event as CustomEvent).detail
@@ -74,7 +74,10 @@ if (typeof window !== 'undefined')
     window.dispatchEvent(new CustomEvent('orbit-inserted', { detail: id }))
   })
 const queuedDrafts = new Map<string, string>()
-export const hasDrafts = () => drafts.size > 0 || queuedDrafts.size > 0
+export function retryDraftWrites() {
+  for (const [id, draft] of drafts) persistDraft(id, draft)
+  for (const [revision, text] of queuedDrafts) persistQueuedDraft(revision, text)
+}
 export function subscribeDrafts(notify: () => void) {
   window.addEventListener('orbit-drafts', notify)
   return () => window.removeEventListener('orbit-drafts', notify)
@@ -98,7 +101,10 @@ export function Chat({ thread: t }: { thread: Thread }) {
       state.runs.filter((r) => isQueuedMessage(r) && r.queue_item === 2).map((r) => r.revision),
     )
     const before = queuedDrafts.size
-    for (const revision of queuedDrafts.keys()) if (!held.has(revision)) queuedDrafts.delete(revision)
+    for (const revision of queuedDrafts.keys()) if (!held.has(revision)) {
+      queuedDrafts.delete(revision)
+      persistQueuedDraft(revision)
+    }
     if (before !== queuedDrafts.size) window.dispatchEvent(new Event('orbit-drafts'))
   }, [state.runs])
   const queued = messages.filter(isQueuedMessage)
@@ -119,7 +125,7 @@ export function Chat({ thread: t }: { thread: Thread }) {
   const [posting, setPosting] = useState(false)
   const request = useRef(drafts.get(t.id)?.request ?? crypto.randomUUID())
   useLayoutEffect(() => {
-    if (draft || files.length || nativeApp)
+    if (draft || files.length || photos.length || nativeApp)
       drafts.set(t.id, { text: draft, files, photos, nativeApp, request: request.current })
     else drafts.delete(t.id)
     persistDraft(t.id, drafts.get(t.id))
@@ -1209,6 +1215,7 @@ function QueuedMessage({ run, move }: { run: Run; move?: () => Promise<void> }) 
   function change(value: string) {
     if (value === prompt) queuedDrafts.delete(revision)
     else queuedDrafts.set(revision, value)
+    persistQueuedDraft(revision, queuedDrafts.get(revision))
     setDraft({ revision, text: value })
     window.dispatchEvent(new Event('orbit-drafts'))
   }

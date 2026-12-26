@@ -10,7 +10,8 @@ const ids = new Set<string>()
 export function recoveredThreads() {
   return new Set(ids)
 }
-export async function restoreDrafts<T>(destination: Map<string, T>) {
+const queuePrefix = 'queued:'
+export async function restoreDrafts<T>(destination: Map<string, T>, queued?: Map<string, string>) {
   if (location.hostname !== '127.0.0.1' && location.hostname !== 'localhost') return
   try {
     owner = sessionStorage.getItem('orbit-writer') || crypto.randomUUID()
@@ -32,10 +33,11 @@ export async function restoreDrafts<T>(destination: Map<string, T>) {
       if (time < Date.now() - ttl) item.delete()
       else if (writer === owner || time > (current.get(id) ?? 0)) {
         current.set(id, writer === owner ? Infinity : time)
-        destination.set(id, value)
+        if (id.startsWith(queuePrefix)) queued?.set(id.slice(queuePrefix.length), value.text)
+        else destination.set(id, value)
         keys.set(id, String(item.key))
         revisions.set(id, value.request)
-        ids.add(id)
+        if (!id.startsWith(queuePrefix)) ids.add(id)
       }
       item.continue()
     }
@@ -47,16 +49,53 @@ export async function restoreDrafts<T>(destination: Map<string, T>) {
     db = undefined
   }
 }
-export function persistDraft(id: string, value?: { request: string }) {
-  if (!db) return
-  const warn = () =>
+export function persistQueuedDraft(revision: string, text?: string) {
+  persistDraft(queuePrefix + revision, text === undefined ? undefined : { request: revision, text })
+}
+// Don't reopen a window until the last write for each draft has actually committed.
+const writes = new Map<string, Promise<boolean>>()
+export async function flushDrafts() {
+  const pending = [...writes.values()]
+  if (!pending.length) return true
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      Promise.all(pending).then((results) => results.every(Boolean) && writes.size === 0),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), 3000)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+export function persistDraft(id: string, value?: { request: string; text?: string }) {
+  if (!db) {
+    if (value) writes.set(id, Promise.resolve(false))
+    else writes.delete(id)
+    return
+  }
+  let done!: (ok: boolean) => void
+  const pending = new Promise<boolean>((resolve) => {
+    done = resolve
+  })
+  writes.set(id, pending)
+  const warn = () => {
+    done(false)
+    if (writes.get(id) !== pending) return
     window.dispatchEvent(
       new CustomEvent('orbit-warning', {
         detail: '이 기기에 초안을 저장하지 못했습니다. 창을 닫기 전에 내용을 복사하세요.',
       }),
     )
+  }
+  let tx: IDBTransaction | undefined
   try {
-    const tx = db.transaction(storeName, 'readwrite')
+    tx = db.transaction(storeName, 'readwrite')
+    tx.oncomplete = () => {
+      if (writes.get(id) === pending) writes.delete(id)
+      done(true)
+    }
     tx.onabort = warn
     const store = tx.objectStore(storeName)
     const previous = keys.get(id)
@@ -79,6 +118,14 @@ export function persistDraft(id: string, value?: { request: string }) {
       ids.delete(id)
     }
   } catch {
+    if (tx) {
+      tx.onabort = null
+      try {
+        tx.abort()
+      } catch {
+        /* already inactive */
+      }
+    }
     warn()
   }
 }

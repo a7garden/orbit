@@ -181,6 +181,7 @@ CREATE TABLE IF NOT EXISTS runs (
   model TEXT,
   thinking TEXT,
   resume_at INTEGER,
+  automation_deadline INTEGER,
   attempts INTEGER NOT NULL DEFAULT 0,
   round_id TEXT,
   speaker TEXT REFERENCES threads(id),
