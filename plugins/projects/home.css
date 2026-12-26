@@ -1,6 +1,10 @@
+.project-page.page,
+.work-page.page {
+  width: min(100%, var(--panel-outer));
+  padding: clamp(24px, 4vh, 40px) var(--panel-gutter) 56px;
+  font-size: var(--panel-body);
+}
 .project-page.page {
-  max-width: 810px;
-  padding: clamp(32px, 6vw, 72px) clamp(20px, 5vw, 58px) 64px;
   container-type: inline-size;
 }
 .home-path,
@@ -43,7 +47,12 @@
 .home-title h1 {
   flex: 1;
   margin: 0;
-  font-size: clamp(23px, 4cqw, 29px);
+}
+.home-title h1,
+.work-page.page h1,
+dialog:has(.project-settings) #sheet-title {
+  font-size: var(--panel-title);
+  font-weight: 650;
   line-height: 1.25;
   letter-spacing: -0.035em;
   overflow-wrap: anywhere;
@@ -103,7 +112,7 @@
 }
 .project-page .subhead h2 {
   color: var(--ink);
-  font-size: 15px;
+  font-size: var(--panel-section);
   font-weight: 630;
   letter-spacing: -0.02em;
   margin: 0;
@@ -141,6 +150,12 @@
 .project-page .project-chat:hover,
 .project-page .home-row:hover {
   background: var(--hover);
+}
+.project-page .project-chat .row-title b,
+.project-page .project-launcher span,
+.project-settings .settings-name strong {
+  font-size: var(--panel-body);
+  font-weight: 550;
 }
 .project-page .project-chat .link-row {
   padding: 12px 0;
@@ -212,7 +227,11 @@
   font-size: 13px;
 }
 dialog:has(.project-settings) {
-  width: min(660px, calc(100vw - 28px));
+  width: min(calc(var(--panel-outer) + 2px), calc(100vw - 28px));
+  font-size: var(--panel-body);
+}
+dialog:has(.project-settings) > :is(header, .dialog-content) {
+  padding-inline: var(--panel-gutter);
 }
 .project-settings {
   min-width: 0;
@@ -226,7 +245,7 @@ dialog:has(.project-settings) {
   padding-bottom: 10px;
 }
 .project-settings nav button {
-  font-size: 13px;
+  font-size: var(--panel-label);
   color: var(--muted);
   padding: 6px 10px;
 }
@@ -248,8 +267,9 @@ dialog:has(.project-settings) {
   overflow-wrap: anywhere;
   color: var(--muted);
 }
-.project-settings h2 {
-  font-size: 15px;
+.project-settings h2,
+.work-page.page .subhead h2 {
+  font-size: var(--panel-section);
 }
 .project-settings .home-path {
   margin-bottom: 0;

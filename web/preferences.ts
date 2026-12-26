@@ -65,7 +65,7 @@ const preferenceSchema = z.object({
   size: z.int().min(12).max(24).default(15),
   codeSize: z.int().min(11).max(22).default(13),
   leading: z.number().min(1.3).max(2.1).default(1.65),
-  width: z.int().min(540).max(1200).default(820),
+  width: z.int().min(540).max(1200).default(736),
   contrast: z.boolean().default(false),
   reduce: z.boolean().default(false),
   dense: z.boolean().default(false),
@@ -118,7 +118,10 @@ export const deviceDefaults = preferenceSchema.parse({})
 const key = 'orbit.device.v1'
 function read() {
   try {
-    return preferenceSchema.parse(JSON.parse(localStorage.getItem(key) ?? '{}'))
+    const saved = JSON.parse(localStorage.getItem(key) ?? '{}')
+    // Earlier versions persisted all defaults even when only another setting changed.
+    if (!saved.widthVersion && saved.width === 820) delete saved.width
+    return preferenceSchema.parse(saved)
   } catch {
     return deviceDefaults
   }
@@ -137,7 +140,7 @@ export function configure(change: Partial<Device>) {
   const parsed = preferenceSchema.safeParse({ ...device, ...change })
   if (!parsed.success) return false
   try {
-    localStorage.setItem(key, JSON.stringify(parsed.data))
+    localStorage.setItem(key, JSON.stringify({ ...parsed.data, widthVersion: 2 }))
   } catch {
     window.dispatchEvent(new CustomEvent('orbit-warning', { detail: '기기에 설정을 저장할 수 없습니다.' }))
     return false

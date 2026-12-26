@@ -154,7 +154,7 @@ export function ChatOptions() {
         <Range title="본문 크기" field="size" min={12} max={24} unit="px" />
         <Range title="코드 크기" field="codeSize" min={11} max={22} unit="px" />
         <Range title="줄 높이" field="leading" min={1.3} max={2.1} step={0.05} />
-        <Range title="최대 너비" field="width" min={540} max={1200} step={20} unit="px" />
+        <Range title="최대 너비" field="width" min={540} max={1200} step={4} unit="px" />
       </Group>
 
       <Group

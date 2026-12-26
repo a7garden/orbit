@@ -28,6 +28,13 @@
   --shadow-lg: 0 22px 64px rgba(0, 0, 0, 0.56);
 }
 :root {
+  --panel-width: var(--chat-width, 736px);
+  --panel-gutter: clamp(14px, 3vw, 24px);
+  --panel-outer: calc(var(--panel-width) + 2 * var(--panel-gutter));
+  --panel-title: 22px;
+  --panel-section: max(16px, var(--panel-body));
+  --panel-body: var(--chat-size, 15px);
+  --panel-label: 13px;
   --control-height: 28px;
   --control-padding: 4px 9px;
   color-scheme: light;
@@ -69,6 +76,8 @@
 }
 * {
   box-sizing: border-box;
+  /* Stop rubber-banding in WebKit, including nested panes with their own containment rules. */
+  overscroll-behavior: none !important;
 }
 body,
 h1,
@@ -1290,13 +1299,13 @@ main {
   flex: 1;
   overflow: auto;
   min-height: 0;
-  padding: 0 24px;
+  padding: 0 var(--panel-gutter);
   display: flex;
   flex-direction: column;
 }
 .messages,
 .composer {
-  width: min(100%, 748px);
+  width: min(100%, var(--panel-width));
   margin-inline: auto;
 }
 .messages {
@@ -1376,7 +1385,7 @@ main {
 .composer {
   flex: none;
   padding: 5px 0 max(10px, env(safe-area-inset-bottom));
-  max-width: calc(100% - 48px);
+  max-width: calc(100% - 2 * var(--panel-gutter));
 }
 .composer > small {
   display: block;
@@ -1872,12 +1881,6 @@ input[type='checkbox'] {
   .run-row .phase,
   .run-row time {
     justify-self: end;
-  }
-  .transcript {
-    padding: 0 16px;
-  }
-  .composer {
-    max-width: calc(100% - 28px);
   }
   .message .copy {
     margin-left: 0;

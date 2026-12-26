@@ -1,114 +1,13 @@
-/* Theme slots also drive the swatches in Appearance. */
-[data-theme='light'][data-palette='graphite'] {
-  --bg: #fcfbf8;
-  --rail: #efede8;
-  --surface: #f6f4ef;
-  --card: #fffefa;
-  --dock-bg: #f8f7f3;
-  --ink: #252421;
-  --muted: #686661;
-  --on: #dfdcd4;
-  --hover: #e9e6df;
-  --focus: #91602e;
-}
-[data-theme='dark'][data-palette='graphite'] {
-  --bg: #1e1e1e;
-  --rail: #292929;
-  --surface: #262626;
-  --card: #242424;
-  --dock-bg: #222;
-  --ink: #eee;
-  --muted: #aaa;
-  --on: #3c3c3c;
-  --hover: #333;
-  --focus: #e5c8a2;
-  --primary: #eee;
-  --inverse: #181818;
-}
-[data-theme='light'][data-palette='plum'] {
-  --bg: #fffbfe;
-  --rail: #f3eaf2;
-  --surface: #f9f2f8;
-  --card: #fffbfe;
-  --dock-bg: #faf4fa;
-  --ink: #332331;
-  --muted: #72576c;
-  --on: #e9d7e7;
-  --hover: #f0e3ed;
-  --focus: #8f3872;
-  --primary: #702653;
-}
-[data-theme='dark'][data-palette='plum'] {
-  --bg: #211921;
-  --rail: #2e222f;
-  --surface: #302630;
-  --card: #291f29;
-  --dock-bg: #271e27;
-  --ink: #faedf6;
-  --muted: #c4aabe;
-  --on: #52374e;
-  --hover: #412e3e;
-  --focus: #ffaddb;
-  --primary: #ffd9ee;
-}
-[data-theme='light'][data-palette='forest'] {
-  --bg: #fbfcf7;
-  --rail: #e8eee1;
-  --surface: #f2f5eb;
-  --card: #fffffa;
-  --dock-bg: #f7f9f1;
-  --ink: #1f3024;
-  --muted: #536650;
-  --on: #d3e2c9;
-  --hover: #e0e9d9;
-  --focus: #416527;
-  --primary: #375331;
-}
-[data-theme='dark'][data-palette='forest'] {
-  --bg: #171f19;
-  --rail: #212d24;
-  --surface: #243026;
-  --card: #202922;
-  --dock-bg: #1d271e;
-  --ink: #edf6ea;
-  --muted: #a7bba4;
-  --on: #394e39;
-  --hover: #314232;
-  --focus: #bee299;
-  --primary: #def2ca;
-}
-[data-theme='light'][data-palette='lagoon'] {
-  --bg: #fafffe;
-  --rail: #e6f2ee;
-  --surface: #f0f8f6;
-  --card: #f8fffc;
-  --dock-bg: #f3fcfa;
-  --ink: #102e30;
-  --muted: #506c68;
-  --on: #cbe5de;
-  --hover: #deeee8;
-  --primary: #12675e;
-  --focus: #007467;
-}
-[data-theme='dark'][data-palette='lagoon'] {
-  --bg: #0c1b21;
-  --rail: #12292f;
-  --surface: #12252c;
-  --card: #102328;
-  --dock-bg: #0f2026;
-  --ink: #e6faf7;
-  --muted: #93b2b4;
-  --on: #24454a;
-  --hover: #1c363c;
-  --primary: #93e5d1;
-  --focus: #5adac1;
-}
-:root[data-palette]:not([data-palette='default']) {
+:root[data-palette] {
+  --surface: var(--rail);
+  --dock-bg: var(--rail);
+  --edge: color-mix(in srgb, var(--ink) 10%, var(--line));
+  --on: color-mix(in srgb, var(--ink) 9%, var(--hover));
   --glass: color-mix(in srgb, var(--surface) 88%, transparent);
   --focus-bg: color-mix(in srgb, var(--focus) 13%, transparent);
 }
 :root {
-  --floating-bg: var(--card);
+  --floating-bg: var(--popup, var(--card));
   --floating-shadow: 0 1px 3px rgb(0 0 0 / 7%), 0 10px 32px -8px rgb(0 0 0 / 17%);
 }
 :root[data-theme='dark'] {
@@ -116,7 +15,7 @@
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root {
-    --floating-bg: color-mix(in srgb, var(--card) 96%, transparent);
+    --floating-bg: color-mix(in srgb, var(--popup, var(--card)) 96%, transparent);
   }
 }
 #orbit-hint:popover-open {
@@ -261,7 +160,7 @@
   border-top: 1px solid var(--line);
 }
 .palette-option .orbit-picker {
-  width: 126px;
+  width: min(208px, 56%);
   min-height: 29px;
   font-size: 12px;
   padding: 4px 8px;
@@ -271,28 +170,11 @@
   gap: 3px;
   margin-left: auto;
 }
-.palette-sample[data-palette='default'][data-theme='light'] {
-  --rail: #f3f4f6;
-  --ink: #111318;
-  --focus: #0284c7;
-}
-.palette-sample[data-palette='default'][data-theme='dark'] {
-  --rail: #191c22;
-  --ink: #f1f3f6;
-  --focus: #7dd3fc;
-}
 .palette-sample i {
   height: 12px;
   width: 12px;
   border-radius: 50%;
-  background: var(--rail);
   box-shadow: inset 0 0 0 1px #8883;
-}
-.palette-sample i + i {
-  background: var(--ink);
-}
-.palette-sample i:last-child {
-  background: var(--focus);
 }
 /* Narrow visible thumb, wider drag area. Keep native touch/forced-color bars. */
 @media (pointer: fine) and (forced-colors: none) {

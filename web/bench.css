@@ -1119,9 +1119,6 @@ aside.dock-shell.is-resizing {
   font-size: 11px;
   color: var(--muted);
 }
-.project-page {
-  max-width: 820px;
-}
 .project-hero {
   gap: 15px;
 }
@@ -1205,22 +1202,8 @@ aside.dock-shell.is-resizing {
   .enlarge {
     display: none;
   }
-  .project-page {
-    padding: 28px 22px 58px;
-  }
   .project-chat time {
     display: none;
-  }
-}
-@container (max-width:1060px) {
-  .dock-open .composer {
-    max-width: calc(100% - 32px);
-  }
-  .dock-open .transcript {
-    padding: 0 16px;
-  }
-  .project-page {
-    padding-inline: 26px;
   }
 }
 .message > .answer {

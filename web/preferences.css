@@ -367,17 +367,17 @@ aside.settings-nav {
   scrollbar-gutter: stable;
 }
 .settings-inner {
-  max-width: 760px;
+  max-width: var(--panel-outer);
   margin: 0 auto;
-  padding: 24px clamp(20px, 4vw, 44px) 92px;
+  padding: 24px var(--panel-gutter) 92px;
   overflow-wrap: anywhere;
 }
 .settings-page-head {
   margin-bottom: 26px;
 }
 .settings-page-head h1 {
-  font-size: 23px;
-  font-weight: 680;
+  font-size: var(--panel-title);
+  font-weight: 650;
   letter-spacing: -0.03em;
 }
 .settings-page-desc {
@@ -415,7 +415,7 @@ aside.settings-nav {
   flex: 1;
 }
 .settings-group-head h2 {
-  font-size: 14.5px;
+  font-size: var(--panel-section);
   font-weight: 630;
   letter-spacing: -0.015em;
   margin: 0;
@@ -1267,12 +1267,16 @@ aside.settings-nav {
 [data-orbit-font='serif'] {
   --reading-font: ui-serif, Georgia, serif;
 }
-.chat .messages,
-.chat .composer {
-  width: min(100%, var(--chat-width));
+.chat .transcript > .empty {
+  width: min(100%, var(--panel-width));
+  padding-inline: 0;
 }
-.chat .composer {
-  max-width: calc(100% - 36px);
+.chat .empty h2 {
+  font-size: var(--panel-title);
+  font-weight: 650;
+}
+.chat .empty p {
+  font-size: var(--panel-body);
 }
 .chat .messages .answer,
 .chat .bubble,
@@ -1357,7 +1361,7 @@ aside.settings-nav {
     grid-template-columns: 204px minmax(0, 1fr);
   }
   .settings-inner {
-    padding: 22px 20px 68px;
+    padding: 22px var(--panel-gutter) 68px;
   }
   .option-row {
     gap: 12px;

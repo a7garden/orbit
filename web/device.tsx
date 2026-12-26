@@ -1,4 +1,5 @@
 import { locale } from './locale.ts'
+import { palettesFor, resolvePalette } from './themes.ts'
 import { Dropdown } from './dropdown.tsx'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -58,14 +59,18 @@ export function preference(key: string, value?: string) {
   }
 }
 function applyTheme(theme: string | null) {
-  document.documentElement.dataset.theme =
+  const root = document.documentElement
+  const base =
     theme === 'light' || theme === 'dark'
       ? theme
       : matchMedia('(prefers-color-scheme: dark)').matches
         ? 'dark'
         : 'light'
-  const base = document.documentElement.dataset.theme
-  document.documentElement.dataset.palette = preference('palette:' + base) || 'graphite'
+  const palette = resolvePalette(base, preference('palette:' + base))
+  root.dataset.theme = base
+  root.dataset.palette = palette.id
+  for (const [name, color] of Object.entries(palette.colors)) root.style.setProperty('--' + name, color)
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', palette.colors.rail)
 }
 applyTheme(preference('theme'))
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(preference('theme')))
@@ -73,8 +78,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => appl
 export function Appearance() {
   const [theme, set] = useState(preference('theme') || 'system')
   const [palettes, update] = useState(() => ({
-    light: preference('palette:light') || 'graphite',
-    dark: preference('palette:dark') || 'graphite',
+    light: resolvePalette('light', preference('palette:light')),
+    dark: resolvePalette('dark', preference('palette:dark')),
   }))
   return (
     <div className="appearance-settings">
@@ -107,25 +112,25 @@ export function Appearance() {
       {(['light', 'dark'] as const).map((base) => (
         <label className="palette-option" key={base}>
           {base === 'light' ? '라이트' : '다크'} 테마
-          <span className="palette-sample" data-theme={base} data-palette={palettes[base]} aria-hidden="true">
-            <i />
-            <i />
-            <i />
+          <span className="palette-sample" aria-hidden="true">
+            <i style={{ background: palettes[base].colors.rail }} />
+            <i style={{ background: palettes[base].colors.ink }} />
+            <i style={{ background: palettes[base].colors.primary }} />
           </span>
           <Dropdown
-            value={palettes[base]}
+            value={palettes[base].id}
             onChange={(e) => {
               const value = e.target.value
               preference('palette:' + base, value)
-              update({ ...palettes, [base]: value })
+              update({ ...palettes, [base]: resolvePalette(base, value) })
               applyTheme(theme)
             }}
           >
-            <option value="graphite">흑연 · 기본</option>
-            <option value="default">미드나이트</option>
-            <option value="lagoon">라군</option>
-            <option value="plum">자두</option>
-            <option value="forest">숲</option>
+            {palettesFor(base).map(({ id, title }) => (
+              <option key={id} value={id}>
+                {title}
+              </option>
+            ))}
           </Dropdown>
         </label>
       ))}
