@@ -326,7 +326,7 @@ export function Workbench({
           onClick={(e) => {
             const menu: Action[] = available.map((p) => [p.title, () => select(p.id)])
             if (project) {
-              if (state.tools?.localShell || state.tools?.canEnableShell)
+              if (state.projectChanges)
                 menu.push(['Git 변경사항', () => openChanges(project.id), true])
               const run = state.runs.findLast((r) => r.thread === thread.id && state.reviews?.includes(r.id))
               if (run && location.hostname === '127.0.0.1')

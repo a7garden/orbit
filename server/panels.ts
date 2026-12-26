@@ -29,11 +29,8 @@ export function attachPanels(
     const parsed = /^\/api\/([a-z][a-z0-9-]*)\/([\da-f-]{36})(\?(?:shell|agent=([a-z]+)(&fork)?))?$/.exec(
       req.url ?? '',
     )
-    if (
-      !parsed ||
-      !(await authorizedOrigin(authority, req.headers, tailnet, cloud, true)) ||
-      socket.destroyed
-    ) {
+    const origin = parsed && (await authorizedOrigin(authority, req.headers, tailnet, cloud, true))
+    if (!parsed || !origin || socket.destroyed) {
       socket.destroy()
       return
     }
@@ -61,11 +58,8 @@ export function attachPanels(
         if (
           parsed[1] !== 'console' ||
           !(typeof localShell === 'function' ? localShell(!!requestedEngine) : localShell) ||
-          tailnet ||
-          cloud ||
           manualOnly ||
           req.socket.remoteAddress !== '127.0.0.1' ||
-          !allowOrigin(authority, req.headers, undefined, true) ||
           !policy.tools.includes('bash')
         ) {
           socket.destroy()
@@ -114,7 +108,7 @@ export function attachPanels(
       if (protocol) {
         if (!shellFolder || parsed[1] !== 'console') return ws.close(1008)
         const [, action, key] = protocol
-        const scope = JSON.stringify([id, shellFolder, agentArgv])
+        const scope = JSON.stringify([origin, id, shellFolder, agentArgv])
         if (action === 'resume') {
           if (!leases.get(key)?.attach(scope, ws)) ws.close(1008)
           return

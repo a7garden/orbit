@@ -64,8 +64,8 @@ export function TabChoices({
     ? '셸 차단됨'
     : state.mode === 'preview'
       ? '미리보기 불가'
-      : location.hostname !== '127.0.0.1' || !(state.tools?.localShell || state.tools?.canEnableShell)
-        ? '로컬 전용'
+      : !(state.tools?.localShell || state.tools?.canEnableShell)
+        ? '로컬 셸이 꺼져 있습니다.'
         : ''
   const installed = engines.options.filter(
     (id) =>

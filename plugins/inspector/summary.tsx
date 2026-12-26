@@ -16,7 +16,7 @@ export function ContextSummary({ thread, project }: Target) {
     project ? 'project-git?' + new URLSearchParams({ id: project.id }) : undefined,
     project?.folder + ':' + latest?.created + ':' + latest?.phase,
   )?.data
-  const showGit = state.tools?.localShell || state.tools?.canEnableShell
+  const showGit = state.projectChanges
   const stats = thread && state.usage?.[thread.id]
   const context = thread && modelContext(data, forThread(state, thread).model, stats, thread.thinking)
   const usage = state.quota

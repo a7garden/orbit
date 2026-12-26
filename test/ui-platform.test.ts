@@ -11,6 +11,7 @@ import { agentPrograms } from '../server/chat-cli.ts'
 import { Engine } from '../server/engine.ts'
 import type { AgentRuntime } from '../server/runtime.ts'
 import { attachPanels } from '../server/panels.ts'
+import { cloudFixture } from './cloud-fixture.ts'
 import type { BrowserManager } from '../server/browser.ts'
 import { shellEnvironment } from '../plugins/terminal/console.ts'
 import { createAPI } from '../server/api.ts'
@@ -124,6 +125,7 @@ test('shell opt-in needs an explicit same-origin local grant and is reversible',
   const host = '127.0.0.1:48888'
   const origin = 'http://' + host
   const writes: boolean[] = []
+  const access = await cloudFixture()
   const api = createAPI(
     engine,
     host,
@@ -133,7 +135,7 @@ test('shell opt-in needs an explicit same-origin local grant and is reversible',
     undefined,
     undefined,
     undefined,
-    undefined,
+    access.cloud,
     { forced: false, set: (on) => writes.push(on) },
   )
   const request = (mode: string, extra: Record<string, string> = {}) =>
@@ -145,12 +147,20 @@ test('shell opt-in needs an explicit same-origin local grant and is reversible',
     { 'X-Orbit-Confirm': '' },
     { origin: 'https://other.invalid' },
     { 'x-forwarded-for': '127.0.0.1' },
-  ] as Record<string,string>[])
+  ] as Record<string, string>[])
     assert.equal((await request('on', headers)).status, 403)
+  const remote = { ...access.headers, origin: access.origin, 'cf-access-jwt-assertion': await access.issue() }
+  assert.equal((await request('on', remote)).status, 403)
   assert.equal((await request('bad')).status, 403)
   assert.deepEqual(writes, [])
   assert.equal((await request('on')).status, 200)
   assert.equal(engine.tools.localShell, true)
+  const state = await (
+    await api.request(origin + '/api/state', { headers: { ...remote, 'X-Orbit-Client': '1' } })
+  ).json()
+  assert.equal(state.tools.localShell, true)
+  assert.equal(state.tools.canEnableShell, false)
+  assert.equal(state.projectChanges, false)
   assert.equal((await request('off')).status, 200)
   assert.equal(engine.tools.localShell, false)
   assert.deepEqual(writes, [true, false])
@@ -270,7 +280,7 @@ test(
 )
 
 test(
-  'explicit loopback shell loads a private login profile in the project folder',
+  'local and authenticated remote shells load the project profile and only resume on their own origin',
   { skip: process.platform !== 'darwin', timeout: 15000 },
   async (t) => {
     const { home, thread, db } = fixture(t)
@@ -281,14 +291,16 @@ test(
     await once(server, 'listening')
     const address = server.address()
     assert.ok(address && typeof address !== 'string')
+    const access = await cloudFixture()
+    const tailnet = { host: 'orbit.qa.ts.net', login: 'owner@example.com' }
     const stop = attachPanels(
       server,
       db,
       address.port,
       {} as BrowserManager,
+      tailnet,
       undefined,
-      undefined,
-      undefined,
+      access.cloud,
       true,
     )
     const host = '127.0.0.1:' + address.port
@@ -315,6 +327,47 @@ test(
       socket.on('error', reject)
       socket.on('close', () => reject(Error('shell closed before profile was loaded')))
     })
+    const proxy = (headers: Record<string, string>, action = 'start', key = crypto.randomUUID()) =>
+      new WebSocket('ws://' + host + '/api/console/' + thread + '?shell', 'orbit-pty-' + action + '-' + key, {
+        headers,
+      })
+    const remote = {
+      ...access.headers,
+      origin: access.origin,
+      'cf-access-jwt-assertion': await access.issue(),
+    }
+    const serve = {
+      host: tailnet.host,
+      origin: 'https://' + tailnet.host,
+      'tailscale-user-login': tailnet.login,
+      'x-forwarded-proto': 'https',
+    }
+    for (const headers of [
+      { ...access.headers, origin: access.origin },
+      { ...remote, origin: 'https://other.invalid' },
+      { ...serve, 'tailscale-user-login': 'other@example.com' },
+    ])
+      await assert.rejects(once(proxy(headers), 'open'), /hang up|reset/i)
+    for (const headers of [remote, serve]) {
+      const ws = proxy(headers)
+      t.after(() => ws.terminate())
+      let output = ''
+      await new Promise<void>((resolve, reject) => {
+        let sent = false
+        ws.on('error', reject)
+        ws.on('close', () => reject(Error('remote shell closed before response')))
+        ws.on('message', (bytes) => {
+          output += String(bytes)
+          if (!sent && output.includes('orbit-profile:' + home)) {
+            sent = true
+            ws.send(Buffer.from('print remote-$((6*7))\r'))
+          }
+          if (output.includes('remote-42')) resolve()
+        })
+      })
+      ws.close(1000)
+      await once(ws, 'close')
+    }
     // A duplicate client must not take over or spawn another PTY.
     assert.equal((await once(connect('resume'), 'close'))[0], 1008)
     const ready = once(socket, 'message')
@@ -323,6 +376,7 @@ test(
     socket.terminate()
     await once(socket, 'close')
     assert.equal((await once(connect('resume', crypto.randomUUID()), 'close'))[0], 1008)
+    assert.equal((await once(proxy(remote, 'resume', token), 'close'))[0], 1008)
     const resumed = connect('resume')
     t.after(() => resumed.terminate())
     await once(resumed, 'open')
@@ -363,6 +417,8 @@ test(
     const address = server.address()
     assert.ok(address && typeof address !== 'string')
     let enabled = true
+    const access = await cloudFixture()
+    const remote = { ...access.headers, 'cf-access-jwt-assertion': await access.issue() }
     const stop = attachPanels(
       server,
       db,
@@ -370,7 +426,7 @@ test(
       {} as BrowserManager,
       undefined,
       undefined,
-      undefined,
+      access.cloud,
       (agent) => agent && enabled,
     )
     t.after(() => {
@@ -379,7 +435,10 @@ test(
     })
     const host = '127.0.0.1:' + address.port
     function connect(id: string, engine: string, origin = 'http://' + host) {
-      const ws = new WebSocket('ws://' + host + '/api/console/' + id + '?agent=' + engine, { origin })
+      const ws = new WebSocket('ws://' + host + '/api/console/' + id + '?agent=' + engine, {
+        origin,
+        headers: origin === access.origin ? remote : undefined,
+      })
       t.after(() => ws.terminate())
       return ws
     }
@@ -395,7 +454,7 @@ printf 'reply:%s\\n' "$line"
         { mode: 0o700 },
       )
       const id = db.execute({ type: 'project.session', project: 'Demo', engine })
-      const ws = connect(id, engine)
+      const ws = connect(id, engine, engine === 'pi' ? access.origin : undefined)
       let output = ''
       ws.on('message', (data) => {
         output += String(data)
@@ -416,6 +475,7 @@ printf 'reply:%s\\n' "$line"
     ].map((ws) => assert.rejects(once(ws, 'open'), /hang up|reset/i)))
     enabled = false
     await assert.rejects(once(connect(id, 'claude'), 'open'), /hang up|reset/i)
+    await assert.rejects(once(connect(id, 'claude', access.origin), 'open'), /hang up|reset/i)
     enabled = true
     db.execute({ type: 'project.tools', project: 'Demo', enabled: ['read', 'bash'] })
     await assert.rejects(once(connect(id, 'claude'), 'open'), /hang up|reset/i)

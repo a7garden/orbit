@@ -470,7 +470,7 @@ function Files({ project, thread }: Target & { project: Project }) {
             </span>
           ))}
         </nav>
-        {(state.tools?.localShell || state.tools?.canEnableShell) && (
+        {state.projectChanges && (
           <Icon label="Git 변경사항" onClick={() => toggleChanges(true)}>
             <GitCompare />
           </Icon>

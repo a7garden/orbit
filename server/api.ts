@@ -193,7 +193,7 @@ export function createAPI(
     c.json(engine.apps(c.req.query('project') ?? '', c.req.query('app'), c.req.query('action'))),
   )
   app.get('/api/terminal/profiles', async (c) => {
-    if (!shellAccess || tailnet || cloud || !allowOrigin(authority, c.req.raw.headers))
+    if (!shellAccess || !allowOrigin(authority, c.req.raw.headers))
       return c.json({ styles: await importedStyles(), herdr: {}, shell: 'unavailable' })
     return c.json({
       ...(await terminalProfiles()),
@@ -206,8 +206,6 @@ export function createAPI(
       !shellAccess ||
       shellAccess.forced ||
       !engine.tools ||
-      tailnet ||
-      cloud ||
       !allowOrigin(authority, c.req.raw.headers, undefined, true) ||
       !['on', 'off'].includes(mode) ||
       c.req.header('X-Orbit-Confirm') !== 'shell-' + mode
@@ -337,7 +335,9 @@ export function createAPI(
       canEnableShell: engine.tools?.canEnableShell,
     }
     events.dispatchEvent(new Event('change'))
-    return c.json(engine.tools)
+    return c.json(
+      allowOrigin(authority, c.req.raw.headers) ? engine.tools : { ...engine.tools, canEnableShell: false },
+    )
   })
   app.get('/api/deployment', (c) => c.json(engine.rollout()))
   if (storage) {
@@ -426,9 +426,19 @@ export function createAPI(
     const thread = c.req.query('thread')
     if (!Number.isSafeInteger(count) || count < 1 || count > 1000000 || (thread && thread.length > 64))
       return c.json({ error: '잘못된 조회 범위입니다.' }, 400)
+    const view = engine.view(count, thread, c.req.query('focus'))
+    const local = !!allowOrigin(authority, c.req.raw.headers)
     return c.json({
-      ...engine.view(count, thread, c.req.query('focus')),
-      ...(c.req.header('Host') !== authority ? { questions: [], reviews: [], steerable: [] } : {}),
+      ...view,
+      projectChanges: !!shellAccess && !cloud && !tailnet && local,
+      ...(!local
+        ? {
+            questions: [],
+            reviews: [],
+            steerable: [],
+            tools: view.tools && { ...view.tools, canEnableShell: false },
+          }
+        : {}),
       webUrl: cloud ? 'https://' + cloud.host + '/' : undefined,
       serveUrl: tailnet ? 'https://' + tailnet.host + '/' : undefined,
     })

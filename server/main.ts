@@ -101,16 +101,15 @@ const cloud = installed
   ? loadCloudAccess(join(homedir(), '.local/share/orbit/cloudflare/access.json'))
   : undefined
 const shellFile = join(root, 'local-shell.disabled')
-const shellAccess =
-  preview || tailnet || cloud
-    ? undefined
-    : {
-        forced: !!values['local-shell'],
-        set(enabled: boolean) {
-          if (enabled) rmSync(shellFile, { force: true })
-          else writeFileSync(shellFile, 'disabled\n', { flag: 'wx', mode: 0o600 })
-        },
-      }
+const shellAccess = preview
+  ? undefined
+  : {
+      forced: !!values['local-shell'],
+      set(enabled: boolean) {
+        if (enabled) rmSync(shellFile, { force: true })
+        else writeFileSync(shellFile, 'disabled\n', { flag: 'wx', mode: 0o600 })
+      },
+    }
 engine.tools.canEnableShell = !!shellAccess && !shellAccess.forced
 engine.tools.localShell = !!shellAccess && (shellAccess.forced || !existsSync(shellFile))
 // The preview accepts the iOS Simulator only. Never publish a new listener.

@@ -425,6 +425,7 @@ export type View = {
   quota?: AccountUsage
   mode: 'offline' | 'preview' | 'pi'
   tools?: HostTools
+  projectChanges?: boolean
   webUrl?: string
   serveUrl?: string
   earlier: boolean

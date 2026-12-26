@@ -42,10 +42,8 @@ function AgentTab({
   const name = engineNames[engine]
   const blocked = !allowed
     ? '코딩 도구가 제한된 대화에서는 외부 CLI를 실행할 수 없습니다.'
-    : location.hostname !== '127.0.0.1' ||
-        state.mode !== 'pi' ||
-        !(state.tools?.localShell || state.tools?.canEnableShell)
-      ? 'CLI를 실행하려면 이 컴퓨터의 Pi 호스트에 직접 연결하세요.'
+    : state.mode !== 'pi'
+      ? 'CLI를 실행하려면 Pi 호스트에 연결하세요.'
       : !state.tools?.localShell
         ? '로컬 셸이 꺼져 있습니다.'
         : !state.tools.engines?.includes(engine)
@@ -82,8 +80,7 @@ function ShellTab({ id, close }: Props) {
   const allowed =
     thread?.kind === 'project' &&
     forThread(state, thread).tools.includes('bash') &&
-    state.tools?.localShell &&
-    location.hostname === '127.0.0.1'
+    state.tools?.localShell
   const [active, start] = useState(() => requestedShellTab(id))
   useEffect(() => {
     function open() {
@@ -122,7 +119,6 @@ function ConnectedConsole({
     !agent &&
     !!(
       state.tools?.localShell &&
-      location.hostname === '127.0.0.1' &&
       thread &&
       thread.kind !== 'room' &&
       forThread(state, thread).tools.includes('bash')
