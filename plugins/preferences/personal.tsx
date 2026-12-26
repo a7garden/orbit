@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Plus, RotateCcw } from 'lucide-react'
 import { sections } from '../../shared/plugins.ts'
 import { useOrbit } from '../../web/ui.tsx'
-import { navigation } from '../../web/navigation.tsx'
+import { railChoices, railVisible } from '../../web/navigation.tsx'
 import { Appearance, mac } from '../../web/device.tsx'
 import {
   binding,
@@ -24,13 +24,13 @@ import { TerminalPreferences } from '../../web/terminal-settings.tsx'
 export function Display() {
   const d = useDevice()
   const { state } = useOrbit()
-  function visibility(key: string, label: string, hint?: string) {
+  function visibility(key: string, label: string, hint?: string, shown = !d.hidden[key]) {
     return (
       <Toggle
         key={key}
         title={label}
         hint={hint}
-        value={!d.hidden[key]}
+        value={shown}
         change={(v) => configure({ hidden: { ...d.hidden, [key]: !v } })}
       />
     )
@@ -75,9 +75,9 @@ export function Display() {
           '프로젝트 트리 아래에 작업 페이지를 함께 펼칩니다.',
         )}
         {sections.map((item) => visibility('section:' + item.id, item.title + ' 섹션 표시'))}
-        {navigation()
-          .filter((x) => x.id !== 'settings' && x.id !== 'inbox')
-          .map((x) => visibility('nav:' + x.id, x.label))}
+        {railChoices().map(({ id, label }) =>
+          visibility('nav:' + id, label, undefined, railVisible(id, d.hidden)),
+        )}
         {state.projects.length > 0 && (
           <Disclosure title="프로젝트 표시" count={state.projects.length}>
             {state.projects.map((p) => visibility('project:' + p.id, p.id))}

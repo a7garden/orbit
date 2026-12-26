@@ -1,4 +1,4 @@
-import { MessagesSquare } from 'lucide-react'
+import { Blocks, MessagesSquare, Smartphone } from 'lucide-react'
 import { activities, shortcuts, availablePanels } from '../shared/plugins.ts'
 import { webHost } from './host.ts'
 import type { useOrbit } from './ui.tsx'
@@ -8,6 +8,18 @@ export function navigation() {
     return { ...entry, icon: icon!, label: 'label' in entry ? entry.label : entry.title, badge }
   })
 }
+export const railLinks = [
+  { id: 'plugins', label: '프로젝트 앱', icon: Blocks },
+  { id: 'connection', label: '연결 및 기기', icon: Smartphone },
+] as const
+export function railVisible(id: string, hidden: Record<string, boolean>) {
+  return !(hidden['nav:' + id] ?? railLinks.some((link) => link.id === id))
+}
+
+export function railChoices() {
+  return [...navigation().filter((item) => item.id !== 'inbox' && item.id !== 'settings'), ...railLinks]
+}
+
 type Actions = Pick<ReturnType<typeof useOrbit>, 'go' | 'showThreads'>
 export function destinations({ go, showThreads }: Actions) {
   const sidebar = {

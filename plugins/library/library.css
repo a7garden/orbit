@@ -1,0 +1,107 @@
+.rail-library.page {
+  width: min(100%, var(--panel-outer));
+  padding: clamp(24px, 4vh, 40px) var(--panel-gutter) 56px;
+}
+.rail-library header,
+.library-search,
+.library-row,
+.library-preview footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rail-library h1 {
+  flex: 1;
+  font-size: var(--panel-title);
+  font-weight: 650;
+}
+.rail-library h2 {
+  margin: 28px 0 10px;
+  font-size: var(--panel-section);
+}
+.rail-library h2 small {
+  margin-left: 5px;
+  font-weight: 450;
+  color: var(--muted);
+}
+.library-search {
+  margin: 20px 0;
+  position: relative;
+  color: var(--muted);
+}
+.library-search svg {
+  position: absolute;
+  left: 10px;
+  pointer-events: none;
+}
+.library-search input[type='search'] {
+  width: 100%;
+  padding-left: 32px;
+}
+.rail-library .library-row {
+  width: 100%;
+  height: auto;
+  padding: 14px 0;
+  gap: 12px;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  font-weight: 400;
+  white-space: normal;
+}
+.rail-library button.library-row:hover {
+  background: var(--hover);
+}
+.library-row > svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--muted);
+}
+.library-row[aria-expanded='true'] > svg:last-child {
+  transform: rotate(90deg);
+}
+.library-row > :nth-child(2) {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.library-row b {
+  font-size: var(--panel-body);
+  font-weight: 550;
+}
+.library-row p,
+.library-row small,
+.library-note {
+  color: var(--muted);
+  font-size: var(--panel-label);
+  line-height: 1.55;
+}
+.library-row code {
+  font-size: 12px;
+}
+.library-row time {
+  color: var(--muted);
+  font-size: 12px;
+}
+.library-preview {
+  padding-bottom: 16px;
+}
+.library-preview pre {
+  padding: 14px;
+  max-height: 52dvh;
+  overflow: auto;
+  background: var(--surface);
+  border-radius: 8px;
+  font-size: var(--chat-code);
+}
+.library-preview footer {
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.library-note {
+  margin-top: 35px;
+  text-align: center;
+}

@@ -1,0 +1,22 @@
+{
+  "id": "library",
+  "version": 1,
+  "order": 55,
+  "requires": [
+    "threads"
+  ],
+  "contributes": [
+    {
+      "slot": "page",
+      "id": "artifacts",
+      "title": "아티팩트",
+      "activity": "top"
+    },
+    {
+      "slot": "page",
+      "id": "skills",
+      "title": "스킬",
+      "activity": "top"
+    }
+  ]
+}

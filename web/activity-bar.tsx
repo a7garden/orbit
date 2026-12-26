@@ -1,5 +1,6 @@
 import { Bell, Layers3, Inbox } from 'lucide-react'
-import { navigation } from './navigation.tsx'
+import { RailChoices } from './rail-choices.tsx'
+import { navigation, railLinks, railVisible } from './navigation.tsx'
 import { useDevice } from './preferences.ts'
 import { Icon, useOrbit, type Page } from './ui.tsx'
 import { active, phaseLabels } from '../shared/model.ts'
@@ -7,7 +8,13 @@ import { active, phaseLabels } from '../shared/model.ts'
 export const ACTIVITY_WIDTH = 40
 export type ListMode = 'workspaces' | 'activity'
 export function railPage(page: Page) {
-  return page === 'history' || page === 'automation' || page === 'usage'
+  return (
+    page === 'history' ||
+    page === 'automation' ||
+    page === 'usage' ||
+    page === 'artifacts' ||
+    page === 'skills'
+  )
 }
 export function ActivityBar({
   mode,
@@ -21,7 +28,7 @@ export function ActivityBar({
   const { state, page, go, closeSettings } = useOrbit()
   const { hidden } = useDevice()
   const items = navigation().filter(
-    (item) => item.id === 'settings' || item.id === 'inbox' || !hidden['nav:' + item.id],
+    (item) => item.id === 'settings' || item.id === 'inbox' || railVisible(item.id, hidden),
   )
   function list(id: ListMode, label: string, notice?: string) {
     const active = mode === id && page !== 'settings' && !railPage(page)
@@ -60,7 +67,8 @@ export function ActivityBar({
       aria-label="액티비티 바"
       onKeyDown={(e) => {
         if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
-        const buttons = [...e.currentTarget.querySelectorAll('button')]
+        if ((e.target as Element).closest('[role="menu"]')) return
+        const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > div > button')]
         const index = buttons.indexOf(e.target as HTMLButtonElement)
         const next =
           e.key === 'Home'
@@ -75,6 +83,14 @@ export function ActivityBar({
       <div>
         {list('workspaces', '작업 영역')}
         {items.filter((i) => i.activity === 'top').map(itemButton)}
+        {railLinks
+          .filter((link) => railVisible(link.id, hidden))
+          .map(({ id, label, icon: Symbol }) => (
+            <Icon key={id} label={label} onClick={() => go('settings', id)}>
+              <Symbol />
+            </Icon>
+          ))}
+        <RailChoices />
       </div>
       <div>{items.filter((i) => i.activity === 'bottom').map(itemButton)}</div>
     </nav>

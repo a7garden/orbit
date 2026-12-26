@@ -671,6 +671,46 @@ aside.navigation-shell.is-resizing {
   background: var(--focus);
   border-radius: 2px;
 }
+.rail-choices {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 5px;
+  width: min(196px, 100vw - 12px);
+  max-height: calc(100dvh - 12px);
+  overflow-y: auto;
+  color: var(--ink);
+  background: var(--popup, var(--card));
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  box-shadow: var(--floating-shadow);
+}
+.rail-choices button.plain {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 9px;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 450;
+  border-radius: 7px;
+}
+.rail-choices button.plain:is(:focus-visible, :hover) {
+  background: var(--hover);
+}
+.rail-choices span {
+  flex: 1;
+  text-align: left;
+}
+.rail-choices svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.rail-choices svg:last-child {
+  color: var(--ink);
+}
 .activity-dot {
   position: absolute;
   right: 1px;
