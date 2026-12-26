@@ -89,7 +89,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     case "pause":
       watch?.cancel()
       return [:]
-    case "state", "action", "test":
+    case "state", "action", "test", "visual":
       return try await Host.call(connection, method, body)
     case "push":
       if body["enabled"] as? Bool == true {

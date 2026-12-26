@@ -39,6 +39,9 @@ for module in mobile mobile-devices mobile-push; do
 done
 cmp "$host/server/app-ui.js" server/app-ui.js
 cmp "$host/shared/orbit-ui.css" shared/orbit-ui.css
+for module in shared/visual shared/intelligence server/visuals server/bounded-file; do
+  cmp "$host/$module.ts" "$module.ts"
+done
 diff -rq plugins "$host/plugins"
 test -x "$HOME/.local/bin/orbit"
 test -x "$host/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env"

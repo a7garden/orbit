@@ -368,7 +368,6 @@
 }
 .tree-head > .icon svg {
   width: 13.5px;
-  transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .tree-head .nav {
   min-width: 0;
@@ -376,9 +375,7 @@
   padding: 3px 6px;
   gap: 8px;
 }
-.tree-head [aria-expanded='true'] svg {
-  transform: rotate(90deg);
-}
+
 .tree-head .icon:last-child {
   opacity: 0.45;
   transition: opacity 0.12s ease;
@@ -816,18 +813,6 @@ aside.dock-shell.is-resizing {
   color: var(--ink);
   font-size: 13px;
   font-weight: 530;
-}
-.rule-accordion summary::-webkit-details-marker {
-  display: none;
-}
-.rule-accordion summary svg {
-  width: 14px;
-  height: 14px;
-  color: var(--muted);
-  transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.rule-accordion[open] summary svg {
-  transform: rotate(90deg);
 }
 .detail-pane details p.copy {
   font-size: 12.5px;

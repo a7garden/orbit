@@ -18,6 +18,7 @@ export type ResponseMap = {
   notice: { device?: string; thread?: string; run?: string }
   scan: { address: string; code: string }
   state: Snapshot
+  visual: { data: string }
   watch: { version: string; progress?: Progress }
   action: { id: string }
   pause: void

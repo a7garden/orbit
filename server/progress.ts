@@ -47,7 +47,7 @@ export class LiveTurn {
     }
   }
   current(): Progress {
-    const visible = this.#snapshot.text.split(/```orbit-(?:bots|ui)/, 1)[0]
+    const visible = this.#snapshot.text.split(/(?:`{3,}|~{3,})[ \t]*orbit-(?:bots|ui)/, 1)[0]
     const tasks = /작업 목록|TODO/i.test(visible) ? readTasks(visible) : []
     return {
       ...this.#snapshot,

@@ -345,18 +345,18 @@ export function AgentPreferences() {
           <div className="option-row" data-settings-row="">
             <div className="option-label">
               <div className="option-title-line">
-                <b>Intelligence UI</b>
+                <b>대화형 답변</b>
               </div>
               <small>
-                답변에 차트, 체크리스트, 선택지를 표시합니다. 선택한 답변은 초안에 들어가며 전송 전에 확인할
-                수 있습니다.
+                답변에서 시안과 이미지를 비교하고 차트나 선택지를 조작합니다. 선택한 내용을 입력창에 추가해도
+                바로 전송되지 않습니다.
               </small>
             </div>
             <div className="option-control">
               <input
                 type="checkbox"
                 role="switch"
-                aria-label="Intelligence UI"
+                aria-label="대화형 답변"
                 checked={state.intelligence !== false}
                 disabled={busy}
                 onChange={(e) => void execute({ type: 'settings.intelligence', enabled: e.target.checked })}

@@ -87,9 +87,15 @@ function blocks(tokens: Token[], depth = 0, interactive = false): ReactNode {
       case 'codespan':
         return <code>{t.text}</code>
       case 'code':
-        if (interactive && t.lang === 'orbit-ui') {
+        if (t.lang === 'orbit-ui' && depth === 0) {
           const spec = parseWidget(t.text)
-          if (spec) return <Interactive spec={spec} key={t.text} />
+          if (spec) return <Interactive spec={spec} enabled={interactive} key={t.text} />
+          return (
+            <div className="visual-invalid">
+              시각화 형식을 확인해 주세요.
+              <CopyText text={t.text} label="코드 복사" />
+            </div>
+          )
         }
         return (
           <div className="codeblock">

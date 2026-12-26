@@ -21,9 +21,6 @@
 .tool-line > svg {
   flex: none;
 }
-.tool-line::-webkit-details-marker {
-  display: none;
-}
 summary.tool-line {
   cursor: pointer;
 }
@@ -31,17 +28,13 @@ summary.tool-line:is(:hover, :focus-visible),
 .tool-progress[open] .tool-line {
   color: var(--ink);
 }
-.tool-progress[open] .tool-chevron {
-  transform: rotate(90deg);
-}
 .tool-progress .tool-current {
   max-width: min(32ch, 60%);
   color: var(--ink);
   font-weight: 500;
 }
-.tool-progress .tool-chevron {
-  color: var(--muted);
-  margin-right: -3px;
+summary.tool-line::before {
+  margin-inline-end: 0;
 }
 .tool-progress .tool-error,
 .tool-progress li[data-state='error'] {
@@ -109,9 +102,6 @@ summary.tool-line:is(:hover, :focus-visible),
   padding: 4px 0 0 15px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not(.less-motion) .tool-chevron {
-    transition: transform 140ms ease;
-  }
   :root:not(.less-motion) .tool-progress[open] ol {
     animation: orbit-enter 150ms ease-out;
   }

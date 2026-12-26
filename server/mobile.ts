@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
+import { visualRequest } from '../shared/visual.ts'
 import { active, command, pending, type Run, type View } from '../shared/model.ts'
 import { forThread } from '../shared/preferences.ts'
 import { taskPreview } from '../shared/tasks.ts'
@@ -86,7 +87,14 @@ export function mobileView(view: View, thread?: string) {
       context: r.phase === 'approval' && reviewable(r) ? r.context : undefined,
       directions: r.directions?.map(({ prompt, status, priorReply }) => ({ prompt, status, priorReply })),
     }))
-  return { mode: view.mode, threads, alerts, runs, earlier: !!thread && view.earlier }
+  return {
+    mode: view.mode,
+    intelligence: view.intelligence !== false,
+    threads,
+    alerts,
+    runs,
+    earlier: !!thread && view.earlier,
+  }
 }
 
 export function mobileAPI(
@@ -180,6 +188,13 @@ export function mobileAPI(
       push: !!d.push,
       completed: d.push?.completed ?? true,
     })
+  })
+  session.post('/visual', async (c) => {
+    const parsed = visualRequest.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: 'input' }, 400)
+    if (!devices.authorize(token(c.req.header('Authorization')))) return c.json({ error: 'revoked' }, 401)
+    const png = engine.visual(parsed.data.run, parsed.data.source)
+    return png ? c.json({ data: Buffer.from(png).toString('base64') }) : c.json({ error: 'unavailable' }, 404)
   })
   session.post('/watch', async (c) => {
     const parsed = watch.safeParse(await c.req.json().catch(() => null))

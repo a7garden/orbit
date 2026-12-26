@@ -852,6 +852,19 @@ export class Workspace {
       slot,
     )[0]?.png
   }
+  visualImage(id: string, name: string) {
+    return this.#all<{ png: Uint8Array }>('SELECT png FROM reply_visuals WHERE run=? AND name=?', id, name)[0]
+      ?.png
+  }
+  finishVisual(id: string, result: string, files: ReadonlyMap<string, Uint8Array>) {
+    if (!files.size) return this.finish(id, 'done', result)
+    return this.#transaction(() => {
+      if (!this.#finish(id, 'done', result, Date.now())) return false
+      for (const [name, png] of files)
+        this.#write('INSERT INTO reply_visuals(run,name,png) VALUES(?,?,?)', id, name, png)
+      return true
+    })
+  }
   images(id: string): MessageImage[] {
     return this.#all<{ slot: number; png: Uint8Array }>(
       'SELECT slot,png FROM message_images WHERE run=? ORDER BY slot',

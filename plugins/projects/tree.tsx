@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type DragEvent, type ReactNode } from 'react'
-import { ChevronRight, ChevronsDownUp, FolderPlus, House, Layers3, Rows2, Plus } from 'lucide-react'
+import { Minus, ChevronsDownUp, FolderPlus, House, Layers3, Rows2, Plus } from 'lucide-react'
 import type { Group, Project } from '../../shared/model.ts'
 import { Icon, useOrbit, type Page } from '../../web/ui.tsx'
 import { homeLabel } from '../../web/builtin-labels.ts'
@@ -161,7 +161,7 @@ function ProjectBranch({ project: p }: { project: Project }) {
               set(!expanded)
             }}
           >
-            <ChevronRight />
+            {expanded ? <Minus /> : <Plus />}
           </Icon>
         ) : (
           <span className="tree-spacer" aria-hidden />
@@ -254,7 +254,7 @@ function GroupBranch({ group: g }: { group: Group }) {
               set(!expanded)
             }}
           >
-            <ChevronRight />
+            {expanded ? <Minus /> : <Plus />}
           </Icon>
         ) : (
           <span className="tree-spacer" aria-hidden />

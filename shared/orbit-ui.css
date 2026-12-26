@@ -89,6 +89,42 @@
   background: var(--ui-color);
   transition: width var(--ui-speed) var(--ui-ease);
 }
+/* The native <details> interaction stays intact, including keyboard and
+   assistive technology. Draw one quiet +/−, not a browser marker or a glyph. */
+:where(#root details, dialog details, details.orbit-disclosure) > summary {
+  list-style: none;
+  cursor: pointer;
+}
+:where(#root details, dialog details, details.orbit-disclosure) > summary::marker {
+  content: '';
+}
+:where(#root details, dialog details, details.orbit-disclosure) > summary::-webkit-details-marker {
+  display: none;
+}
+:where(#root details, dialog details, details.orbit-disclosure) > summary::before {
+  content: '';
+  display: inline-block;
+  flex: none;
+  width: 0.86em;
+  height: 0.86em;
+  margin-inline-end: 0.46em;
+  vertical-align: -0.05em;
+  opacity: 0.78;
+  background:
+    linear-gradient(currentColor 0 0) center / 90% 1.5px no-repeat,
+    linear-gradient(currentColor 0 0) center / 1.5px 90% no-repeat;
+}
+:where(#root details, dialog details, details.orbit-disclosure)[open] > summary::before {
+  background-size:
+    90% 1.5px,
+    1.5px 0;
+}
+@media (forced-colors: active) {
+  :where(#root details, dialog details, details.orbit-disclosure) > summary::before {
+    forced-color-adjust: none;
+    color: ButtonText;
+  }
+}
 .orbit-disclosure > summary {
   cursor: pointer;
   padding: 0.45em 0;

@@ -14,4 +14,6 @@ export const catalog = [
   {"id":"work-pages","version":1,"order":120,"requires":[],"contributes":[{"slot":"page","id":"page","title":"작업 페이지"},{"slot":"tool","id":"orbit_pages","access":"read"},{"slot":"tool","id":"orbit_update","access":"edit"}]},
   {"id":"records","version":1,"order":130,"requires":["work-pages"],"contributes":[{"slot":"kind","id":"records"}]},
   {"id":"studio","version":1,"order":145,"requires":["work-pages"],"contributes":[{"slot":"kind","id":"canvas"},{"slot":"kind","id":"extension"}]},
+  {"id":"intelligence","version":1,"order":150,"requires":["threads"],"contributes":[{"slot":"visual","id":"chart","title":"막대 차트"},{"slot":"visual","id":"choice","title":"선택지"},{"slot":"visual","id":"compare","title":"비교"},{"slot":"visual","id":"checklist","title":"체크리스트"},{"slot":"visual","id":"estimate","title":"계산기"}]},
+  {"id":"gallery","version":1,"order":160,"requires":["threads"],"contributes":[{"slot":"visual","id":"gallery","title":"시안과 이미지"}]},
 ] as const

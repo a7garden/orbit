@@ -298,14 +298,6 @@ dialog:has(.project-settings) {
   font-weight: 550;
   cursor: pointer;
 }
-.project-file-tools summary:before {
-  content: '›';
-  font-size: 19px;
-  color: var(--muted);
-}
-.project-file-tools[open] summary:before {
-  transform: rotate(90deg);
-}
 .project-settings .page-tools {
   display: grid;
   gap: 8px;

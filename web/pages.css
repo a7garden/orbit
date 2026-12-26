@@ -226,16 +226,6 @@
   color: var(--muted);
   cursor: pointer;
 }
-.package-preview summary::-webkit-details-marker {
-  display: none;
-}
-.package-preview summary::before {
-  content: '＋';
-  margin-right: 6px;
-}
-.package-preview details[open] > summary::before {
-  content: '−';
-}
 .package-preview [hidden] {
   display: none !important;
 }

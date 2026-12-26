@@ -4,7 +4,7 @@ import { RailRow, type SectionProps, type Row } from '../../web/rail.tsx'
 import { Pane } from '../../web/pane.tsx'
 import { useOrbit, Icon } from '../../web/ui.tsx'
 import { useState, useRef, useEffect } from 'react'
-import { ChevronRight, Plus, SlidersHorizontal } from 'lucide-react'
+import { Minus, Plus, SlidersHorizontal } from 'lucide-react'
 import { roomMembers } from '../../shared/rooms.ts'
 import type { Thread } from '../../shared/model.ts'
 import { useWindowTabs } from '../../web/workspace.tsx'
@@ -149,7 +149,7 @@ function ThreadPane({ title, all, now, focus }: SectionProps) {
           {!q && filter !== railState.done && (
             <button className="plain rail-done" aria-expanded={completed} onClick={() => expand(!completed)}>
               완료 {done.length}
-              <ChevronRight />
+              {completed ? <Minus /> : <Plus />}
             </button>
           )}
           {(completed || !!q || filter === railState.done) && done.map(render)}

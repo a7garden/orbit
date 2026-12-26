@@ -54,8 +54,12 @@ Mac 웹뷰 / 웹 브라우저                     CLI
 | `server.ts` | `app` 기본 정의, `kind` 조회·변경, `socket` 연결 처리 | `server/thing-host.ts` |
 | `agent.ts` | `tool` 구현. Durable 워커가 허용된 이름만 설치한다. | `server/agent-host.ts` |
 | `web.tsx` | `page`, `sidebar`, `panel`, 선택적 `kind` 렌더러 | `web/host.ts` |
+| `visual.ts` | [대화형 답변](interactive-replies.md)의 `visual` 데이터 스키마, 예제, 텍스트와 이미지 참조 | `shared/intelligence.ts` |
+| `presentation.tsx` | 같은 `visual` ID의 데스크톱·모바일 공용 렌더러 | `web/intelligence.tsx` |
 
 [Plugin Host](../shared/plugin-host.ts)는 등록 소유자와 필수 구현을 검사한 뒤 의존성 순으로 각 환경의 `activate()`를 호출한다. 모듈 최상위는 정적 import 순서로 실행되므로 자원 획득은 훅에서 한다. 훅이 반환한 정리 함수는 시작 실패나 `close()` 때 역순으로 한 번씩 실행된다. 이 순서는 화면 표시 순서와 무관하다. 소켓의 출처·배포 잠금·대화 확인은 `server/panels.ts`에서 먼저 처리한다. 봇 제안과 단체방 상태 등 기존 트랜잭션 서비스는 여전히 Workspace가 직접 조합한다.
+
+`npm run plugins:list`로 호스트 없이 의존 순서와 등록 위치를 확인할 수 있다. 생성기는 매니페스트의 알 수 없는 키와 슬롯, 도구와 권한의 잘못된 조합, 필수 진입점 누락을 검사한 뒤에만 생성물을 갱신한다. 발견 단계에서 플러그인 코드를 실행하지 않는다.
 
 `compilePlugins`는 중복 플러그인 ID, 같은 위치의 중복 ID, 잘못된 식별자, `/stop` 등 채팅 명령과 충돌하는 슬래시 명령을 거부한다. `history`처럼 위치가 다른 ID는 함께 쓸 수 있다. 키 입력과 채팅 제어는 셸·대화 입력기가 담당한다. SDK가 동적으로 제공하는 명령은 이미 표시한 명령을 덮어쓰지 않는다.
 

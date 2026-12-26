@@ -102,6 +102,10 @@ The built-in agent shares its Pi session between chat and terminal. Claude Code 
 
 In a project chat, type `@` to reference a path without attaching file contents. Select a suggestion with Tab or Enter, or press Esc to keep the literal text. You can also quote a selection or a change, mark up an image, or add an element selector from a browser you control. These actions edit the draft, not the conversation. Dictation requires on-device recognition for the current language.
 
+### Compare designs in a reply
+
+Ask for an [interactive reply](docs/interactive-replies.md) to compare mockups and images on desktop or iOS. In the local preview, send **Preview design options**. Switch scenes, open a larger view and choose **Add to draft** to append a selection to the current conversation. Nothing is sent until you send the message.
+
 ### Review work before it runs
 
 Give a bot a recurring task and require approval. The inbox shows the request, who will run it and where the work will happen. Approve it, reject it or leave it for later. For finer control, the built-in Pi agent can ask before each coding or project-page tool call.
@@ -121,6 +125,7 @@ Open usage or preferences without losing your place. Close the panel to return t
 ## Development
 
 ```sh
+npm run plugins:list # Inspect built-in plugins, dependencies and slots
 npm run check       # Check plugin metadata, translations and TypeScript
 npm test            # Run the test suite
 npm run test:sdk    # Exercise isolated agent sessions with a local model

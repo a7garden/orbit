@@ -1,0 +1,35 @@
+{
+  "id": "intelligence",
+  "version": 1,
+  "order": 150,
+  "requires": [
+    "threads"
+  ],
+  "contributes": [
+    {
+      "slot": "visual",
+      "id": "chart",
+      "title": "막대 차트"
+    },
+    {
+      "slot": "visual",
+      "id": "choice",
+      "title": "선택지"
+    },
+    {
+      "slot": "visual",
+      "id": "compare",
+      "title": "비교"
+    },
+    {
+      "slot": "visual",
+      "id": "checklist",
+      "title": "체크리스트"
+    },
+    {
+      "slot": "visual",
+      "id": "estimate",
+      "title": "계산기"
+    }
+  ]
+}

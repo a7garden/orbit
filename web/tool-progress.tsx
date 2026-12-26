@@ -1,5 +1,4 @@
 import {
-  ChevronRight,
   FileText,
   FilePenLine,
   Search,
@@ -89,10 +88,7 @@ export function ToolProgress({
   }
   return (
     <details className="tool-progress">
-      <summary className="tool-line">
-        <ChevronRight className="tool-chevron" size={13} aria-hidden />
-        {status}
-      </summary>
+      <summary className="tool-line">{status}</summary>
       <ol aria-label="도구 호출 내역">
         {activity.actions > calls.length && (
           <li>

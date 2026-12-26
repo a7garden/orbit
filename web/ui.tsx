@@ -513,10 +513,7 @@ export function Review({ run, redirect }: { run: Run; redirect?: () => void }) {
     <div className="review-box">
       {run.context && (
         <details className="context">
-          <summary>
-            <ChevronRight />
-            적용 지침과 작업 위치
-          </summary>
+          <summary>적용 지침과 작업 위치</summary>
           <pre>{run.context}</pre>
         </details>
       )}

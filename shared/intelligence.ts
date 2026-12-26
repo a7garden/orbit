@@ -1,48 +1,49 @@
 import { z } from 'zod'
-const label = z.string().trim().min(1).max(90)
-const value = z.number().min(0).max(1e12)
-const points = z.array(z.strictObject({ label, value })).min(2).max(20)
-const items = z.array(z.string().trim().min(1).max(240)).min(2).max(16)
-export const widget = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('chart'), title: label, unit: z.string().max(15).default(''), points }),
-  z.strictObject({ type: z.literal('checklist'), title: label, items }),
-  z.strictObject({ type: z.literal('choice'), title: label, items }),
-  z.strictObject({
-    type: z.literal('compare'),
-    title: label,
-    options: z
-      .array(z.strictObject({ label, summary: z.string().trim().min(1).max(600) }))
-      .min(2)
-      .max(6),
-  }),
-  z.strictObject({
-    type: z.literal('estimate'),
-    title: label,
-    unit: label,
-    quantity: label,
-    price: value,
-    max: z.number().int().min(2).max(100000),
-  }),
-])
-export type Widget = z.infer<typeof widget>
+import { activate, contributions, plugins } from './plugins.ts'
+import bindings from '../plugins/generated/visual.ts'
+import type { VisualContract } from './visual.ts'
+
+export const visualCatalog = contributions('visual')
+const registry = activate<{ visual: VisualContract }>(plugins, bindings, ['visual'])
+const contracts = visualCatalog.map(({ id }) => {
+  const contract = registry.get('visual', id)
+  if (contract.example.type !== id) throw Error('Visual example has the wrong type: ' + id)
+  return contract
+})
+type UnionKeys<T> = T extends unknown ? keyof T : never
+type UnionValue<T> = T extends unknown ? T[keyof T] : never
+type Facets = UnionValue<typeof bindings>['visual']
+export type Widget = z.infer<UnionValue<Facets>['schema']>
+export type VisualId = UnionKeys<Facets>
+export const widget = z.unknown().transform((value, ctx): Widget => {
+  const type = typeof value === 'object' && value && 'type' in value ? value.type : null
+  const found = typeof type === 'string' ? registry.find('visual', type) : undefined
+  const result = found?.schema.safeParse(value)
+  if (result?.success && result.data.type === type) return result.data as Widget
+  ctx.addIssue({ code: 'custom', message: 'Invalid reply visual' })
+  return z.NEVER
+})
 export function parseWidget(text: string) {
   if (text.length > 10000) return
   try {
-    const result = widget.safeParse(JSON.parse(text))
-    if (result.success) return result.data
+    return widget.safeParse(JSON.parse(text)).data
   } catch {
     return
   }
 }
+export function visualDescription(s: Widget) {
+  return registry.get('visual', s.type).describe(s)
+}
+export function visualSources(s: Widget) {
+  return registry.get('visual', s.type).sources(s)
+}
 export const widgetGuide = [
   '[orbit · Intelligence UI]',
-  '요청에 대화형 시각화가 특히 유용하거나 사용자가 요청한 경우만, 짧은 설명 아래에 orbit-ui 언어의 마크다운 코드 블록 1개를 붙이세요. 단순 설명, 코드 답변, 봇 제안에는 사용하지 마세요. HTML이나 스크립트가 아닌 JSON 한 객체만 허용됩니다.',
-  '예시 형식 중 하나를 고르세요. 배열 항목은 2~16개, 값은 음이 아닌 숫자입니다. 확인되지 않은 수치는 만들지 마세요.',
-  '```orbit-ui',
-  '{"type":"chart","title":"소요 시간","unit":"분","points":[{"label":"기존","value":25},{"label":"개선","value":15}]}',
+  '사용자가 시안, 목업, 비교, 선택이나 시각화를 요청하거나 대화형 답변이 특히 유용할 때만 사용하세요. 간결한 설명과 함께 orbit-ui 마크다운 코드 블록 하나에 아래 예시 중 한 형식의 JSON 객체 하나만 쓰세요. 10000자 이내. HTML, 스크립트, URL, base64는 사용하지 마세요. 단순 설명, 코드 답변, 봇 제안, 프로젝트 앱 설치와는 다릅니다.',
+  '선택을 입력창에 넣을 수 있지만 사용자가 보내야 전달됩니다. 선택을 실행·승인으로 간주하지 마세요. 확인되지 않은 수치를 만들지 말고 예시·목업과 실제 결과를 구분하세요.',
+  '형식: ```orbit-ui',
+  JSON.stringify(contracts[0].example),
   '```',
-  '{"type":"checklist","title":"확인할 일","items":["검증","배포"]}',
-  '{"type":"choice","title":"다음 선택","items":["일정 설계","예산 검토"]}',
-  '{"type":"compare","title":"대안 비교","options":[{"label":"A","summary":"특징과 장단점"},{"label":"B","summary":"특징과 장단점"}]}',
-  '{"type":"estimate","title":"비용 계산","unit":"원","quantity":"수량","price":500,"max":100}',
+  ...contracts.slice(1).map((c) => JSON.stringify(c.example)),
+  'gallery: 서로 다른 장면은 scenes(1~8개, 고유한 label), 한 장면에서 나란히 비교할 시안은 panels(1~3개)에 넣으세요. 목업 accent는 blue, green, orange, violet, neutral 중 하나입니다. 실제 이미지가 없으면 mockup을 사용하세요. 이번 요청에 첨부된 이미지가 있으면 {"kind":"image","attachment":1,"caption":"원본","alt":"이미지 설명"}처럼 해당 [이미지 #번호]를 참조해도 됩니다. 다른 실행의 이미지는 참조할 수 없습니다.',
 ].join('\n')

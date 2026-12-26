@@ -9,6 +9,7 @@
   "scripts": {
     "test": "node --test test/*.test.ts",
     "plugins": "node scripts/plugins.mjs",
+    "plugins:list": "node scripts/plugins.mjs --check --list",
     "app": "node scripts/orbit-app.mjs",
     "check": "node scripts/plugins.mjs --check && node scripts/check-locales.mjs && tsc --noEmit",
     "check:locales": "node scripts/check-locales.mjs",

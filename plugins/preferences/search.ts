@@ -73,7 +73,7 @@ const fields: Record<string, string[]> = {
     '열기 방식',
     '이 기기에 기억한 방식',
   ],
-  agent: ['기본 모델', '토큰과 계정 한도', '모델', 'Intelligence UI', '자동 이어가기'],
+  agent: ['기본 모델', '토큰과 계정 한도', '모델', '대화형 답변', 'Intelligence UI', '자동 이어가기'],
   execution: [
     '동시 실행 제한',
     '위임 깊이',

@@ -115,8 +115,8 @@ const items = [
     'Pi 및 모델',
     BrainCircuit,
     PiOptions,
-    'Pi와 대화 Intelligence UI 토큰 계정 한도 자동 이어가기 추론 모델 선택 사용량',
-    '호스트의 기본 Pi 모델, Intelligence UI 및 한도 도달 후 자동 재개를 관리합니다.',
+    'Pi와 대화 대화형 답변 Intelligence UI 시안 목업 차트 토큰 계정 한도 자동 이어가기 추론 모델 선택 사용량',
+    '호스트의 기본 Pi 모델, 대화형 답변 및 한도 도달 후 자동 재개를 관리합니다.',
   ],
   [
     'AI 및 작업',

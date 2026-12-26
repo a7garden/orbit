@@ -196,6 +196,12 @@ CREATE TABLE IF NOT EXISTS message_images (
   png BLOB NOT NULL,
   PRIMARY KEY(run,slot)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS reply_visuals (
+  run TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  png BLOB NOT NULL,
+  PRIMARY KEY(run,name)
+) STRICT;
 CREATE TABLE IF NOT EXISTS isolated_runs (
   run TEXT PRIMARY KEY REFERENCES runs(id),
   project TEXT NOT NULL REFERENCES projects(id),

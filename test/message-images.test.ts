@@ -183,7 +183,24 @@ test('only validated images with a reference are persisted; authenticated reads 
   assert.ok(replies.every((r) => r.imageSlots?.[0] === 1))
   assert.deepEqual(db.images(round), [picture])
   assert.deepEqual(db.images(replies.find((r) => r.id !== round)!.id), [])
-  db.finish(message.request, 'done', 'ok')
+  assert.equal(db.claim()?.id, message.request)
+  db.running(message.request)
+  const gallery = {
+    type: 'gallery',
+    title: 'Original',
+    scenes: [
+      { label: 'Photo', panels: [{ kind: 'image', caption: 'Original', alt: 'Photo', attachment: 1 }] },
+    ],
+  }
+  db.finish(message.request, 'done', '```orbit-ui\n' + JSON.stringify(gallery) + '\n```')
+  const preview = (attachment: number) =>
+    api.request('/api/visual', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ run: message.request, source: { attachment } }),
+    })
+  assert.deepEqual(await (await preview(1)).json(), { data: png })
+  assert.equal((await preview(2)).status, 404)
   db.execute({ type: 'message.send', thread, request: crypto.randomUUID(), prompt: 'plain text' })
   assert.ok(db.view('pi', 1, thread).earlier)
   assert.deepEqual(

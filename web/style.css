@@ -612,17 +612,6 @@ main {
   font-size: 12.5px;
   color: var(--muted);
 }
-.context summary::-webkit-details-marker {
-  display: none;
-}
-.context summary svg {
-  width: 14px;
-  height: 14px;
-  transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.context[open] summary svg {
-  transform: rotate(90deg);
-}
 .context summary:hover {
   color: var(--ink);
 }

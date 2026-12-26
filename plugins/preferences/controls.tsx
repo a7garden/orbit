@@ -237,7 +237,6 @@ export function Disclosure({
   return (
     <details className="settings-disclosure" open={defaultOpen || undefined}>
       <summary>
-        <ChevronRight className="disclosure-chevron" />
         <span className="disclosure-title">{title}</span>
         {typeof count === 'number' && <span className="count-pill">{count}</span>}
         {subtitle && <small className="disclosure-sub">{subtitle}</small>}

@@ -1,38 +1,65 @@
+import { z } from 'zod'
 // Build-time, trusted contributions. No imports from a renderer, server or user project.
 export const codingTools = ['read', 'write', 'edit', 'bash'] as const
 export type CodingTool = (typeof codingTools)[number]
 export const pageAccess = ['off', 'read', 'edit'] as const
 export type PageAccess = (typeof pageAccess)[number]
 export type PageTool = 'orbit_pages' | 'orbit_update'
-type Slot =
-  | {
-      slot: 'page'
-      title: string
-      activity?: 'top' | 'bottom'
-      label?: string
-      shortcut?: string
-      slash?: string
-    }
-  | { slot: 'sidebar'; title: string; slash?: string }
-  | {
-      slot: 'panel'
-      title: string
-      toolbar?: boolean
-      requires?: 'project' | 'liveThread'
-      retain?: boolean
-      slash?: string
-    }
-  | { slot: 'app' | 'kind' | 'socket' }
-  | { slot: 'tool'; id: CodingTool }
-  | { slot: 'tool'; id: 'orbit_mcp'; access: 'mcp' }
-  | { slot: 'tool'; id: PageTool; access: Exclude<PageAccess, 'off'> }
-export type Contribution = Slot & { id: string }
+// One schema for the source generator, TypeScript and host validation. A misspelled
+// capability must not silently create a contribution that no facet will ever see.
+const id = z.string().regex(/^[a-z][a-z0-9-]*$/)
+const title = z.string().trim().min(1).max(100)
+const nav = { id, title, slash: id.optional() }
+const contribution = z.union([
+  z.strictObject({
+    slot: z.literal('page'),
+    ...nav,
+    activity: z.enum(['top', 'bottom']).optional(),
+    label: title.optional(),
+    shortcut: title.optional(),
+  }),
+  z.strictObject({ slot: z.literal('sidebar'), ...nav }),
+  z.strictObject({
+    slot: z.literal('panel'),
+    ...nav,
+    toolbar: z.boolean().optional(),
+    retain: z.boolean().optional(),
+    requires: z.enum(['project', 'liveThread']).optional(),
+  }),
+  z.strictObject({ slot: z.literal('visual'), id, title }),
+  z.strictObject({ slot: z.enum(['app', 'kind', 'socket']), id }),
+  z.strictObject({ slot: z.literal('tool'), id: z.enum(codingTools) }),
+  z.strictObject({ slot: z.literal('tool'), id: z.literal('orbit_mcp'), access: z.literal('mcp') }),
+  z.strictObject({ slot: z.literal('tool'), id: z.literal('orbit_pages'), access: z.literal('read') }),
+  z.strictObject({ slot: z.literal('tool'), id: z.literal('orbit_update'), access: z.literal('edit') }),
+])
+export type Contribution = z.infer<typeof contribution>
+type Slot = Contribution
 export type Plugin = {
   id: string
   version?: 1
   order?: number
   requires?: readonly string[]
   contributes: readonly Contribution[]
+}
+
+const manifest = z.strictObject({
+  id,
+  version: z.literal(1).optional(),
+  order: z.int().optional(),
+  requires: z
+    .array(id)
+    .refine((list) => new Set(list).size === list.length)
+    .optional(),
+  contributes: z.array(contribution),
+})
+
+export function validateManifest(value: unknown) {
+  const result = manifest.safeParse(value)
+  if (!result.success) {
+    const name = typeof value === 'object' && value && 'id' in value ? String(value.id) : '?'
+    throw Error('Invalid plugin manifest: ' + name + ' / ' + result.error.issues[0].path.join('.'))
+  }
 }
 
 // These act on the composer or a running turn, not on a navigation destination.
@@ -50,6 +77,7 @@ export const chatCommands = [
 
 export function compilePlugins<const T extends readonly Plugin[]>(plugins: T) {
   type Entry = T[number]['contributes'][number]
+  plugins.forEach(validateManifest)
   dependencyOrder(plugins)
   const seen = new Set<string>()
   function claim(namespace: string, id: string) {

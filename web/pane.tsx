@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { ChevronRight } from 'lucide-react'
+import { Plus, Minus } from 'lucide-react'
 import { preference } from './device.tsx'
 
 export function Pane({
@@ -71,9 +71,7 @@ export function Pane({
           }}
         >
           <span className="truncate">{title}</span>
-          <span className="fold-mark">
-            <ChevronRight />
-          </span>
+          <span className="fold-mark">{expanded ? <Minus /> : <Plus />}</span>
           {!showingPreview && !expanded && attention > 0 && (
             <span className="fold-attention" aria-label={'확인 필요 ' + attention}>
               {attention}

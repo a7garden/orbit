@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 final class OrbitUITests: XCTestCase {
   let app = XCUIApplication()
@@ -123,6 +124,53 @@ final class OrbitUITests: XCTestCase {
       )
       XCTAssertEqual(matching.last?["phase"] as? String, "done")
       shot("08-message")
+      editor.tap()
+      editor.typeText("Preview design options")
+      press("보내기")
+      XCTAssertTrue(button("입력창에 추가").waitForExistence(timeout: 25))
+      if !button("전체 화면으로 보기").isHittable {
+        app.webViews.firstMatch.swipeDown()
+      }
+      press("전체 화면으로 보기")
+      shot("09-gallery-open")
+      let weekly = app.webViews.descendants(matching: .any).matching(
+        NSPredicate(format: "label == %@", "주간 요약")
+      ).firstMatch
+      // WebKit exposes aria-pressed as a toggle rather than a plain button.
+      XCTAssertTrue(weekly.waitForExistence(timeout: 5))
+      weekly.tap()
+      shot("09-gallery")
+      press("입력창에 추가")
+      XCTAssertTrue(editor.waitForExistence(timeout: 5))
+      XCTAssertTrue((editor.value as? String)?.contains("작업 홈 시안: 주간 요약") == true)
+      let reviewed = try await request("/api/state")
+      let reviewedRuns = try XCTUnwrap(reviewed["runs"] as? [[String: Any]])
+      XCTAssertEqual(reviewedRuns.count, runs.count + 1)
+      shot("10-selection")
+      // The desktop host posts a screenshot of this isolated preview, not a device photo.
+      // Only the completed reply may expose that attachment to the paired app.
+      let conversation = try XCTUnwrap(matching.last?["thread"] as? String)
+      let image = app.webViews.firstMatch.screenshot().image
+      let scale = min(1, 1200 / max(image.size.width, image.size.height))
+      let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 1
+      let preview = UIGraphicsImageRenderer(size: size, format: format).pngData { _ in
+        image.draw(in: CGRect(origin: .zero, size: size))
+      }
+      _ = try await request("/api/message-images", [
+        "type": "message.send", "thread": conversation, "request": UUID().uuidString.lowercased(),
+        "prompt": "Preview attached image [이미지 #1]",
+        "images": [["slot": 1, "data": preview.base64EncodedString()]]
+      ])
+      XCTAssertTrue(button("이미지 확대").waitForExistence(timeout: 25))
+      press("이미지 확대")
+      press("확대")
+      XCTAssertTrue(button("화면에 맞추기").isEnabled)
+      shot("11-zoom")
+      press("화면에 맞추기")
+      press("닫기")
+      XCTAssertTrue((editor.value as? String)?.contains("작업 홈 시안: 주간 요약") == true)
       press("뒤로")
       press("설정")
       XCTAssertTrue(button("연결 해제").waitForExistence(timeout: 5))

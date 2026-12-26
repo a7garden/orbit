@@ -349,11 +349,6 @@ aside.navigation-shell.is-resizing {
 .rail-done svg {
   width: 12px;
   height: 12px;
-  transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.pane-label[aria-expanded='true'] svg,
-.rail-done[aria-expanded='true'] svg {
-  transform: rotate(90deg);
 }
 .pane-count {
   font-size: 10.5px;

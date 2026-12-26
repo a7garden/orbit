@@ -1,5 +1,6 @@
 import { BackgroundAlerts } from './background.ts'
 import { mobileAPI, type MobileHost } from './mobile.ts'
+import { visualRequest } from '../shared/visual.ts'
 import { hostname, homedir } from 'node:os'
 import { join } from 'node:path'
 import { readFile, realpath, lstat } from 'node:fs/promises'
@@ -534,6 +535,14 @@ export function createAPI(
       }
     }),
   )
+  app.post('/api/visual', bodyLimit({ maxSize: 1024 }), async (c) => {
+    if (c.req.header('Content-Type')?.split(';')[0] !== 'application/json')
+      return c.json({ error: 'json' }, 415)
+    const parsed = visualRequest.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: 'input' }, 400)
+    const png = engine.visual(parsed.data.run, parsed.data.source)
+    return png ? c.json({ data: Buffer.from(png).toString('base64') }) : c.json({ error: 'unavailable' }, 404)
+  })
   app.get('/api/message-images/:id/:slot', (c) => {
     const slot = Number(c.req.param('slot'))
     if (!Number.isInteger(slot) || slot < 1 || slot > 999) return c.notFound()

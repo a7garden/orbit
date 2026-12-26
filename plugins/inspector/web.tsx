@@ -268,7 +268,6 @@ function Details({ thread, project, onOpenFiles }: Target & { onOpenFiles?: () =
           rules.map((layer, i) => (
             <details className="rule-accordion" key={i}>
               <summary>
-                <ChevronRight />
                 <span className="truncate">{layer.label}</span>
               </summary>
               <p className="copy">{layer.instructions || '작성된 지침 없음'}</p>

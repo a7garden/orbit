@@ -43,6 +43,8 @@ import { interpolate } from '../../web/locale.ts'
 import { botLabel, botRole } from '../../web/builtin-labels.ts'
 import { Avatar, Empty, Icon, Time, useOrbit } from '../../web/ui.tsx'
 import { ToolProgress, type ReplyStatus } from '../../web/reply.tsx'
+import { VisualContext } from '../../web/visual-host.tsx'
+import { desktopVisual } from '../../web/visual-image.ts'
 import { AppAnswer } from '../records/preview.tsx'
 import { Phase } from '../activity/operations.tsx'
 
@@ -357,16 +359,14 @@ export function Chat({ thread: t }: { thread: Thread }) {
       setStopping(undefined)
     }
   }
-  useLayoutEffect(() => {
-    if (passive) return
-    function add(e: Event) {
-      const value = (e as CustomEvent).detail
-      if (typeof value !== 'string' || disabled || !input.current) return
-      replace((draft ? draft + '\n' : '') + '선택: ' + value)
-    }
-    window.addEventListener('orbit-answer', add)
-    return () => window.removeEventListener('orbit-answer', add)
-  }, [draft, disabled, passive])
+  function addSelection(value: string) {
+    const next = (draft ? draft + '\n' : '') + '선택: ' + value
+    if (composeMessage(next, files).length > messageLimit) return false
+    caretAfterInsert.current = next.length
+    replace(next)
+    input.current?.focus({ preventScroll: true })
+    return true
+  }
   function replace(text: string) {
     if (photos.length) setPhotos(photos.filter((p) => text.includes(imageTag(p.slot))))
     set(text)
@@ -660,29 +660,39 @@ export function Chat({ thread: t }: { thread: Thread }) {
                         </>
                       ) : (
                         <>
-                          <AppAnswer
-                            text={r.result || ''}
-                            activity={device.tools && r.phase === 'done' ? r.activity : undefined}
-                            thread={t}
-                            interactive={state.intelligence !== false}
-                            allow={
-                              !!r.result &&
-                              !r.isolated &&
-                              !r.connector &&
-                              !r.automation &&
-                              !r.speaker &&
-                              !r.native_app
-                            }
-                            pending={
-                              r.result
-                                ? undefined
-                                : {
-                                    run: r,
-                                    details: device.tools,
-                                    onStatus: (status) => setProgress({ id: r.id, status }),
-                                  }
-                            }
-                          />
+                          <VisualContext.Provider
+                            value={{
+                              draft:
+                                !disabled && !passive && !busy && !posting && !encoding && !reading
+                                  ? addSelection
+                                  : undefined,
+                              image: (source) => desktopVisual(r.id, source),
+                            }}
+                          >
+                            <AppAnswer
+                              text={r.result || ''}
+                              activity={device.tools && r.phase === 'done' ? r.activity : undefined}
+                              thread={t}
+                              interactive={state.intelligence !== false}
+                              allow={
+                                !!r.result &&
+                                !r.isolated &&
+                                !r.connector &&
+                                !r.automation &&
+                                !r.speaker &&
+                                !r.native_app
+                              }
+                              pending={
+                                r.result
+                                  ? undefined
+                                  : {
+                                      run: r,
+                                      details: device.tools,
+                                      onStatus: (status) => setProgress({ id: r.id, status }),
+                                    }
+                              }
+                            />
+                          </VisualContext.Provider>
                           {state.reviews?.includes(r.id) && location.hostname === '127.0.0.1' && (
                             <>
                               <TurnReview id={r.id} />

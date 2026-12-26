@@ -67,6 +67,32 @@ function setup(t: TestContext) {
   return { dir, devices, events, db, thread, send, admin, phone, address, runtime }
 }
 
+test('visual previews require a paired device, a visible conversation and a matching image in that turn', async (t) => {
+  const { db, devices, thread, send } = setup(t)
+  const { token } = devices.pair(devices.invite()!.code, 'iPhone')!
+  const run = randomUUID()
+  db.execute({ type: 'message.send', thread, request: run, prompt: 'Preview' })
+  assert.equal(db.claim()?.id, run)
+  db.running(run)
+  const body = { run, source: { file: 'preview.png' } }
+  const gallery = {
+    type: 'gallery',
+    title: 'Preview',
+    scenes: [{ label: 'A', panels: [{ kind: 'image', file: 'preview.png', caption: 'A', alt: 'A' }] }],
+  }
+  const raster = Buffer.from('iVBORw0KGgo=', 'base64')
+  db.finishVisual(
+    run,
+    '```orbit-ui\n' + JSON.stringify(gallery) + '\n```',
+    new Map([['preview.png', raster]]),
+  )
+  assert.equal((await send('v1/visual', body)).status, 401)
+  assert.equal((await send('v1/visual', { ...body, source: { file: 'other.png' } }, token)).status, 404)
+  assert.deepEqual(await (await send('v1/visual', body, token)).json(), { data: raster.toString('base64') })
+  db.execute({ type: 'settings.intelligence', enabled: false })
+  assert.equal((await send('v1/visual', body, token)).status, 404)
+})
+
 test('mobile pairing is local-issued, origin checked, single-use, bound to the approved HTTPS route and revocable', async (t) => {
   const { dir, send, admin, phone, address } = setup(t)
   assert.equal((await send('admin/invite')).status, 403)

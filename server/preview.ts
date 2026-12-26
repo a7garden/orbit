@@ -126,6 +126,104 @@ export async function makePreview(
             },
           ]) +
           '\n```'
+      } else if (
+        text.includes('[orbit · Intelligence UI]') &&
+        /이미지 확대 예시|Preview attached image/i.test(prompt) &&
+        prompt.includes('[이미지 #1]')
+      ) {
+        reply =
+          '```orbit-ui\n' +
+          JSON.stringify({
+            type: 'gallery',
+            title: '원본 확인',
+            scenes: [
+              {
+                label: '원본',
+                panels: [
+                  { kind: 'image', attachment: 1, caption: '첨부 이미지', alt: '첫 번째 첨부 이미지' },
+                ],
+              },
+            ],
+          }) +
+          '\n```'
+      } else if (
+        text.includes('[orbit · Intelligence UI]') &&
+        /시안 비교 예시|Preview design options/i.test(prompt)
+      ) {
+        reply =
+          '오늘 할 일을 먼저 보여 주는 안과 주간 흐름을 강조하는 안입니다.\n\n```orbit-ui\n' +
+          JSON.stringify({
+            type: 'gallery',
+            title: '작업 홈 시안',
+            scenes: [
+              {
+                label: '오늘의 할 일',
+                summary: '마감이 가까운 항목부터 바로 확인할 수 있습니다.',
+                panels: [
+                  {
+                    kind: 'mockup',
+                    layout: 'phone',
+                    caption: '모바일',
+                    accent: 'green',
+                    eyebrow: '12월 16일 · 수요일',
+                    heading: '좋은 아침이에요',
+                    detail: '오늘 할 일 3개',
+                    rows: [
+                      { label: '시안 공유', checked: true },
+                      { label: '인터뷰 준비', checked: false },
+                      { label: '디자인 리뷰', checked: false },
+                    ],
+                    action: '할 일 추가',
+                  },
+                  {
+                    kind: 'mockup',
+                    layout: 'desktop',
+                    caption: '데스크톱',
+                    accent: 'green',
+                    eyebrow: '개인 공간',
+                    heading: '오늘의 일정',
+                    rows: [
+                      { label: '시안 공유', value: '완료' },
+                      { label: '인터뷰 준비', value: '13:00' },
+                      { label: '디자인 리뷰', value: '16:30' },
+                    ],
+                    action: '일정 관리',
+                  },
+                ],
+              },
+              {
+                label: '주간 요약',
+                summary: '완료한 일과 남은 일을 한눈에 비교할 수 있습니다.',
+                panels: [
+                  {
+                    kind: 'mockup',
+                    layout: 'card',
+                    accent: 'violet',
+                    caption: '요약 카드',
+                    eyebrow: '12월 14일 — 20일',
+                    heading: '이번 주 8개 완료',
+                    rows: [
+                      { label: '월요일', value: '3개' },
+                      { label: '화요일', value: '4개' },
+                      { label: '수요일', value: '1개' },
+                    ],
+                    action: '기록 보기',
+                  },
+                ],
+              },
+              ...(/\[이미지 #1\]/.test(prompt)
+                ? [
+                    {
+                      label: '원본',
+                      panels: [
+                        { kind: 'image', attachment: 1, caption: '첨부 이미지', alt: '첫 번째 첨부 이미지' },
+                      ],
+                    },
+                  ]
+                : []),
+            ],
+          }) +
+          '\n```'
       } else if (text.includes('[orbit · Intelligence UI]') && /차트|그래프/.test(prompt)) {
         reply =
           '예시 데이터를 비교한 차트입니다.\n\n```orbit-ui\n' +

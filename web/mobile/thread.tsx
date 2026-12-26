@@ -24,6 +24,8 @@ import { roomMembers, audience, toggleRecipient } from '../../shared/rooms.ts'
 import { readTasks, taskBlocks, taskProgress, withoutTasks } from '../../shared/tasks.ts'
 import { botLabel } from '../builtin-labels.ts'
 import { Markdown, Reply, ToolProgress } from '../reply.tsx'
+import { VisualContext } from '../visual-host.tsx'
+import { visualPng } from '../visual-image.ts'
 import { TaskDock } from '../task-dock.tsx'
 import { native, type Snapshot, type Connection, type Thread, type Turn } from './bridge.ts'
 import { problem } from './connection.tsx'
@@ -66,11 +68,13 @@ function Timer({ since }: { since: number }) {
 }
 function Result({
   turn: r,
+  interactive,
   live,
   read,
   open,
 }: {
   turn: Turn
+  interactive: boolean
   live: Props['live']
   read: Props['read']
   open: (panel: Panel) => void
@@ -121,7 +125,7 @@ function Result({
       {r.resume && <small>{new Date(r.resume).toLocaleString()} 이어가기 예정</small>}
       {r.result &&
         (r.phase === 'done' ? (
-          <Reply text={r.result} activity={r.activity} />
+          <Reply text={r.result} activity={r.activity} interactive={interactive} />
         ) : (
           <p className="failure">{r.result}</p>
         ))}
@@ -265,6 +269,13 @@ export function Chat({
     save(value)
     fail('')
   }
+  function addSelection(value: string) {
+    const text = (draft.text ? draft.text + '\n' : '') + '선택: ' + value
+    if (text.length > messageLimit) return false
+    edit({ ...empty(), text })
+    input.current?.focus({ preventScroll: true })
+    return true
+  }
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (locked || !draft.text.trim() || targets?.error) return
@@ -285,6 +296,7 @@ export function Chat({
         host.id,
       )
       save(undefined, sent.request)
+      input.current?.blur()
       jump()
       refresh()
     } catch (e) {
@@ -390,7 +402,15 @@ export function Chat({
             </div>
           )}
           {runs.map((r) => (
-            <Result key={r.id} turn={r} live={live} read={read} open={open} />
+            <VisualContext.Provider
+              key={r.id}
+              value={{
+                draft: locked ? undefined : addSelection,
+                image: async (source) => visualPng(await native('visual', { run: r.id, source }, host.id)),
+              }}
+            >
+              <Result turn={r} interactive={state.intelligence} live={live} read={read} open={open} />
+            </VisualContext.Provider>
           ))}
         </div>
       </div>

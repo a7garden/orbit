@@ -757,18 +757,6 @@ aside.settings-nav {
   font-weight: 560;
   color: var(--ink);
 }
-.settings-disclosure > summary::-webkit-details-marker {
-  display: none;
-}
-.disclosure-chevron {
-  width: 14px;
-  height: 14px;
-  color: var(--muted);
-  transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.settings-disclosure[open] > summary .disclosure-chevron {
-  transform: rotate(90deg);
-}
 .disclosure-sub {
   margin-left: auto;
   font-size: 12px;

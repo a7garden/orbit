@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, readFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
@@ -113,7 +113,25 @@ test('new kind without web or agent code: generated contract, revisioned SQLite 
     join(dir, 'server.ts'),
     `import {z} from 'zod';import {operation} from '../../server/operation.ts';export default {kind:{sample:{live:false,initial:()=>[{n:1}],read:({items})=>items,operations:{set:operation(z.int(),(_,n)=>[{n}]),increment:operation(z.int(),(items,n)=>[{n:items[0].n+n}],{access:'edit',description:'Increment value'})}}}}`,
   )
+  // Generation must not update the catalog if either visual facet is missing.
+  const catalog = join(cwd, 'plugins/generated/catalog.ts')
+  const before = readFileSync(catalog, 'utf8')
+  const gallery = join(cwd, 'plugins/gallery/presentation.tsx')
+  const view = readFileSync(gallery, 'utf8')
+  rmSync(gallery)
+  assert.throws(
+    () => execFileSync(process.execPath, ['scripts/plugins.mjs'], { cwd, stdio: 'pipe' }),
+    /gallery needs presentation.tsx/,
+  )
+  assert.equal(readFileSync(catalog, 'utf8'), before)
+  writeFileSync(gallery, view)
   execFileSync(process.execPath, ['scripts/plugins.mjs'], { cwd })
+  const list = execFileSync(process.execPath, ['scripts/plugins.mjs', '--check', '--list'], {
+    cwd,
+    encoding: 'utf8',
+  })
+  assert.match(list, /gallery ← threads\s+visual:gallery/)
+  assert.match(list, /kind:sample/)
   execFileSync(
     process.execPath,
     [

@@ -11,6 +11,7 @@ import { SettingsPage } from './settings.tsx'
 import { Chat } from './thread.tsx'
 import { bucket, routeFor } from './inbox.ts'
 import { useSession, type Destination, type Draft, type Place } from './session.tsx'
+import '../../shared/orbit-ui.css'
 import './mobile.css'
 
 function Workspace({ host, closed }: { host: Connection; closed: () => void }) {
@@ -101,7 +102,7 @@ function Workspace({ host, closed }: { host: Connection; closed: () => void }) {
     void native('route', { canPop: !!target && !sheet && !revoked })
     return event<{ x: number; done: boolean; pop: boolean }>('edge', (e) => {
       const el = detail.current
-      if (!el || sheet) return
+      if (!el || sheet || document.querySelector('dialog[open]')) return
       el.classList.toggle('dragging', !e.done)
       el.style.translate = e.done && !e.pop ? '' : e.x + 'px 0'
       if (e.pop) back()
